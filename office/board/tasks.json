@@ -89,7 +89,7 @@
       "after": [
         "P04"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P09",
@@ -371,6 +371,16 @@
       ],
       "status": "done",
       "result": "Verified 44 internal Markdown links and checked the README against the CLI and CI workflow."
+    },
+    {
+      "id": "T003",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Provide an offline SQLite check and usage notes for a disposable round trip and safe claims, with JSON unchanged.",
+      "after": [
+        "P10"
+      ],
+      "status": "todo"
     }
   ]
 }
