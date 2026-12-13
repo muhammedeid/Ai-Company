@@ -33,7 +33,8 @@
       "after": [
         "P01"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "Six offline V8 tests plus four direct checks passed for exact model IDs, denied config and wrapper health/model fixtures."
     },
     {
       "id": "P04",
@@ -43,7 +44,8 @@
       "after": [
         "P01"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "8 V8 cases passed for worker IDs, path safety, permission bounds, cancellation, timeout and size limits."
     },
     {
       "id": "P05",
@@ -74,7 +76,7 @@
         "P03",
         "P04"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P08",
@@ -343,6 +345,16 @@
         "P31"
       ],
       "status": "todo"
+    },
+    {
+      "id": "T001",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Add a manual loopback-only Instinct health and model probe with bounded output, no chat, no secret logging and offline tests.",
+      "after": [
+        "P03"
+      ],
+      "status": "doing"
     }
   ]
 }
