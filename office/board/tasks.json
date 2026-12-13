@@ -89,7 +89,8 @@
       "after": [
         "P04"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "Node 22 CI run 49179047441 passed all 62 tests, including six SQLite schema, rollback and integrity checks."
     },
     {
       "id": "P09",
@@ -99,7 +100,7 @@
       "after": [
         "P08"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P10",

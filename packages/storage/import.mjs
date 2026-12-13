@@ -1,0 +1,93 @@
+import { company } from '../../scripts/common.mjs';
+import { team } from '../../scripts/team.mjs';
+import { validate } from '../../scripts/workflow.mjs';
+
+function assertShape(snapshot) {
+  const checkKeys = (value, allowed, label) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        Object.keys(value).some(key => !allowed.includes(key))) {
+      throw new Error('Unexpected ' + label + ' fields');
+    }
+  };
+  checkKeys(snapshot, ['version', 'projects', 'tasks'], 'board');
+  for (const project of snapshot.projects) {
+    checkKeys(project, ['id', 'template', 'brief'], 'project');
+    if (Object.hasOwn(project, 'template') &&
+        (typeof project.template !== 'string' || !project.template.trim())) {
+      throw new Error('Project template must be a nonempty string when present');
+    }
+  }
+  for (const task of snapshot.tasks) {
+    checkKeys(task, ['id', 'project', 'owner', 'title', 'after', 'status', 'reason', 'result'], 'task');
+    if (task.status !== 'waiting' && Object.hasOwn(task, 'reason')) throw new Error('Reason is only valid for waiting tasks');
+    if (task.status !== 'done' && Object.hasOwn(task, 'result')) throw new Error('Result is only valid for done tasks');
+  }
+}
+const snapshotShape = value => ({
+  version: value.version,
+  projects: value.projects.map(p => ({ id: p.id, ...(p.template === undefined ? {} : { template: p.template }), brief: p.brief })),
+  tasks: value.tasks.map(t => ({
+    id: t.id, project: t.project, owner: t.owner, title: t.title, after: [...t.after], status: t.status,
+    ...(t.reason === undefined ? {} : { reason: t.reason }),
+    ...(t.result === undefined ? {} : { result: t.result })
+  }))
+});
+const equal = (a,b) => JSON.stringify(snapshotShape(a)) === JSON.stringify(snapshotShape(b));
+
+export function importBoard(db, snapshot) {
+  assertShape(snapshot);
+  validate(snapshot);
+  const wanted = snapshotShape(snapshot);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const occupied = ['companies','employees','projects','tasks','dependencies','runs','grants','events','links','memories']
+      .some(table => db.prepare('SELECT EXISTS(SELECT 1 FROM ' + table + ') AS present').get().present);
+    if (occupied) {
+      const current = exportBoard(db);
+      if (!equal(current, wanted)) throw new Error('Storage is not fresh or snapshot conflicts with imported data');
+      db.exec('COMMIT');
+      return current;
+    }
+    const config = company();
+    const staff = team();
+    db.prepare('INSERT INTO companies (id, display_name) VALUES (?, ?)').run(config.id, config.name);
+    const addEmployee = db.prepare('INSERT INTO employees (id, manager_id, route, active) VALUES (?, NULL, ?, 1)');
+    for (const person of staff.values()) addEmployee.run(person.id, person.route);
+    const setManager = db.prepare('UPDATE employees SET manager_id = ? WHERE id = ?');
+    for (const person of staff.values()) setManager.run(person.manager === 'owner' ? null : person.manager, person.id);
+
+    const addProject = db.prepare('INSERT INTO projects (id, company_id, brief, template, isolation_policy, position) VALUES (?, ?, ?, ?, ?, ?)');
+    snapshot.projects.forEach((p, position) => addProject.run(p.id, config.id, p.brief, p.template ?? '', 'project', position));
+    const addTask = db.prepare('INSERT INTO tasks (id, project_id, owner_id, state, title, reason, result, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    snapshot.tasks.forEach((t, position) => addTask.run(t.id, t.project, t.owner, t.status, t.title, t.reason ?? null, t.result ?? null, position));
+    const addEdge = db.prepare('INSERT INTO dependencies (project_id, task_id, parent_id, position) VALUES (?, ?, ?, ?)');
+    for (const task of snapshot.tasks) task.after.forEach((parent, position) => addEdge.run(task.project, task.id, parent, position));
+
+    const result = exportBoard(db);
+    if (!equal(result, wanted)) throw new Error('Imported snapshot does not round-trip without data loss');
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw error;
+  }
+}
+
+export function exportBoard(db) {
+  const projects = db.prepare('SELECT id, template, brief FROM projects ORDER BY position, id').all()
+    .map(p => ({ id: p.id, ...(p.template ? { template: p.template } : {}), brief: p.brief }));
+  const taskRows = db.prepare('SELECT id, project_id AS project, owner_id AS owner, title, state AS status, reason, result FROM tasks ORDER BY position, id').all();
+  const edgeMap = new Map();
+  for (const edge of db.prepare('SELECT task_id, parent_id FROM dependencies ORDER BY task_id, position, parent_id').all()) {
+    const parents = edgeMap.get(edge.task_id) ?? [];
+    parents.push(edge.parent_id);
+    edgeMap.set(edge.task_id, parents);
+  }
+  const tasks = taskRows.map(t => ({
+    id: t.id, project: t.project, owner: t.owner, title: t.title,
+    after: edgeMap.get(t.id) ?? [], status: t.status,
+    ...(t.reason === null ? {} : { reason: t.reason }),
+    ...(t.result === null ? {} : { result: t.result })
+  }));
+  return { version: 1, projects, tasks };
+}
