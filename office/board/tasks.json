@@ -55,7 +55,7 @@
       "after": [
         "P04"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P06",
@@ -354,7 +354,8 @@
       "after": [
         "P03"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "Four mocked probes passed in V8 for loopback scope, wrong model, denial and response limits. Live owner service not verified."
     }
   ]
 }
