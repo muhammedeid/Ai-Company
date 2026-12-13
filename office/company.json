@@ -1,0 +1,10 @@
+{
+  "id": "company",
+  "name": "AI Company",
+  "replyLanguage": "ar-EG",
+  "fileLanguage": "en",
+  "maxConcurrentTasks": 2,
+  "maxRetries": 2,
+  "extraSpendLimit": 0,
+  "automaticProviderCalls": false
+}

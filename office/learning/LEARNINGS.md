@@ -1,0 +1,7 @@
+# Company lessons
+
+date | who | lesson | saved in
+--- | --- | --- | ---
+2026-12-14 | Owner | Keep the display name editable without changing IDs or project history. | office/company.json and scripts/company.mjs
+2026-12-14 | Owner | Give small, testable tasks to lightweight models and reserve large models for hard decisions. | docs/MODEL_ROUTING.md
+2026-12-14 | Owner | Use the CLI until the full web experience. Skip the temporary HTML board. | docs/MASTER_PLAN.md

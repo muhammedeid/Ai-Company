@@ -1,0 +1,116 @@
+import { mkdirSync, readdirSync } from 'node:fs'
+import { change, company, json, line, path, read, requireThat, slug } from './common.mjs'
+import { team } from './team.mjs'
+
+const file = 'office/board/tasks.json'
+export const board = () => json(file)
+const phases = ['todo','doing','waiting','done']
+const pending = (data,t) => t.after.filter(id => !data.tasks.some(x => x.id === id && x.status === 'done'))
+export const ready = (data,t) => t.status === 'todo' && !pending(data,t).length
+export function describe(data,t) {
+  const deps = pending(data,t)
+  return [t.id, t.project, t.status, t.owner, t.title,
+    deps.length ? 'needs ' + deps.join(',') : '', t.reason || t.result].filter(Boolean).join(' | ')
+}
+export function validate(data) {
+  const staff = team()
+  const config = company()
+  line(config.name,'Company name',80)
+  requireThat(Number.isInteger(config.maxConcurrentTasks) && config.maxConcurrentTasks > 0, 'Invalid parallelism')
+  requireThat(config.automaticProviderCalls === false && config.extraSpendLimit === 0, 'This version supports offline mode only.')
+  requireThat(data.version === 1 && Array.isArray(data.tasks) && Array.isArray(data.projects), 'Invalid board')
+  const projects = new Set()
+  for (const p of data.projects) {
+    requireThat(!projects.has(slug(p.id)), 'Duplicate project')
+    projects.add(p.id)
+    line(p.brief, 'Project brief', 600)
+  }
+  const seen = new Map()
+  let active = 0
+  for (const t of data.tasks) {
+    line(t.title,'Task title')
+    requireThat(/^[PT]\d+$/.test(t.id) && !seen.has(t.id) && projects.has(t.project), 'Invalid task ID or project ' + t.id)
+    requireThat(staff.has(t.owner) && phases.includes(t.status), 'Unknown owner or state for ' + t.id)
+    requireThat(Array.isArray(t.after) && new Set(t.after).size === t.after.length &&
+      t.after.every(id => seen.get(id)?.project === t.project), 'Dependencies must be distinct earlier tasks in the same project.')
+    if (['doing','done'].includes(t.status)) requireThat(!pending(data,t).length, 'Unfinished dependencies for ' + t.id)
+    if (t.status === 'doing') active++
+    if (t.status === 'done') line(t.result,'Result',350)
+    if (t.status === 'waiting') line(t.reason,'Waiting reason')
+    seen.set(t.id,t)
+  }
+  requireThat(active <= config.maxConcurrentTasks, 'Concurrency limit reached. Finish or pause a task.')
+  return data
+}
+function edit(fn) {
+  mkdirSync(path("office/board"), { recursive: true })
+  return change(file, data => {
+    validate(data)
+    const result = fn(data)
+    validate(data)
+    return result
+  }, { version: 1, projects: [{id: 'company', brief: 'Build the company software from the approved plan.'}], tasks: [] })
+}
+function add(data, project, owner, title, after, id) {
+  id ??= 'T' + String(data.tasks.filter(x => x.id.startsWith('T')).length + 1).padStart(3,'0')
+  const task = { id, project, owner, title: line(title,'Task title'), after, status:'todo' }
+  data.tasks.push(task)
+  return task
+}
+export function cards() {
+  return namesForPlan().map(id => {
+    const [header,,owner,after,paths] = read('docs/tasks/' + id + '.md').split('\n')
+    requireThat(header.startsWith('# ' + id + ' ') && owner.startsWith('Owner: ') &&
+      after.startsWith('After: ') && paths.startsWith('Paths: '), 'Invalid card ' + id)
+    return { id, title: header.slice(6), owner: owner.slice(7), after: after === 'After: none' ? [] : after.slice(7).split(',') }
+  })
+}
+function namesForPlan() {
+  return readdirSync(path('docs/tasks')).filter(name => /^P\d{2}\.md$/.test(name)).sort().map(name => name.slice(0,3))
+}
+export function seed() {
+  return edit(data => {
+    let count = 0
+    for (const card of cards()) {
+      const t = data.tasks.find(x => x.id === card.id)
+      if (t) {
+        requireThat(t.title === card.title && t.owner === card.owner && t.after.join() === card.after.join(), 'Plan mismatch ' + t.id)
+      } else {
+        add(data,'company',card.owner,card.title,card.after,card.id)
+        count++
+      }
+    }
+    return count + ' planning tasks added.'
+  })
+}
+export const addTask = (owner,title,project='company',after='') =>
+  edit(data => add(data, project, owner, title, after ? after.split(',') : []))
+
+export function setTask(id, status, note) {
+  return edit(data => {
+    const t = data.tasks.find(x => x.id === id)
+    requireThat(t && t.status !== 'done', 'Task unknown or already completed.')
+    requireThat(phases.includes(status), 'Unknown status')
+    requireThat(status !== 'done' || t.status === 'doing', 'Claim the task with set ID doing first.')
+    requireThat(status !== 'doing' || t.status !== 'doing', 'Task already claimed.')
+    if (status === 'doing') requireThat(!pending(data,t).length, 'Blocked by ' + pending(data,t).join(', '))
+    if (status === 'waiting') t.reason = line(note, 'Waiting reason')
+    else delete t.reason
+    if (status === 'done') t.result = line(note,'Result',350)
+    t.status = status
+    return t
+  })
+}
+export function charter(project, template, brief, preview) {
+  const rows = json('office/templates/projects.json')[template]
+  requireThat(Array.isArray(rows),'Choose api, web, mobile, fullstack or devops.')
+  const build = data => {
+    requireThat(!data.projects.some(p => p.id === slug(project)), 'Project ID already used')
+    data.projects.push({ id:project, template, brief:line(brief,'Project brief',600) })
+    const ids = []
+    for (const [owner,title,parents] of rows) ids.push(add(data,project,owner,title,parents.map(i=>ids[i-1])).id)
+    validate(data)
+    return data.tasks.filter(t=>t.project === project).map(t=>describe(data,t)).join('\n')
+  }
+  return preview ? build(board()) : edit(build)
+}

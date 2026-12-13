@@ -1,0 +1,346 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "company",
+      "brief": "Build the company software from the approved plan."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "P01",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Validate provider choices offline",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "P02",
+      "project": "company",
+      "owner": "qa-engineer",
+      "title": "Prepare a routing benchmark",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "P03",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Diagnose the optional OpenCode route",
+      "after": [
+        "P01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P04",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Define the worker contract and a fake runner",
+      "after": [
+        "P01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P05",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Prepare a Claude Code adapter",
+      "after": [
+        "P04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P06",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Prepare an Antigravity adapter",
+      "after": [
+        "P04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P07",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Prepare an OpenCode task adapter",
+      "after": [
+        "P03",
+        "P04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P08",
+      "project": "company",
+      "owner": "database-engineer",
+      "title": "Create the SQLite schema",
+      "after": [
+        "P04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P09",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Import a JSON snapshot safely",
+      "after": [
+        "P08"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P10",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Add transactional claims and events",
+      "after": [
+        "P09"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P11",
+      "project": "company",
+      "owner": "security-engineer",
+      "title": "Specify approval policy cases",
+      "after": [
+        "P04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P12",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Implement one-use approval checks",
+      "after": [
+        "P10",
+        "P11"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P13",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Select a route under budget",
+      "after": [
+        "P02",
+        "P04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P14",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Run a simulated project end to end",
+      "after": [
+        "P10",
+        "P12",
+        "P13"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P15",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Check worker isolation before execution",
+      "after": [
+        "P05",
+        "P06",
+        "P07",
+        "P12",
+        "P14"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P16",
+      "project": "company",
+      "owner": "technical-writer",
+      "title": "Specify memory and correction rules",
+      "after": [
+        "P14"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P17",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Build a bounded context selector",
+      "after": [
+        "P16"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P18",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Define the versioned owner API",
+      "after": [
+        "P14"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P19",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Prepare the TypeScript app workspace",
+      "after": [
+        "P18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P20",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Implement the authenticated local API",
+      "after": [
+        "P17",
+        "P19"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P21",
+      "project": "company",
+      "owner": "ui-ux-designer",
+      "title": "Specify owner journeys on phone and desktop",
+      "after": [
+        "P18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P22",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Build project preview and a task board",
+      "after": [
+        "P19",
+        "P21"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P23",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Add staff profiles and company settings",
+      "after": [
+        "P20",
+        "P22"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P24",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Connect conversations and approvals",
+      "after": [
+        "P20",
+        "P23"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P25",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Map Azure DevOps Server work items",
+      "after": [
+        "P12",
+        "P18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P26",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Map GitHub issues and review requests",
+      "after": [
+        "P12",
+        "P18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P27",
+      "project": "company",
+      "owner": "mobile-developer",
+      "title": "Make the browser app installable on phones",
+      "after": [
+        "P24"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P28",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Wrap the existing UI for Windows",
+      "after": [
+        "P24"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P29",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Render a virtual office from real events",
+      "after": [
+        "P27"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P30",
+      "project": "company",
+      "owner": "qa-engineer",
+      "title": "Exercise the offline release candidate",
+      "after": [
+        "P15",
+        "P25",
+        "P26",
+        "P28",
+        "P29"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P31",
+      "project": "company",
+      "owner": "code-reviewer",
+      "title": "Independently review release evidence",
+      "after": [
+        "P30"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "P32",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Prepare local packaging and recovery",
+      "after": [
+        "P31"
+      ],
+      "status": "todo"
+    }
+  ]
+}

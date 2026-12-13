@@ -1,0 +1,63 @@
+{
+  "api": [
+    ["business-analyst","Define the user story, scope and acceptance examples",[]],
+    ["software-architect","Specify the smallest component contract and error cases",[1]],
+    ["project-manager","Confirm owner acceptance of scope and assign isolated work areas",[2]],
+    ["backend-developer","Implement one API operation with validation and tests",[3]],
+    ["qa-engineer","Verify acceptance examples and failure paths",[4]],
+    ["code-reviewer","Review the diff and test evidence independently",[4]],
+    ["security-engineer","Check data handling and approval boundaries",[4]],
+    ["technical-writer","Document verified usage and rollback",[5,6,7]],
+    ["project-manager","Present evidence and request a release decision. Do not publish",[8]]
+  ],
+  "web": [
+    ["business-analyst","Define the user story, scope and acceptance examples",[]],
+    ["software-architect","Specify the smallest component contract and error cases",[1]],
+    ["project-manager","Confirm owner acceptance of scope and assign isolated work areas",[2]],
+    ["ui-ux-designer","Specify mobile, desktop and error states",[3]],
+    ["frontend-developer","Implement one responsive user journey",[4]],
+    ["qa-engineer","Verify acceptance examples and failure paths",[5]],
+    ["code-reviewer","Review the diff and test evidence independently",[5]],
+    ["security-engineer","Check data handling and approval boundaries",[5]],
+    ["technical-writer","Document verified usage and rollback",[6,7,8]],
+    ["project-manager","Present evidence and request a release decision. Do not publish",[9]]
+  ],
+  "mobile": [
+    ["business-analyst","Define the user story, scope and acceptance examples",[]],
+    ["software-architect","Specify the smallest component contract and error cases",[1]],
+    ["project-manager","Confirm owner acceptance of scope and assign isolated work areas",[2]],
+    ["ui-ux-designer","Specify the mobile interaction and connection states",[3]],
+    ["mobile-developer","Build the touch workflow and duplicate-submit protection",[4]],
+    ["qa-engineer","Verify acceptance examples and failure paths",[5]],
+    ["code-reviewer","Review the diff and test evidence independently",[5]],
+    ["security-engineer","Check data handling and approval boundaries",[5]],
+    ["technical-writer","Document verified usage and rollback",[6,7,8]],
+    ["project-manager","Present evidence and request a release decision. Do not publish",[9]]
+  ],
+  "fullstack": [
+    ["business-analyst","Define the user story, scope and acceptance examples",[]],
+    ["software-architect","Specify the smallest component contract and error cases",[1]],
+    ["project-manager","Confirm owner acceptance of scope and assign isolated work areas",[2]],
+    ["ui-ux-designer","Specify responsive states and a shared view contract",[3]],
+    ["database-engineer","Design data constraints and a reversible change",[3]],
+    ["backend-developer","Implement the service contract using synthetic records",[5]],
+    ["frontend-developer","Implement the web flow against the agreed contract",[4]],
+    ["mobile-developer","Implement the phone flow and resume behavior",[4]],
+    ["qa-engineer","Verify acceptance examples and failure paths",[6,7,8]],
+    ["code-reviewer","Review the diff and test evidence independently",[6,7,8]],
+    ["security-engineer","Check data handling and approval boundaries",[6,7,8]],
+    ["technical-writer","Document verified usage and rollback",[9,10,11]],
+    ["project-manager","Present evidence and request a release decision. Do not publish",[12]]
+  ],
+  "devops": [
+    ["business-analyst","Define the user story, scope and acceptance examples",[]],
+    ["software-architect","Specify the smallest component contract and error cases",[1]],
+    ["project-manager","Confirm owner acceptance of scope and assign isolated work areas",[2]],
+    ["devops-engineer","Reproduce the build step offline and draft a reversible pipeline change",[3]],
+    ["qa-engineer","Verify acceptance examples and failure paths",[4]],
+    ["code-reviewer","Review the diff and test evidence independently",[4]],
+    ["security-engineer","Check data handling and approval boundaries",[4]],
+    ["technical-writer","Document verified usage and rollback",[5,6,7]],
+    ["project-manager","Present evidence and request a release decision. Do not publish",[8]]
+  ]
+}

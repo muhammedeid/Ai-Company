@@ -1,0 +1,16 @@
+{
+  "name": "ai-company-office",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "office": "node scripts/company.mjs",
+    "board": "node scripts/board.mjs",
+    "sync": "node scripts/sync.mjs",
+    "check": "node scripts/sync.mjs --check && node scripts/company.mjs check",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

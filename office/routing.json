@@ -1,0 +1,23 @@
+{
+  "instinct": {
+    "runner": "opencode",
+    "model": null,
+    "selection": "Owner-selected lightweight Instinct model in OpenCode"
+  },
+  "google-fast": {
+    "runner": "antigravity",
+    "model": "Gemini 4 Hydrogen"
+  },
+  "google-plan": {
+    "runner": "antigravity",
+    "model": "Gemini 4 Neon"
+  },
+  "claude-standard": {
+    "runner": "claude",
+    "model": "sonnet"
+  },
+  "claude-opus": {
+    "runner": "claude",
+    "model": "opus"
+  }
+}
