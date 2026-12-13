@@ -55,7 +55,8 @@
       "after": [
         "P04"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "7 V8 tests with injected Claude CLI responses passed. Paid fallback must be explicitly disabled. Live CLI not used."
     },
     {
       "id": "P06",
@@ -65,7 +66,7 @@
       "after": [
         "P04"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P07",
@@ -76,7 +77,8 @@
         "P03",
         "P04"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "8 V8 tests passed including simulated model discovery through OpenCode and bounded NDJSON parsing. No live model call."
     },
     {
       "id": "P08",
@@ -356,6 +358,17 @@
       ],
       "status": "done",
       "result": "Four mocked probes passed in V8 for loopback scope, wrong model, denial and response limits. Live owner service not verified."
+    },
+    {
+      "id": "T002",
+      "project": "company",
+      "owner": "technical-writer",
+      "title": "Update start instructions for the manual Instinct probe, offline adapter limits, current queue and verified foundation scope.",
+      "after": [
+        "P07",
+        "T001"
+      ],
+      "status": "doing"
     }
   ]
 }
