@@ -66,7 +66,8 @@
       "after": [
         "P04"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "5 fixture tests passed with injected agy responses. No live Google call or account changes."
     },
     {
       "id": "P07",
@@ -368,7 +369,8 @@
         "P07",
         "T001"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "Verified 44 internal Markdown links and checked the README against the CLI and CI workflow."
     }
   ]
 }

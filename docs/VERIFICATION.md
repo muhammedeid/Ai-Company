@@ -1,6 +1,6 @@
-# Foundation verification
+# Historical foundation verification
 
-Local release check on 14 December 2026, Cairo time.
+This is a past snapshot of local checks recorded on 14 December 2026, Cairo time. Its figures describe that check only.
 
 | Check | Observed |
 | --- | --- |
@@ -13,6 +13,8 @@ Local release check on 14 December 2026, Cairo time.
 | Antigravity | Desktop executable located. CLI availability not verified |
 | Instinct | Exact model ID, local API and billing not verified |
 
-These are discovery and offline checks. No AI completion, paid run, external repository connection or production deployment was tested. No task in the implementation backlog has been marked complete.
+P01–P07 cover offline provider validation and adapters with synthetic tests and injected workers. This foundation snapshot did not test live AI completions, paid runs, external repository connections or production deployments.
 
-Reproduce the offline checks with `node scripts/sync.mjs --check`, `node scripts/company.mjs check` and `node --test tests/office.test.mjs`. For agent discovery, use `claude agents --setting-sources project` or `opencode agent list` inside an authorized local configuration.
+The [GitHub Actions office-tests workflow](https://github.com/muhammedeid/Ai-Company/actions/workflows/office-tests.yml) runs the project checks with Node.js 22. The workflow run history is the evidence for actual CI results. These CI checks do not verify live provider access.
+
+Reproduce the local offline checks with `node scripts/sync.mjs --check`, `node scripts/company.mjs check` and `node --test tests/office.test.mjs`. For agent discovery, use `claude agents --setting-sources project` or `opencode agent list` inside an authorized local configuration.

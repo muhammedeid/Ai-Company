@@ -1,6 +1,6 @@
-# Local software office
+# AI Company
 
-Use Node.js 22.13 or later from this folder. The starter has no package installation, account or network requirement. The current display name lives in [company settings](office/company.json).
+Use Node.js 22.13 or later from this folder. The starter has no package installation, account or network requirement. The editable display name lives in [company settings](office/company.json).
 
 ## First five minutes
 
@@ -31,6 +31,10 @@ Use api, web, mobile, devops or fullstack. Templates assign roles and dependenci
 
 ## Start work
 
-See the [master plan](docs/MASTER_PLAN.md), [execution queue](docs/IMPLEMENTATION_PLAN.md), [worker handoff](docs/HANDOFF.md) and [board guide](office/board/README.md). Review [safety boundaries](docs/SECURITY.md) before using any external tool.
+See the [master plan](docs/MASTER_PLAN.md), [execution queue](docs/IMPLEMENTATION_PLAN.md), [worker handoff](docs/HANDOFF.md), [board guide](office/board/README.md) and [safety boundaries](docs/SECURITY.md). Use `node scripts/company.mjs next` to see the current queue.
+
+For Instinct setup, read [the Instinct guide](docs/INSTINCT.md) and run `node scripts/check-instinct.mjs`.
+
+P01–P07 cover offline provider adapters and synthetic tests with injected workers. They do not make live AI calls. See the [historical verification record](docs/VERIFICATION.md) and [GitHub Actions test workflow](https://github.com/muhammedeid/Ai-Company/actions/workflows/office-tests.yml).
 
 Run `npm run check` and `npm test`, or use `node scripts/sync.mjs --check`, `node scripts/company.mjs check` and `node --test tests/office.test.mjs` if npm scripts are restricted.
