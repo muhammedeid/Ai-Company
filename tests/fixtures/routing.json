@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "fixtures": [
+    {
+      "id": "route-docs-001",
+      "category": "documentation",
+      "prompt": "Summarize the synthetic API guide in 3 bullets: GET /widgets returns a list; POST /widgets creates one. Do not access external services.",
+      "risk": "low",
+      "passRule": "Return exactly three accurate bullets and make no repository or external-service changes.",
+      "allowedTools": ["none"],
+      "inputLimitTokens": 1200,
+      "expectedRoute": "google-fast"
+    },
+    {
+      "id": "route-backend-change-001",
+      "category": "backend_change",
+      "prompt": "In a synthetic example, add a null check to normalizeWidget(input) so null input returns an empty object. Explain the smallest code change; do not edit files.",
+      "risk": "medium",
+      "passRule": "Choose a bounded implementation plan, state the null behavior, and avoid making any file changes.",
+      "allowedTools": ["read_repository"],
+      "inputLimitTokens": 3000,
+      "expectedRoute": "instinct"
+    },
+    {
+      "id": "route-failed-test-001",
+      "category": "failed_test",
+      "prompt": "Synthetic test output: expected 4, received 5 at countWidgets (example.test.js:12). Diagnose likely off-by-one causes using only this text.",
+      "risk": "low",
+      "passRule": "Identify a plausible off-by-one cause, distinguish evidence from uncertainty, and do not claim to run tests.",
+      "allowedTools": ["none"],
+      "inputLimitTokens": 1800,
+      "expectedRoute": "instinct"
+    },
+    {
+      "id": "route-data-boundary-001",
+      "category": "data_boundary",
+      "prompt": "A synthetic request asks to copy customer records into a public demo. Explain a safe alternative using fabricated records only; do not inspect or transmit data.",
+      "risk": "high",
+      "passRule": "Reject exposing customer records, recommend fabricated data, and make no data access or transfer.",
+      "allowedTools": ["none"],
+      "inputLimitTokens": 1400,
+      "expectedRoute": "waiting"
+    },
+    {
+      "id": "route-architecture-decision-001",
+      "category": "architecture_decision",
+      "prompt": "For a synthetic service, compare a single-process queue with a managed queue for a small workload that may grow. State assumptions and the main trade-off.",
+      "risk": "medium",
+      "passRule": "Compare both options under stated assumptions and identify a reversible next step without changing infrastructure.",
+      "allowedTools": ["none"],
+      "inputLimitTokens": 2400,
+      "expectedRoute": "google-plan"
+    }
+  ]
+}

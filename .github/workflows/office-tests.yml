@@ -1,0 +1,44 @@
+name: Office tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "CLAUDE.md"
+      - "AGENTS.md"
+      - "package.json"
+      - "scripts/**"
+      - "packages/**"
+      - "office/**"
+      - "tests/**"
+      - ".claude/agents/**"
+      - ".claude/skills/**"
+      - ".opencode/agents/**"
+      - "docs/tasks/**"
+      - ".github/workflows/office-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  office-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check office project
+        run: npm run check
+
+      - name: Run tests
+        run: npm test

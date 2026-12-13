@@ -13,7 +13,8 @@
       "owner": "backend-developer",
       "title": "Validate provider choices offline",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Seven V8 tests passed for provider/model validation, unconfigured choices, malformed fields and credentials."
     },
     {
       "id": "P02",
@@ -21,7 +22,8 @@
       "owner": "qa-engineer",
       "title": "Prepare a routing benchmark",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "All five synthetic routing scenarios passed three V8 checks for schema, safe inputs and category coverage."
     },
     {
       "id": "P03",
@@ -31,7 +33,7 @@
       "after": [
         "P01"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P04",
@@ -41,7 +43,7 @@
       "after": [
         "P01"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P05",
