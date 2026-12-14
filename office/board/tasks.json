@@ -122,7 +122,8 @@
       "after": [
         "P04"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49252916754 passed 84 tests. Checked synthetic approval cases for ten protected operations, changed requests, policy, expiry, cost and replay."
     },
     {
       "id": "P12",
@@ -133,7 +134,7 @@
         "P10",
         "P11"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P13",
@@ -144,7 +145,8 @@
         "P02",
         "P04"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49252916754 passed 84 tests. All five benchmark cases and denial tests passed without provider calls."
     },
     {
       "id": "P14",
@@ -385,6 +387,16 @@
       ],
       "status": "done",
       "result": "CI 49246782857 passed 73 tests. The in-memory DevOps-to-QA demo completed two tasks with four events and left the JSON board byte-for-byte unchanged."
+    },
+    {
+      "id": "T004",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Expose a disposable CLI pilot for a synthetic build-status project with a verified handoff and a paused deployment. Document and test it offline.",
+      "after": [
+        "P14"
+      ],
+      "status": "todo"
     }
   ]
 }
