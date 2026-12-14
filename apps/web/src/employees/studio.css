@@ -57,3 +57,10 @@
  .floor-controls button {padding-inline:8px}
  .studio-chat {padding:14px}
 }
+
+.return-desks {display:none}
+@media(max-width:1120px){
+ .return-desks {display:inline-flex;justify-self:start;background:var(--mint);color:var(--accent)}
+ .studio-chat {scroll-margin-top:84px}
+ .studio-chat:focus:not(:focus-visible){outline:none}
+}

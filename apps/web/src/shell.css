@@ -1,0 +1,160 @@
+/* Workspace chrome */
+:root {
+  --gutter:clamp(16px,2.5vw,40px);
+  --elevation:0 4px 14px #09283208,0 1px 2px #09283206;
+  font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,Arial,sans-serif;
+}
+:lang(ar):is(h1,h2,h3) {letter-spacing:normal}
+button {overflow-wrap:anywhere}
+button:disabled {cursor:not-allowed}
+button.primary {box-shadow:0 2px 4px #08383715}
+[data-theme=dark] button.primary:enabled:hover {background:#96f6df}
+:where(input,select,textarea):focus-visible {outline-offset:1px}
+@media(prefers-reduced-motion:no-preference) {
+  button {transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}
+}
+
+.shell {grid-template-columns:clamp(206px,17vw,250px) minmax(0,1fr)}
+.shell > aside,.welcome {
+  background:radial-gradient(ellipse at 10% 0%,#18514f,transparent 68%),#0c2630;
+}
+.shell > aside {padding:22px 14px;gap:24px}
+.shell > aside .brand {padding-block-end:22px;border-bottom:1px solid #c4fff224;gap:11px}
+.brand bdi {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.05rem}
+.brand small {display:block;font-size:.8rem;color:#b1d2d4}
+.shell > aside button {font-size:.95rem;min-height:48px;border-radius:12px}
+.shell > aside button:hover {background:#ffffff0f;color:white}
+.shell > aside [aria-current=page] {background:#73f3d626;border-color:#77ebd030;color:#91ffe2}
+.shell > aside [aria-current]::after {
+  content:"";width:6px;height:6px;border-radius:50%;background:currentColor;margin-inline-start:auto;
+}
+.shell .lock {border:1px solid #ffffff21}
+.shell > aside nav button:focus-visible {outline-offset:-3px}
+.compact-label {display:none}
+.shell > main {padding-inline:var(--gutter)}
+.top {
+  position:static;gap:8px;padding:16px var(--gutter);margin-inline:calc(-1 * var(--gutter));
+  background:var(--paper);border-bottom:1px solid var(--line);margin-bottom:22px;
+}
+.top h1 {font-size:clamp(1.35rem,2vw,1.7rem);line-height:1.3}
+.controls {gap:0;background:var(--bg);border:1px solid var(--line);border-radius:13px}
+.controls button,.refresh {min-width:44px;padding:6px;font-size:.88rem}
+.controls button + button {position:relative}
+.controls button + button::before {
+  content:"";position:absolute;inset-inline-start:-1px;height:18px;border-inline-start:1px solid var(--line)
+}
+.top .primary,.top .office-link {font-size:.92rem;padding-inline:14px}
+.top .office-link {margin-inline-start:6px;border-color:var(--line);background:var(--paper);color:var(--ink)}
+.top .office-link:hover {background:var(--soft)}
+.company-settings {max-width:600px;box-shadow:var(--elevation)}
+.company-settings .primary {justify-self:start}
+#content > [role=status]:not(:empty) {
+  margin-bottom:16px;background:var(--mint);color:var(--accent);padding:10px 14px;border-radius:10px
+}
+
+/* Office directory and floor */
+.office .office-bar {
+  padding:12px 16px;background:var(--paper);border:1px solid var(--line);
+  border-radius:16px;box-shadow:var(--elevation);
+}
+.office-bar :is(input[type=search],select) {background:var(--bg)}
+.office .studio-room,.office .studio-chat,.office .desk {box-shadow:var(--elevation)}
+.office .presence {background:var(--soft);border-radius:24px;padding:4px 10px;font-size:.8rem}
+.office .photo-btn {width:44px;min-height:44px}
+.office .desk-actions {flex-wrap:wrap}
+.office .desk-actions button {flex:1 1 100px}
+.office .studio-switch {max-width:100%}
+.office .desk-info {overflow-wrap:anywhere}
+
+/* Sign-in */
+.pair {margin:clamp(18px,8dvh,90px) auto;box-shadow:0 22px 70px #0928321a;border:1px solid var(--line)}
+.welcome {background:radial-gradient(ellipse at 50% 42%,#1a5654,transparent 74%),#0b2933}
+.welcome-copy p {margin-top:8px}
+.signin form {gap:16px}
+.signin h1 {line-height:1.25;font-size:1.85rem}
+.signin input {min-height:54px;text-align:center;font-size:1.15rem}
+.signin .primary {min-height:50px}
+.signin > small {text-align:center}
+
+/* Keep actions in flow so task details and chat remain reachable in short windows. */
+html:has(dialog[open]) {overflow:hidden}
+.shell dialog {
+  width:min(94%,600px);padding:24px;overflow:auto;overscroll-behavior:contain;
+  box-shadow:0 20px 80px #0318214d;overflow-wrap:anywhere;border-radius:22px;
+}
+.shell dialog::backdrop {background:#061923a8;backdrop-filter:blur(3px)}
+.shell dialog > header:first-child {
+  border-bottom:1px solid var(--line);padding-block-end:12px;margin-block-end:18px;
+}
+.shell dialog > header:first-child button {background:var(--soft);flex-shrink:0}
+.shell dialog > header:first-child button:hover {background:var(--mint);color:var(--accent)}
+.shell dialog footer {position:static}
+.shell dialog button {white-space:normal}
+.shell dialog :is(button,input,select,textarea,pre) {max-width:100%}
+.shell dialog fieldset {min-inline-size:0}
+.shell dialog .deps button {background:var(--soft);font-size:.9rem}
+.shell dialog [data-testid=assignment-details] {
+  margin-block:14px;padding:14px;background:var(--bg);border-radius:12px;font-size:.92rem;
+}
+.shell dialog [data-testid=assignment-details] p:last-child {margin-bottom:0}
+
+@media(max-width:850px) {
+  .welcome-copy {display:none}
+  .pair {margin:3dvh auto;max-width:500px;border-radius:20px}
+  .welcome {gap:10px}
+  .welcome .network {max-height:65px}
+  .signin {gap:16px}
+  .signin h1 {font-size:1.6rem}
+  .shell > aside {padding:8px var(--gutter);gap:10px;overflow:visible}
+  .shell > aside .brand {border:none;padding:0;font-size:1rem}
+  .brand small,.shell > aside [aria-current]::after,.full-label {display:none}
+  .compact-label {display:inline}
+  .shell > aside .lock {min-height:44px;gap:7px}
+  .shell > aside nav {
+    position:fixed;inset-inline:0;bottom:0;z-index:4;grid-template-columns:repeat(5,minmax(0,1fr));
+    background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -4px 16px #091d260a;
+    padding:6px max(4px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+  }
+  .shell > aside nav button {
+    font-size:clamp(.72rem,3.4vw,.84rem);min-height:56px;line-height:1.3;
+    padding:6px 0;gap:5px;color:var(--muted);
+  }
+  .shell > aside nav button:enabled:hover {color:var(--ink);background:var(--soft)}
+  .shell > aside nav button[aria-current=page] {background:var(--mint);color:var(--accent);border-color:transparent}
+  html:has(.shell) {scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  .shell > main {padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+  .top {gap:6px;padding-block:10px;margin-bottom:16px}
+}
+@media(max-width:600px) {
+  .top h1 {flex:1 1 110px;font-size:1.2rem}
+  .top .office-link,.top .primary {display:flex;margin:0;padding-inline:8px}
+  .top:has(.office-link) {display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+  .top .office-link {grid-column:1}
+  .top .primary {grid-column:2/-1}
+  .office .studio-switch {justify-self:stretch}
+  .office .studio-switch button {flex:1 1 auto}
+  .office .office-bar {padding:12px}
+  .office .studio-chat {padding:12px}
+  .shell dialog {
+    width:100%;height:100dvh;border-radius:0;border:none;padding:16px;
+    padding-block:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-bottom));
+  }
+  .shell dialog footer {padding-bottom:4px}
+  .shell dialog .profile-editor dl {grid-template-columns:1fr;gap:4px}
+  .shell dialog .profile-editor dd {margin-bottom:10px}
+  .company-settings {padding:16px}
+  .company-settings .primary {justify-self:stretch}
+}
+
+@media (max-width:850px) {
+ .shell > aside nav button {justify-content:center}
+ .compact-label {overflow-wrap:anywhere}
+ .shell input,.shell select,.shell textarea,.signin input {font-size:max(16px,1rem)}
+}
+@media (max-width:359px) {
+ .shell > aside nav button {font-size:.68rem}
+}
+@media (max-height:480px) {
+ .shell .top {position:static}
+ .shell > aside nav button {min-height:44px}
+}

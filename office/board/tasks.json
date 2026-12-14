@@ -516,6 +516,22 @@
       "after": [],
       "status": "done",
       "result": "Chrome in CI 49400430075 tested manual edit, CLI test double, independent feedback, change approval and separate download."
+    },
+    {
+      "id": "T015",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Redesign the responsive task board with actionable filters, project overview and mobile navigation.",
+      "after": [],
+      "status": "doing"
+    },
+    {
+      "id": "T016",
+      "project": "company",
+      "owner": "ui-ux-designer",
+      "title": "Polish app shell, office and dialogs for desktop, tablet, phone, light and dark RTL and LTR.",
+      "after": [],
+      "status": "doing"
     }
   ]
 }

@@ -121,10 +121,18 @@ async function check(child, { code, board, sample }) {
       input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles:true }))
     })()`)
   }
-  const viewport = async width => {
-    await page('Emulation.setDeviceMetricsOverride', { width, height:840, deviceScaleFactor:1, mobile:width < 500 })
+  const viewport = async (width,height=840) => {
+    await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor:1, mobile:width < 500 })
     await sleep(250)
-    await wait('layout ' + width, `innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`)
+    await wait('layout ' + width + ' x ' + height, `innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('dialog[open]')].every(d=>d.scrollWidth<=d.clientWidth+1)`)
+  }
+  // Check real hit targets, including fixed navigation and narrow landscape views.
+  const navFits = async () => {
+    await wait('reachable navigation',`['board','nav-planner','team','approvals','settings'].every(id=>{
+      const button=el(id),r=button.getBoundingClientRect()
+      return r.width>=42 && r.height>=42 && r.left>=0 && r.right<=innerWidth &&
+        r.top>=0 && r.bottom<=innerHeight && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    })`)
   }
   const shot = async (name, safe) => {
     if (process.env.VISUAL_CHECK !== '1') return
@@ -134,18 +142,37 @@ async function check(child, { code, board, sample }) {
   }
   await page('Page.navigate', { url:'http://127.0.0.1:4317/' })
   await wait('login', '!!el("code")')
+  await viewport(320,640)
+  await viewport(768,1024)
   await viewport(1360)
-  await viewport(360)
-  await viewport(1360)
+  await shot('login','el("code")?.value===""')
   await fill('code', code)
   await click('unlock')
   const unlocked = '!el("code") && !!el("board") && !!el("task-T002")'
   await wait('board', unlocked)
   await wait('Arabic', 'document.documentElement.dir === "rtl"')
-  await viewport(1360)
-  await viewport(360)
+  await viewport(1440,900)
+  await navFits()
+  await shot('dashboard',unlocked)
+  for(const [width,height] of [[1280,800],[1024,768],[851,768],[820,390],[768,1024],[430,932],[390,844],[360,800],[320,640]]){
+    await viewport(width,height)
+    await navFits()
+    if(width===390)await shot('mobile',unlocked)
+  }
+  await fill('query','T002')
+  await wait('matching task only','!!el("task-T002") && !el("task-T001")')
+  await fill('query','')
+  await fill('stage','done')
+  await wait('completed tasks','!!el("task-T001") && !el("task-T002")')
+  await fill('stage','all')
+  await wait('all stages',unlocked)
   await click('lang')
   await wait('English', 'document.documentElement.dir === "ltr"')
+  await navFits()
+  await viewport(768,1024)
+  await shot('tablet',unlocked)
+  await viewport(360)
+  await navFits()
   await click('lang')
   await wait('Arabic', 'document.documentElement.dir === "rtl"')
   const theme = 'document.documentElement.dataset.theme'
@@ -153,8 +180,11 @@ async function check(child, { code, board, sample }) {
   await click('theme')
   await wait('theme', theme + ' === "' + (before === 'dark' ? 'light' : 'dark') + '"')
   await viewport(1360)
+  await shot('night',unlocked)
   await click('new-project')
   await wait('dialog', '!!document.querySelector("dialog[open]")')
+  await viewport(320,640)
+  await viewport(1360)
   for (const type of ['keyDown', 'keyUp']) {
     await page('Input.dispatchKeyEvent', { type, key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
   }
@@ -189,7 +219,14 @@ async function check(child, { code, board, sample }) {
   await viewport(1360)
   await shot('office', '!el("code") && !!el("floor-active")')
   await viewport(360)
+  await viewport(768,1024)
+  await viewport(320,640)
+  await viewport(390,844)
   await shot('phone', '!el("code") && !!el("floor-active")')
+  await click('floor-business-analyst')
+  await wait('mobile chat focus','document.activeElement.id==="office-conversation"')
+  await click('return-desks')
+  await wait('back to selected desk','document.activeElement===el("floor-business-analyst")')
   await viewport(1360)
   await click('floor-next')
   await wait('next room','!el("floor-business-analyst")')
@@ -197,6 +234,8 @@ async function check(child, { code, board, sample }) {
   await wait('previous room','!!el("floor-business-analyst")')
   await click('view-cards')
   await click('edit-qa-engineer')
+  await viewport(320,640)
+  await viewport(1360)
   await fill('profile-name', 'Sample Reviewer')
   await fill('profile-modelId', 'review-demo-v1')
   await click('profile-preview')
@@ -241,6 +280,9 @@ async function check(child, { code, board, sample }) {
   await click('photo-remove')
   await wait('portrait restored','!el("desk-qa-engineer")?.querySelector("canvas.office-photo") && !document.querySelector("dialog[open]")')
   await click('chat-qa-engineer')
+  await viewport(360,740)
+  await shot('chat','!!el("voice-start") && !el("code")')
+  await viewport(1360)
   await click('voice-start')
   await wait('recording','!!el("voice-stop")')
   await sleep(1600)
@@ -287,10 +329,14 @@ async function check(child, { code, board, sample }) {
   }
   await wait('close thread', '!document.querySelector("dialog[open]")')
   await click('approvals')
+  await viewport(320,640)
+  await viewport(1360)
   await click('approve-3')
   await wait('local decision', '!!el("decision-3") && !el("approve-3")')
   if (board().tasks.find(t => t.id === tasks[0].id).status !== 'todo') throw Error('Review changed task status')
   await click('nav-planner')
+  await viewport(320,640)
+  await viewport(768,1024)
   await fill('planner-id','shipping')
   await fill('planner-brief','Build a shipment tracking REST API and web dashboard with tests and a deployment plan')
   await viewport(1360)
@@ -306,6 +352,7 @@ async function check(child, { code, board, sample }) {
   await click('planner-preview')
   await wait('plan','!!el("planner-task-0")')
   if(board().projects.some(p=>p.id==='shipping')) throw Error('Preview changed board')
+  await viewport(320,640)
   await viewport(360)
   await shot('review','!!el("planner-title-0") && !el("code")')
   await fill('planner-title-0','Confirm shipment tracking requirements')
@@ -355,6 +402,11 @@ async function check(child, { code, board, sample }) {
     board().tasks.find(t=>t.id===sample.id)?.status!=='doing') throw Error('Unexpected export or task transition')
   await dismiss()
   await wait('run activity','el("run-activity")?.querySelectorAll("li").length===3 && !el("run-activity").textContent.includes("status.js")')
+  await click('lang')
+  await wait('remember display','localStorage.getItem("office.display.lang")==="en" && localStorage.getItem("office.display.theme")==="dark"')
+  await page('Page.reload', {ignoreCache:true})
+  await sleep(420)
+  await wait('reload locks session but retains theme','!!el("code") && document.documentElement.lang==="en" && document.documentElement.dataset.theme==="dark"')
 }
 
 let office

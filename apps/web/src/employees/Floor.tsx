@@ -37,7 +37,11 @@ export function Floor({desks,t,service,locked,talk,models,launch}:Props) {
   function pick(id:string) {
     visit(id)
     if (window.matchMedia('(max-width: 1120px)').matches)
-      requestAnimationFrame(()=>document.getElementById('office-conversation')?.focus())
+      requestAnimationFrame(()=>{
+        const chat=document.getElementById('office-conversation')
+        chat?.focus({preventScroll:true})
+        chat?.scrollIntoView({block:'start'})
+      })
   }
   return <div className="studio-layout">
     <div className="studio-room">
@@ -69,6 +73,14 @@ export function Floor({desks,t,service,locked,talk,models,launch}:Props) {
       </div>
     </div>
     <section id="office-conversation" className="studio-chat" tabIndex={-1} aria-labelledby="active-name">
+      <button className="return-desks" data-testid="return-desks" onClick={()=>{
+        const desk=document.querySelector<HTMLButtonElement>('.station[aria-pressed=true]')
+        desk?.focus({preventScroll:true})
+        desk?.scrollIntoView({block:'center'})
+      }} disabled={locked}>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+        {t('رجوع للمكاتب','Back to desks')}
+      </button>
       <div className={'is-'+picked.state}>
         <header><h2 id="active-name" data-testid="floor-active" dir="auto">{person?.name??picked.e.role}</h2>
           <small className="presence">{picked.label}</small></header>

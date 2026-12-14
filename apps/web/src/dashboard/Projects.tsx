@@ -1,3 +1,4 @@
+import './board.css'
 import {useState,useEffect,useRef,type ReactNode} from 'react'
 import {pending,phases,type Client,type Snapshot,type Task,type Phase,type Draft} from './client'
 import {Icon} from './icons'
@@ -19,34 +20,115 @@ export function Modal({children,label,busy,open,t}:Data & {children:ReactNode;la
  <header><h2 id="dialog-title">{label}</h2><button aria-label={t('إغلاق','Close')} disabled={busy} onClick={()=>open('')}><Icon name="close"/></button></header>
  {children}</dialog>
 }
-export function Board({data,t,open,selected,select}:Data & {selected:string;select:(id:string)=>void}){
+type BoardProps=Data & {selected:string;select:(id:string)=>void}
+
+function Tower({x,y,floors,roof}:{x:number;y:number;floors:number;roof:string}){
+ const height=floors*11
+ return <g transform={`translate(${x} ${y-height})`}>
+   <path fill="#1a666b" d={`M-32 0L0 16v${height}l-32-16Z`}/>
+   <path fill="#103942" d={`M32 0L0 16v${height}l32-16Z`}/>
+   {Array.from({length:floors},(_,i)=><g key={i} transform={`translate(0 ${11*i})`}>
+     <path d="M-32 0 0 16 32 0v3L0 19-32 3Z" fill={roof} opacity=".68"/>
+     <path d="M-27 8l5 2.5m3 1.5 5 2.5m3 1.5 5 2.5M6 18l5-2.5m3-1.5 5-2.5" stroke={i%3?'#8aeed9':'#ffd98b'} strokeWidth="3"/>
+   </g>)}
+   <path fill={roof} d="M0-16 32 0 0 16-32 0Z"/>
+   <path fill="#124c57" opacity=".42" d="M0-10 20 0 0 10-20 0Z"/>
+   <path fill={roof} d="M-10-1 0-6 10-1 0 4Z"/>
+ </g>
+}
+
+function Campus(){
+ return <svg className="campus" viewBox="0 0 340 206" aria-hidden="true">
+   <g fill="none" stroke="#71e2c8" opacity=".25">
+     <path d="m2 117 168 84 168-84-168-84ZM4 81l240 120m90-120L94 201M62 18l270 135M278 18 8 153"/>
+     <path strokeDasharray="3 5" d="M4 55 298 202M336 55 42 202"/>
+   </g>
+   <path d="M28 112v10l142 71 142-71v-10" fill="#0a2834"/>
+   <path d="m28 112 142 71 142-71-142-71Z" fill="#16545b" stroke="#4eb6ab"/>
+   <path d="m64 94 142 71m-72 0 142-71M99 147l142-71m-142 0 142 71" stroke="#63b7b0" fill="none" opacity=".72"/>
+   <Tower x={170} y={87} floors={6} roof="#a5f8dc"/>
+   <Tower x={99} y={122} floors={4} roof="#a7c6ff"/>
+   <Tower x={241} y={122} floors={5} roof="#68ebcf"/>
+   <Tower x={170} y={157} floors={3} roof="#ffdc9a"/>
+   {[56,125,215,284].map(x=><g key={x} transform={`translate(${x} ${x===56||x===284?114:149})`}>
+     <path d="M0 0v-13" stroke="#acf1c7" strokeWidth="2"/>
+     <ellipse cy="-15" rx="6" ry="11" fill="#46cc9e"/>
+     <ellipse cx="-2" cy="-18" rx="3" ry="7" fill="#a3f6bb"/>
+   </g>)}
+ </svg>
+}
+
+export function Board(props:BoardProps){
+ const {data,t,selected}=props
  const project=data.projects.find(x=>x.id===selected)??data.projects[0]
  if(!project)return <p>{t('لسه مفيش مشاريع. ابدأ بمشروع جديد.','No projects yet. Start a new project.')}</p>
+ return <ProjectBoard key={project.id} {...props} project={project}/>
+}
+
+function ProjectBoard({data,t,open,select,project}:BoardProps & {project:Snapshot['projects'][number]}){
+ const [query,setQuery]=useState('')
+ const [stage,setStage]=useState<Phase|'all'>('all')
  const tasks=data.tasks.filter(x=>x.project===project.id)
  const done=tasks.filter(x=>x.status==='done').length
  const percent=tasks.length?Math.round(100*done/tasks.length):0
- return <>
- <section className="summary">
- <div><label>{t('المشروع','Project')}
- <select className="project" dir="ltr" data-testid="project-filter" value={project.id} onChange={e=>select(e.target.value)}>
- {data.projects.map(p=><option key={p.id}>{p.id}</option>)}</select></label><p dir="auto">{project.brief}</p></div>
- <div className="meter"><header><span>{t('نسبة الإنجاز','Progress')}</span><strong>{percent}%</strong></header>
- <progress value={percent} max="100" aria-label={t('نسبة الإنجاز','Progress')}/>
- <small><bdi dir="ltr">{done} / {tasks.length}</bdi> {t('مهمة مكتملة','tasks done')}</small></div></section>
- <div className="lanes">{phases.map(p=>{
- const rows=tasks.filter(x=>x.status===p)
- return <section key={p} className={'lane '+p}>
- <h2><Icon name={p}/>{title(t,p)} <small>{rows.length}</small></h2>
- {!rows.length&&<p className="empty">{t('مفيش مهام هنا','No tasks here')}</p>}
- {rows.map(x=>{
- const deps=pending(x,tasks)
- return <button className="card" key={x.id} data-testid={'task-'+x.id} onClick={()=>open(x.id)}>
- <small dir="ltr">{x.id}</small><strong dir="auto">{x.title}</strong>
- {!!deps.length&&<span className="needs">{t('متوقفة على','Needs')} <bdi>{deps.join(', ')}</bdi></span>}
- {x.reason&&<span className="needs" dir="auto">{x.reason}</span>}
- <Person data={data} id={x.owner}/></button>
- })}</section>
- })}</div></>
+ const term=query.trim().toLowerCase()
+ const roles=new Map(data.employees.map(e=>[e.id,e.role]))
+ const matches=tasks.filter(x=>(stage==='all'||stage===x.status)&&
+   [x.id,x.title,x.owner,roles.get(x.owner)].some(value=>value?.toLowerCase().includes(term)))
+ const search=t('ابحث عن مهمة أو مسؤول','Search tasks or owners')
+ return <div className="project-board">
+   <section className="board-hero">
+     <div className="project-info">
+       <label>{t('المشروع','Project')}
+         <select dir="ltr" data-testid="project-filter" value={project.id} onChange={e=>select(e.target.value)}>
+           {data.projects.map(p=><option key={p.id}>{p.id}</option>)}
+         </select>
+       </label>
+       <p dir="auto">{project.brief}</p>
+       <div className="board-progress">
+         <span>{t('المهام المكتملة','Tasks done')} <bdi dir="ltr">{done} / {tasks.length}</bdi></span>
+         <strong dir="ltr">{percent}%</strong>
+         <progress value={percent} max="100" aria-label={t('نسبة الإنجاز','Progress')}/>
+       </div>
+     </div>
+     <Campus/>
+   </section>
+   <div className="board-tools">
+     <label>
+       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+         <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+       </svg>
+       <input data-testid="query" type="search" dir="auto" aria-label={search} placeholder={search} value={query} onChange={e=>setQuery(e.target.value)}/>
+     </label>
+     <select data-testid="stage" aria-label={t('عرض حسب الحالة','Filter by status')} value={stage} onChange={e=>setStage(e.target.value as typeof stage)}>
+       <option value="all">{t('كل الحالات','All statuses')}</option>
+       {phases.map(p=><option key={p} value={p}>{title(t,p)}</option>)}
+     </select>
+     <small role="status">{t('عدد المهام','Tasks')} · {matches.length}</small>
+   </div>
+   {!matches.length&&(term||stage!=='all')?<div className="board-reset">
+     <p>{t('مفيش مهام مطابقة','No matching tasks')}</p>
+     <button onClick={()=>{setQuery('');setStage('all')}}>{t('عرض كل المهام','Show all tasks')}</button>
+   </div>:<div className="board-columns">
+     {phases.filter(p=>stage==='all'||stage===p).map(p=>{
+       const rows=matches.filter(x=>x.status===p)
+       return <section key={p} className={'board-column '+p}>
+         <h2><Icon name={p}/>{title(t,p)} <small>{rows.length}</small></h2>
+         {!rows.length&&<p className="empty">{t('مفيش مهام هنا','No tasks here')}</p>}
+         {rows.map(x=>{
+           const deps=pending(x,tasks)
+           return <button className="board-task" key={x.id} data-testid={'task-'+x.id} onClick={()=>open(x.id)}>
+             <small dir="ltr">{x.id}</small>
+             <strong dir="auto">{x.title}</strong>
+             {!!deps.length&&<span className="needs">{t('متوقفة على','Needs')} <bdi>{deps.join(', ')}</bdi></span>}
+             {x.reason&&<span className="needs" dir="auto">{x.reason}</span>}
+             <Person data={data} id={x.owner}/>
+           </button>
+         })}
+       </section>
+     })}
+   </div>}
+ </div>
 }
 export function Intake({client,data,t,busy,run,saved}:Editor){
  const [draft,set]=useState<Draft>({project:'',template:'web',brief:''})

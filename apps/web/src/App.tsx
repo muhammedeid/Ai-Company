@@ -11,6 +11,7 @@ import {Board,Intake,Detail,Modal,type Translate} from './dashboard/Projects'
 import './dashboard/styles.css'
 import './work/work.css'
 import {Team} from './employees/Team'
+import './shell.css'
 
 function useAction(t:Translate){
  const [busy,wait]=useState(false)
@@ -34,9 +35,12 @@ function useAction(t:Translate){
  return {busy,run,feedback,clear:()=>fail('')}
 }
 type Session={client:Client;initial:Snapshot}
+function preference(key:string) {
+ try {return localStorage.getItem('office.display.'+key)} catch {return null}
+}
 export default function App(){
- const [ar,language]=useState(true)
- const [dark,theme]=useState(false)
+ const [ar,language]=useState(()=>preference('lang')!=='en')
+ const [dark,theme]=useState(()=>preference('theme')==='dark')
  const [session,set]=useState<Session>()
  const t:Translate=(a,b)=>ar?a:b
  const {run,busy,feedback}=useAction(t)
@@ -44,9 +48,13 @@ export default function App(){
  document.documentElement.dir=ar?'rtl':'ltr'
  document.documentElement.lang=ar?'ar':'en'
  document.documentElement.dataset.theme=dark?'dark':'light'
+ try {
+   localStorage.setItem('office.display.lang',ar?'ar':'en')
+   localStorage.setItem('office.display.theme',dark?'dark':'light')
+ } catch { /* Appearance preferences are optional. */ }
  },[ar,dark])
  const controls=<div className="controls">
- <button data-testid="lang" onClick={()=>language(!ar)}>{t('EN','عربي')}</button>
+ <button data-testid="lang" lang={t('en','ar')} title={t('English','العربية')} onClick={()=>language(!ar)}>{t('EN','عربي')}</button>
  <button data-testid="theme" aria-label={dark?t('الوضع الفاتح','Light theme'):t('الوضع الداكن','Dark theme')} onClick={()=>theme(!dark)}><Icon name={dark?'sun':'moon'}/></button>
  </div>
  if(session)return <Workspace {...session} t={t} controls={controls} lock={()=>set(undefined)}/>
@@ -54,8 +62,8 @@ export default function App(){
  <section className="welcome">
  <div className="brand"><Mark/>{t('مساحة العمل','Workspace')}</div>
  <Network/>
- <h2>{t('من أول فكرة لحد التسليم','From first idea to delivery')}</h2>
- <p>{t('خطّط لمشروعك وتابع مهام الفريق من جهازك.','Plan projects and follow your team’s work on this device.')}</p>
+ <div className="welcome-copy"><h2>{t('من أول فكرة لحد التسليم','From first idea to delivery')}</h2>
+ <p>{t('خطّط لمشروعك وتابع مهام الفريق من جهازك.','Plan projects and follow your team’s work on this device.')}</p></div>
  </section>
  <div className="signin">{controls}
  <form autoComplete="off" onSubmit={e=>{
@@ -92,6 +100,8 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const {busy,feedback,run,clear}=useAction(t)
  const [planning,planBusy]=useState(false)
  const titles={planner:t('مكتب المدير','CEO Office'),board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
+ const compact={board:t('المهام','Board'),planner:t('المدير','CEO'),team:titles.team,approvals:t('الموافقات','Approvals'),settings:titles.settings}
+ useEffect(()=>{window.scrollTo(0,0)},[page])
  const create=t('مشروع جديد','New project')
  const task=data.tasks.find(x=>x.id===panel)
  function open(id:string){clear();announce(false);show(id)}
@@ -113,16 +123,16 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  return <div className="shell">
  <a className="skip" href="#content">{t('انتقل للمحتوى','Skip to content')}</a>
  <aside>
- <div className="brand"><Mark/><bdi>{data.name}</bdi></div>
- <nav>{pages.map(id=><button key={id} data-testid={id==='planner'?'nav-planner':id} disabled={busy||planning} aria-current={page===id?'page':undefined} onClick={()=>{
+ <div className="brand"><Mark/><div><bdi title={data.name}>{data.name}</bdi><small>{t('مساحة العمل','Workspace')}</small></div></div>
+ <nav aria-label={t('التنقل الرئيسي','Main navigation')}>{pages.map(id=><button key={id} data-testid={id==='planner'?'nav-planner':id} disabled={busy||planning} aria-current={page===id?'page':undefined} onClick={()=>{
  go(id);clear();announce(false);edit(data.name)
- }}><Icon name={id}/>{titles[id]}</button>)}</nav>
+ }}><Icon name={id}/><span className="full-label">{titles[id]}</span><span className="compact-label">{compact[id]}</span></button>)}</nav>
  <button className="lock" data-testid="lock" onClick={lock}><Icon name="lock"/>{t('قفل','Lock')}</button>
  </aside>
- <main id="content">
+ <main id="content" tabIndex={-1}>
  <header className="top">
  <h1>{titles[page]}</h1>
- <button aria-label={t('تحديث','Refresh')} disabled={busy||planning} onClick={()=>{announce(false);run(refresh)}}><Icon name="refresh"/></button>
+ <button className="refresh" aria-label={t('تحديث','Refresh')} disabled={busy||planning} onClick={()=>{announce(false);run(refresh)}}><Icon name="refresh"/></button>
  {controls}
  {page==='board'&&<button className="office-link" data-testid="open-office" disabled={busy} onClick={()=>{clear();announce(false);go('team')}}><Icon name="team"/>{titles.team}</button>}
  {page==='board'&&<button className="primary" disabled={busy} data-testid="new-project" onClick={()=>open('new')}><Icon name="plus"/>{create}</button>}
@@ -135,7 +145,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
    saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
  {page==='team'&&<Team data={data} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 
- {page==='settings'&&<article><form onSubmit={e=>{
+ {page==='settings'&&<article className="company-settings"><form onSubmit={e=>{
  e.preventDefault()
  announce(false)
  run(async()=>{await client.rename(name.trim(),data.companyTag);await saved()})
