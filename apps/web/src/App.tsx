@@ -102,6 +102,16 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const titles={planner:t('مكتب المدير','CEO Office'),board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
  const compact={board:t('المهام','Board'),planner:t('المدير','CEO'),team:titles.team,approvals:t('الموافقات','Approvals'),settings:titles.settings}
  useEffect(()=>{window.scrollTo(0,0)},[page])
+ useEffect(()=>{
+   const dock=document.querySelector('.shell > aside nav')
+   if(!dock || typeof ResizeObserver==='undefined')return
+   const root=document.documentElement
+   const observer=new ResizeObserver(()=>{
+     root.style.setProperty('--dock-height',Math.ceil(dock.getBoundingClientRect().height)+'px')
+   })
+   observer.observe(dock)
+   return ()=>{observer.disconnect();root.style.removeProperty('--dock-height')}
+ },[])
  const create=t('مشروع جديد','New project')
  const task=data.tasks.find(x=>x.id===panel)
  function open(id:string){clear();announce(false);show(id)}

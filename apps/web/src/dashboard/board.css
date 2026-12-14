@@ -30,7 +30,7 @@
 }
 .board-hero option { background:#123640; color:white }
 .board-hero select:focus-visible { outline-color:#91ffdf }
-.board-hero p { color:#d1e6e8; margin-block:9px 16px; font-size:.94rem }
+.board-hero p { text-align:match-parent;color:#d1e6e8; margin-block:9px 16px; font-size:.94rem }
 .board-progress {
   max-width:32rem;
   display:grid;
@@ -154,8 +154,10 @@
 @container (max-width:620px) {
   .board-tools { grid-template-columns:1fr auto; gap:10px; margin-block:16px }
   .board-tools label { grid-column:1/-1 }
-  .project-board .board-hero { grid-template-columns:1fr; gap:0; padding:16px }
-  .board-hero .campus { display:none }
+  .project-board .board-hero { grid-template-columns:minmax(0,1fr); gap:0; padding:16px;position:relative }
+  .board-hero .campus {position:absolute;inset-inline-end:12px;top:10px;width:min(36%,130px);height:76px;pointer-events:none}
+  .project-info label {max-width:60%;min-inline-size:0}
+  .project-info select {min-inline-size:0}
   .board-hero p { margin-bottom:10px }
 }
 @container (max-width:460px) {

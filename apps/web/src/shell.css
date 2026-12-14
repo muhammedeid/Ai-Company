@@ -59,7 +59,7 @@ button.primary {box-shadow:0 2px 4px #08383715}
 }
 .office-bar :is(input[type=search],select) {background:var(--bg)}
 .office .studio-room,.office .studio-chat,.office .desk {box-shadow:var(--elevation)}
-.office .presence {background:var(--soft);border-radius:24px;padding:4px 10px;font-size:.8rem}
+.office .presence {background:var(--soft);color:var(--ink);border-radius:24px;padding:4px 10px;font-size:.8rem}
 .office .photo-btn {width:44px;min-height:44px}
 .office .desk-actions {flex-wrap:wrap}
 .office .desk-actions button {flex:1 1 100px}
@@ -121,8 +121,8 @@ html:has(dialog[open]) {overflow:hidden}
   }
   .shell > aside nav button:enabled:hover {color:var(--ink);background:var(--soft)}
   .shell > aside nav button[aria-current=page] {background:var(--mint);color:var(--accent);border-color:transparent}
-  html:has(.shell) {scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom))}
-  .shell > main {padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+  html:has(.shell) {scroll-padding-bottom:calc(var(--dock-height,80px) + 12px)}
+  .shell > main {padding-bottom:calc(var(--dock-height,80px) + 28px)}
   .top {gap:6px;padding-block:10px;margin-bottom:16px}
 }
 @media(max-width:600px) {
@@ -148,7 +148,7 @@ html:has(dialog[open]) {overflow:hidden}
 
 @media (max-width:850px) {
  .shell > aside nav button {justify-content:center}
- .compact-label {overflow-wrap:anywhere}
+ .compact-label {overflow-wrap:anywhere;max-width:100%}
  .shell input,.shell select,.shell textarea,.signin input {font-size:max(16px,1rem)}
 }
 @media (max-width:359px) {
@@ -157,4 +157,12 @@ html:has(dialog[open]) {overflow:hidden}
 @media (max-height:480px) {
  .shell .top {position:static}
  .shell > aside nav button {min-height:44px}
+}
+
+.office .station-label .presence {background:transparent;color:inherit;padding:1px 4px}
+.office .station[aria-pressed=true] .presence {color:#dbfff5}
+.shell input::placeholder,.shell textarea::placeholder {opacity:1;color:var(--muted)}
+@media(max-width:850px) {
+ .shell > main {padding-left:max(var(--gutter),env(safe-area-inset-left));padding-right:max(var(--gutter),env(safe-area-inset-right))}
+ .shell > aside {padding-top:max(8px,env(safe-area-inset-top))}
 }

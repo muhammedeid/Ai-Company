@@ -110,7 +110,7 @@ function ProjectBoard({data,t,open,select,project}:BoardProps & {project:Snapsho
      <p>{t('مفيش مهام مطابقة','No matching tasks')}</p>
      <button onClick={()=>{setQuery('');setStage('all')}}>{t('عرض كل المهام','Show all tasks')}</button>
    </div>:<div className="board-columns">
-     {phases.filter(p=>stage==='all'||stage===p).map(p=>{
+     {phases.filter(p=>stage==='all'?(tasks.length>0&&done===tasks.length?p==='done':!term||matches.some(row=>row.status===p)):stage===p).map(p=>{
        const rows=matches.filter(x=>x.status===p)
        return <section key={p} className={'board-column '+p}>
          <h2><Icon name={p}/>{title(t,p)} <small>{rows.length}</small></h2>
