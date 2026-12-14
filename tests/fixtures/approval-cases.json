@@ -1,0 +1,34 @@
+{
+  "denyWithoutGrant": [
+    "share", "publish", "create-work-item", "git-write", "create-pr",
+    "merge", "deploy", "delete", "expand-privileges", "spend"
+  ],
+  "now": "2030-01-01T00:00:00.000Z",
+  "expiry": "2030-01-01T00:01:00.000Z",
+  "policyRevision": 3,
+  "request": {
+    "actor": "worker-a",
+    "projectId": "project-a",
+    "operation": "git-write",
+    "destination": "target-a",
+    "revision": "rev-a",
+    "content": "+alpha",
+    "ceiling": 0,
+    "cost": 0
+  },
+  "cases": [
+    { "name": "exact then replay", "expect": [true, false] },
+    { "name": "different actor", "patch": { "actor": "worker-b" }, "expect": [false] },
+    { "name": "cross-project", "patch": { "projectId": "project-b" }, "expect": [false] },
+    { "name": "different target", "patch": { "destination": "target-b" }, "expect": [false] },
+    { "name": "different action", "patch": { "operation": "merge" }, "expect": [false] },
+    { "name": "changed diff", "patch": { "content": "+beta" }, "expect": [false] },
+    { "name": "changed revision", "patch": { "revision": "rev-b" }, "expect": [false] },
+    { "name": "higher estimate", "patch": { "cost": 1 }, "expect": [false] },
+    { "name": "unknown cost", "patch": { "cost": null }, "expect": [false] },
+    { "name": "raised ceiling", "patch": { "ceiling": 1 }, "expect": [false] },
+    { "name": "stale policy", "policyRevision": 4, "expect": [false] },
+    { "name": "at expiry", "now": "2030-01-01T00:01:00.000Z", "expect": [false] },
+    { "name": "expired", "now": "2030-01-01T00:02:00.000Z", "expect": [false] }
+  ]
+}
