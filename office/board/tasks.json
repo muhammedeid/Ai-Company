@@ -265,7 +265,8 @@
         "P20",
         "P22"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49319268547 passed 145 tests. Verified private local profile overrides, suspension and preview checks. Chrome saved an employee and renamed the company. Generated provider files remain independent."
     },
     {
       "id": "P24",
@@ -276,7 +277,7 @@
         "P20",
         "P23"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P25",

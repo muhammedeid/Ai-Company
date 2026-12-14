@@ -1,8 +1,12 @@
+import {useActivity} from './work/activity'
+import {Thread} from './work/Thread'
+import {Reviews} from './approvals/Reviews'
 import {useState,useEffect,type ReactNode} from 'react'
 import {connect,type Client,type Snapshot} from './dashboard/client'
 import {Icon,Mark,Network} from './dashboard/icons'
 import {Board,Intake,Detail,Modal,type Translate} from './dashboard/Projects'
 import './dashboard/styles.css'
+import './work/work.css'
 import {Team} from './employees/Team'
 
 function useAction(t:Translate){
@@ -97,7 +101,9 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  await refresh()
  announce(true)
  }
- const editor={client,data,busy,run,saved,t,open}
+ const work=useActivity(client.activity,data.boardTag,Boolean(task)||page==='approvals')
+ const workProps={work,t,busy,refresh:()=>run(refresh)}
+ const editor={client,data,busy:busy||work.sending,run,saved,t,open}
  const notice=feedback(()=>run(refresh))
  return <div className="shell">
  <a className="skip" href="#content">{t('انتقل للمحتوى','Skip to content')}</a>
@@ -119,8 +125,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<Board {...editor} selected={selected} select={select}/>}
  {page==='team'&&<Team data={data} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
- {page==='approvals'&&<article><Icon name="approvals"/><h2>{t('الموافقات غير متاحة حاليًا','Approvals currently unavailable')}</h2>
- <p>{t('مفيش قرارات هتتسجّل أو تتبعت.','No decisions can be recorded or sent.')}</p></article>}
+ {page==='approvals'&&<Reviews {...workProps}/>} 
  {page==='settings'&&<article><form onSubmit={e=>{
  e.preventDefault()
  announce(false)
@@ -134,7 +139,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  </main>
  {panel&&<Modal {...editor} label={task?.id??create}>
  {notice}
- {task?<Detail key={task.id} {...editor} task={task}/>:<Intake {...editor}/>}
+ {task?<><Detail key={task.id} {...editor} task={task}/><Thread {...workProps} taskId={task.id}/></>:<Intake {...editor}/>}
  </Modal>}
  </div>
 }

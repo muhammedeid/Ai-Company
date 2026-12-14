@@ -67,3 +67,11 @@ For example, GET /company then PATCH /company with its If-Match and
 `{"name":"Atlas"}`. A concurrent rename yields 412. Contract examples live
 in tests/fixtures/api.json. Breaking changes require a new major path.
 To roll back the service, stop it and continue using the CLI with the same JSON.
+
+## Local office extensions
+
+The same authentication, limits and error responses apply. No endpoint here creates a worker grant.
+
+- GET /v1/profiles returns the directory, valid routes and skills with a directory ETag. POST /v1/profiles/preview takes one edited profile without the read-only allowed list and requires that ETag in If-Match. PATCH /v1/profiles takes the reviewed values and the preview ETag. Refresh after a conflict or server restart. Overrides apply to the local office and CLI.
+- GET /v1/activity/0 returns up to 100 local entries with a cursor. Substitute the returned cursor for 0 to continue. Deduplicate by seq. POST /v1/activity takes taskId and kind. Use text for note or summary, action/target/diff/cost for review, or review sequence and decision (approve or reject) for decision. Successful writes return 201 with the event. Reviews and decisions require the current board If-Match. Each zero-cost review expires after 15 minutes. Decisions are final local records with no external effect.
+- The private activity file accepts 4,096 entries. At capacity new entries return 409. Retention and archiving require owner review. Never include credentials or raw conversations.

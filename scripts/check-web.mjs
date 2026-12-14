@@ -175,6 +175,29 @@ async function check(child, { code, board }) {
   await fill('company-name', 'Studio Sample')
   await click('rename')
   await wait('rename', 'document.querySelector("aside").textContent.includes("Studio Sample")')
+  await click('board')
+  await fill('project-filter', 'catalog')
+  await click('task-' + tasks[0].id)
+  for (const [kind, seq] of [['note',1], ['summary',2]]) {
+    await fill('activity-kind', kind)
+    await fill('activity-text', 'Sample ' + kind)
+    await click('activity-send')
+    await wait(kind, '!!el("event-' + seq + '")')
+  }
+  await fill('activity-kind', 'review')
+  await fill('review-action', 'Review mock layout')
+  await fill('review-target', 'Sample page')
+  await fill('review-diff', 'Use shorter heading')
+  await click('activity-send')
+  await wait('local review', '!!el("event-3")')
+  for (const type of ['keyDown','keyUp']) {
+    await page('Input.dispatchKeyEvent', { type, key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
+  }
+  await wait('close thread', '!document.querySelector("dialog[open]")')
+  await click('approvals')
+  await click('approve-3')
+  await wait('local decision', '!!el("decision-3") && !el("approve-3")')
+  if (board().tasks.find(t => t.id === tasks[0].id).status !== 'todo') throw Error('Review changed task status')
 }
 
 let office

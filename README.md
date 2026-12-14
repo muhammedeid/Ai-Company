@@ -19,6 +19,12 @@ Stop the standalone API first because both use port 4317. The server accepts con
 
 Preview and save a team member in Team. Private overrides live in `office/memory/private/profiles.json` and apply to the local office and CLI. Suspended members cannot start new tasks. The company budget remains zero. External Claude and OpenCode copies still use the canonical Markdown profiles. These overrides do not change provider access.
 
+### Review work
+
+Open a task to add a note or meeting summary, or request a local review. State the action, target and proposed change. Review the exact details under Approvals. A decision records the owner's response only. It cannot deploy, send, spend, authorize a provider or change the task status. If the board changes or the review expires, refresh and request a new review.
+
+Submitted activity stays in the local office's ignored private directory. Never include secrets. Drafts stay in the open tab and disappear when you lock or reload. Keep the same checkout for local history.
+
 ## Try the local API
 
 From the checkout root in Windows CMD, run the following after pulling changes.

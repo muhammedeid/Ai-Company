@@ -1,3 +1,4 @@
+import { registerActivity } from './events/activity.mjs'
 import { registerProfiles } from './profiles/routes.mjs'
 import Fastify from 'fastify'
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -62,7 +63,7 @@ function single(req, name, status) {
   return req.headers[name]
 }
 
-export function buildApi({ token, port = 4317 } = {}) {
+export function buildApi({ token, port = 4317, now = Date.now } = {}) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw Error('Invalid owner configuration')
   const host = '127.0.0.1:' + port
   const bearer = Buffer.from('Bearer ' + token)
@@ -113,6 +114,7 @@ export function buildApi({ token, port = 4317 } = {}) {
   })
 
   registerProfiles(app, check, tag)
+  registerActivity(app, { check, tag, text, now })
   app.get('/v1/company', (_req,reply) => {
     const data = company()
     reply.header('ETag',tag(data))

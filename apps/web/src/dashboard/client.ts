@@ -1,3 +1,4 @@
+import type {ActivityService, Activity, Batch} from '../work/activity'
 import type {Profile, Directory, ProfileService} from '../employees/profiles'
 export const phases=['todo','doing','waiting','done'] as const
 export type Phase=typeof phases[number]
@@ -6,6 +7,7 @@ export type Draft={project:string;brief:string;template:string}
 export type Staff={id:string;role:string;manager:string;skill:string}
 export type Snapshot={name:string;companyTag:string;boardTag:string;employees:Staff[];tasks:Task[];projects:{id:string;brief:string}[]}
 export interface Client {
+ activity?:ActivityService
  profiles?:ProfileService
  read():Promise<Snapshot>
  preview(draft:Draft):Promise<string>
@@ -24,6 +26,19 @@ export async function connect(code:string):Promise<Client>{
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  return {
+ activity:{
+   async read(cursor){
+     return (await request<Batch>('/v1/activity/'+cursor,token)).data
+   },
+   async revision(){
+     const {tag}=await request('/v1/board',token)
+     if(!tag)throw Error('428')
+     return tag
+   },
+   async post(body,tag){
+     return (await request<{event:Activity}>('/v1/activity',token,'POST',body,tag)).data.event
+   }
+ },
  profiles:{
    async list(){
      const {data,tag}=await request<Directory>('/v1/profiles',token)
