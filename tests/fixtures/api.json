@@ -1,0 +1,23 @@
+{
+  "ownerReads": {
+    "GET /company": {"name":"Atlas"},
+    "GET /employees": {"employees":[{"id":"analyst","role":"Sam","manager":"owner","skill":"scope"}]},
+    "GET /board": {"projects":[{"id":"atlas","brief":"Inventory"}],"tasks":[{"id":"T001","project":"atlas","owner":"analyst","title":"Scope","after":[],"status":"todo"}]},
+    "GET /approvals": {"available":false,"approvals":[]},
+    "GET /events": {"events":[{"id":"T001","status":"todo"}]}
+  },
+  "ownerActions": [
+    {"route":"PATCH /company","revision":"company","body":{"name":"Nova"},"status":200,"field":"name"},
+    {"route":"POST /preview","revision":null,"body":{"project":"inventory","template":"api","brief":"List stock"},"status":200,"field":"plan"},
+    {"route":"POST /projects","revision":"board","body":{"project":"inventory","template":"api","brief":"List stock"},"status":201,"field":"plan"},
+    {"route":"PATCH /tasks/T001","revision":"board","body":{"status":"doing"},"status":200,"field":"task"}
+  ],
+  "failures": [
+    {"case":"missing bearer","status":401,"body":{"error":{"code":"unauthorized"}}},
+    {"case":"invalid bearer","status":401,"body":{"error":{"code":"unauthorized"}}},
+    {"case":"no If-Match","status":428,"body":{"error":{"code":"revision_required"}}},
+    {"case":"old If-Match","status":412,"body":{"error":{"code":"stale"}}},
+    {"case":"wildcard","status":400,"body":{"error":{"code":"invalid"}}},
+    {"case":"busy lock","status":409,"body":{"error":{"code":"conflict"}}}
+  ]
+}

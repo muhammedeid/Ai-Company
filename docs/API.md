@@ -1,0 +1,69 @@
+# Local owner API v1
+
+Bind only to 127.0.0.1. Reject unexpected Host or a supplied Origin other than
+the exact local origin. Disable CORS, cookies and caching. Every /v1 request
+requires one Authorization Bearer value matching a high-entropy owner secret
+supplied at runtime. Fail closed without configuration. Never persist or log
+credentials, headers or payloads. Authenticate before accessing state.
+
+## Routes
+
+All paths below start at /v1. GET requests have no body. No query parameters.
+Use UTF-8 application/json for bodies, at most 4096 bytes. Reject unknown
+fields and type coercion. Text is inert, single-line and trimmed with the
+CLI line validator. Limits count UTF-16 units before trimming.
+
+| Owner request | Input | Success |
+| --- | --- | --- |
+| GET /company | none | 200 `{name}` |
+| PATCH /company | name up to 80 | 200 `{name}` |
+| GET /employees | none | 200 `{employees:[{id,role,manager,skill}]}` from team() |
+| GET /board | none | 200 `{projects,tasks}` in CLI order |
+| POST /preview | project draft | 200 `{plan}` from charter preview, no write |
+| POST /projects | project draft | 201 `{plan}` from committed charter |
+| PATCH /tasks/:id | task transition | 200 `{task}` with updated CLI fields |
+| GET /approvals | none | 200 `{"available":false,"approvals":[]}` |
+| GET /events | none | 200 `{events:[{id,status}]}` for each current task |
+
+A draft requires project matching `^[a-z][a-z0-9-]{0,47}$`, template from
+api/web/mobile/fullstack/devops and brief up to 600. The plan string contains
+one CLI description per line. A transition targets `^[PT][0-9]+$`. Require
+status and a note for waiting (220) or done (350). For todo and doing send
+only status. Enforce CLI dependencies, capacity, claim and completion rules.
+
+Poll events as a replacement snapshot. No replay or history. Approval state
+is unavailable until a separate cutover. Never infer permission or queue a
+decision. No routes accept commands, provider credentials or arbitrary paths.
+These operations never dispatch work.
+
+## Concurrency and failures
+
+JSON stays authoritative. GET /company and GET /board return a strong ETag
+(quoted lowercase SHA-256 hex over UTF-8 JSON.stringify of the entire parsed
+company or board respectively). PATCH /company requires the company tag.
+POST /projects and PATCH /tasks/:id require the board tag. Send one exact
+If-Match. Preview requires none. Compare inside the same CLI change lock
+after rereading and before editing. Validate with shared CLI rules, replace
+atomically and return the committed resource tag. A board edit invalidates
+other outstanding board edits. Refetch and review before retrying.
+
+Errors always use `{"error":{"code":"stale"}}` with the corresponding code.
+Never echo input or internal exceptions. Failed checks leave state unchanged.
+
+| HTTP | Code |
+| --- | --- |
+| 400 | invalid (shape, value or malformed precondition including weak tags, lists and wildcard) |
+| 401 | unauthorized (missing or invalid bearer) |
+| 403 | forbidden (host or origin) |
+| 404 | missing (unknown route or task) |
+| 409 | conflict (lock, duplicate project or forbidden transition) |
+| 412 | stale (different revision) |
+| 413 | too_large |
+| 415 | media_type |
+| 428 | revision_required |
+| 500 | internal |
+
+For example, GET /company then PATCH /company with its If-Match and
+`{"name":"Atlas"}`. A concurrent rename yields 412. Contract examples live
+in tests/fixtures/api.json. Breaking changes require a new major path.
+To roll back the service, stop it and continue using the CLI with the same JSON.

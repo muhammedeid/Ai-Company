@@ -42,3 +42,10 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Resolve proposed workspace versions without installing
+        run: |
+          for spec in fastify@5 typescript@6 react@19 react-dom@19 vite@8 @types/node@22 @types/react@19 @types/react-dom@19; do
+            version=$(npm view "$spec" version --json | node -e 'const v = JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log([v].flat().filter(s => /^\d+\.\d+\.\d+$/.test(s)).sort((a,b) => a.localeCompare(b,"en",{numeric:true})).at(-1))')
+            echo "PROPOSED $spec $version"
+          done

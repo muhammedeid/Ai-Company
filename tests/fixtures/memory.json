@@ -1,0 +1,147 @@
+{
+  "records": [
+    {
+      "id": "C1",
+      "scope": "company",
+      "summary": "Ask before publishing.",
+      "priority": 100,
+      "approved": true
+    },
+    {
+      "id": "P1",
+      "scope": "project",
+      "summary": "Use metric units.",
+      "priority": 30,
+      "approved": true,
+      "project": "orchard",
+      "correction": {
+        "source": "synthetic-owner-review-01",
+        "approvedBy": "fixture-owner",
+        "approvedOn": "2026-01-01",
+        "expiresOn": "2027-01-01",
+        "deleteApproval": "pending"
+      }
+    },
+    {
+      "id": "E1",
+      "scope": "employee",
+      "summary": "Check units twice.",
+      "priority": 20,
+      "approved": true,
+      "project": "orchard",
+      "role": "editor"
+    },
+    {
+      "id": "T1",
+      "scope": "task",
+      "summary": "Check crate labels.",
+      "priority": 10,
+      "approved": true,
+      "project": "orchard",
+      "role": "editor",
+      "task": "labels"
+    },
+    {
+      "id": "P2",
+      "scope": "project",
+      "summary": "Use blue tags.",
+      "priority": 30,
+      "approved": true,
+      "project": "river"
+    },
+    {
+      "id": "P3",
+      "scope": "project",
+      "summary": "Draft a glossary.",
+      "priority": 40,
+      "approved": false,
+      "project": "orchard"
+    }
+  ],
+  "cases": [
+    {
+      "name": "full",
+      "query": {
+        "project": "orchard",
+        "role": "editor",
+        "task": "labels",
+        "asOf": "2026-03-01",
+        "maxChars": 100
+      },
+      "expected": {
+        "summary": "Ask before publishing.\nUse metric units.\nCheck units twice.\nCheck crate labels.",
+        "omitted": 0
+      }
+    },
+    {
+      "name": "second project",
+      "query": {
+        "project": "river",
+        "role": "editor",
+        "task": "labels",
+        "asOf": "2026-03-01",
+        "maxChars": 100
+      },
+      "expected": {
+        "summary": "Ask before publishing.\nUse blue tags.",
+        "omitted": 0
+      }
+    },
+    {
+      "name": "other role",
+      "query": {
+        "project": "orchard",
+        "role": "buyer",
+        "task": "labels",
+        "asOf": "2026-03-01",
+        "maxChars": 100
+      },
+      "expected": {
+        "summary": "Ask before publishing.\nUse metric units.",
+        "omitted": 0
+      }
+    },
+    {
+      "name": "other task",
+      "query": {
+        "project": "orchard",
+        "role": "editor",
+        "task": "boxes",
+        "asOf": "2026-03-01",
+        "maxChars": 100
+      },
+      "expected": {
+        "summary": "Ask before publishing.\nUse metric units.\nCheck units twice.",
+        "omitted": 0
+      }
+    },
+    {
+      "name": "budget",
+      "query": {
+        "project": "orchard",
+        "role": "editor",
+        "task": "labels",
+        "asOf": "2026-03-01",
+        "maxChars": 40
+      },
+      "expected": {
+        "summary": "Ask before publishing.\nUse metric units.",
+        "omitted": 2
+      }
+    },
+    {
+      "name": "expiry",
+      "query": {
+        "project": "orchard",
+        "role": "editor",
+        "task": "labels",
+        "asOf": "2027-01-01",
+        "maxChars": 100
+      },
+      "expected": {
+        "summary": "Ask before publishing.\nCheck units twice.\nCheck crate labels.",
+        "omitted": 0
+      }
+    }
+  ]
+}
