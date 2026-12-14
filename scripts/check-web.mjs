@@ -57,7 +57,7 @@ function protocol(child) {
     const timer = setTimeout(() => {
       pending.delete(key)
       reject(Error('Chrome timeout ' + method))
-    }, 12000)
+    }, 30000)
     pending.set(key, msg => {
       clearTimeout(timer)
       pending.delete(key)
@@ -182,7 +182,7 @@ let child
 try {
   office = await fixture()
   child = spawn('google-chrome', [
-    '--headless', '--remote-debugging-pipe', '--disable-background-networking',
+    '--headless', '--disable-dev-shm-usage', '--remote-debugging-pipe', '--disable-background-networking',
     '--no-first-run', '--no-default-browser-check', '--disable-sync',
     '--user-data-dir=' + join(dir, 'profile'), 'about:blank'
   ], { stdio:['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })

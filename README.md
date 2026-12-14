@@ -15,6 +15,10 @@ Open [the local office](http://127.0.0.1:4317) and enter the eight digits shown 
 
 Stop the standalone API first because both use port 4317. The server accepts connections only from this machine. Edits affect the same JSON files as the CLI. No AI provider or deployment runs.
 
+### Employee overrides
+
+Preview and save a team member in Team. Private overrides live in `office/memory/private/profiles.json` and apply to the local office and CLI. Suspended members cannot start new tasks. The company budget remains zero. External Claude and OpenCode copies still use the canonical Markdown profiles. These overrides do not change provider access.
+
 ## Try the local API
 
 From the checkout root in Windows CMD, run the following after pulling changes.

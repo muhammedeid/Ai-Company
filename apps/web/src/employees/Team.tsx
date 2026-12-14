@@ -34,6 +34,7 @@ export function Team({data, t, service, refresh, disabled}: Props) {
     reload(v => v + 1)
   }
   return <>
+    <p>{t("التعديلات محلية للشركة وسطر الأوامر فقط. إعدادات Claude وOpenCode مستقلة.","Edits apply to this office and CLI only. Claude and OpenCode profiles stay separate.")}</p>
     {failed && <div role="alert" className="alert">
       {t('تعذّر تحميل الملفات.','Could not load profiles.')}
       <button onClick={reset}>{t('حاول تاني','Retry')}</button>
