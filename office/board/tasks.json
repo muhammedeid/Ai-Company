@@ -100,7 +100,8 @@
       "after": [
         "P08"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49179509922 passed 66 tests. Verified ordered, repeatable imports and zero partial rows after an injected SQL failure."
     },
     {
       "id": "P10",
@@ -110,7 +111,7 @@
       "after": [
         "P09"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P11",
