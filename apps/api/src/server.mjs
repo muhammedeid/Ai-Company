@@ -1,3 +1,4 @@
+import { registerPlanner } from './planner.mjs'
 import { registerChat } from './chat.mjs'
 import { registerActivity } from './events/activity.mjs'
 import { registerProfiles } from './profiles/routes.mjs'
@@ -116,6 +117,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
 
   const key = process.env.WRAPPER_API_KEY
   const sensitive = value => value.includes(token) || Boolean(key && value.includes(key))
+  registerPlanner(app, { check, text, sensitive })
   registerChat(app, { check, text, now, transport, key, sensitive })
   registerProfiles(app, check, tag, sensitive)
   registerActivity(app, { check, tag, text, now })

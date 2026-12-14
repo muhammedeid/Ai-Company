@@ -81,6 +81,12 @@ export function Detail({client,data,t,busy,run,saved,task,open}:Editor & {task:T
  return <>
  <h3 dir="auto">{task.title}</h3>
  <Person id={task.owner} data={data}/> · {title(t,task.status)}
+ {task.route&&<section data-testid="assignment-details">
+ <strong>{t('اختيار المدير','Planned route')}</strong> · <bdi>{task.route} / {task.modelId||t('الافتراضي','default')}</bdi>
+ <p dir="auto">{task.rationale}</p>
+ <strong>{t('معيار القبول','Acceptance criteria')}</strong>
+ <p dir="auto">{task.acceptance}</p>
+ </section>}
  <p dir="auto">{task.reason||task.result}</p>
  {!!task.after.length&&<div className="deps">{t('مهام سابقة','Prerequisites')}
  {task.after.map(id=><button disabled={busy} key={id} onClick={()=>open(id)}><Icon name={deps.includes(id)?'waiting':'done'}/>{id}</button>)}</div>}

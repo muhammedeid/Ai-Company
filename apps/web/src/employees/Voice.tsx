@@ -59,7 +59,7 @@ export function Player({clip,t,preview=false}:{clip:Clip;t:Translate;preview?:bo
 type Dictation={
   processLocally:boolean; lang:string; continuous:boolean
   onresult:((event:{resultIndex:number;results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null
-  onerror:(()=>void)|null; start():void; abort():void
+  onerror:(()=>void)|null; onend:(()=>void)|null; start():void; stop():void; abort():void
 }
 type Engine={new():Dictation; available?:(opts:{langs:string[];processLocally:true})=>Promise<string>}
 type Props={t:Translate; lang:'ar'|'en'; clip?:Clip; review:(clip?:Clip)=>void; lock:(v:boolean)=>void; append:(s:string)=>void}
@@ -100,7 +100,7 @@ export function Recorder({t,lang,clip,review,lock,append}:Props) {
       window.clearTimeout(limit)
       stream?.getTracks().forEach(track=>track.stop())
       if(speech) {
-        speech.onerror=speech.onresult=null
+        speech.onend=speech.onerror=speech.onresult=null
         try {speech.abort()} catch { /* already ended */ }
       }
     }
@@ -126,10 +126,18 @@ export function Recorder({t,lang,clip,review,lock,append}:Props) {
       function elapsed(){return Math.min(90,Math.ceil((performance.now()-began)/1000))}
       device.onstop=()=>{
         if(disposed) return
-        const audio=new Blob(chunks,{type:device.mimeType||chunks[0]?.type})
-        if(audio.size) review({audio,seconds:duration||elapsed()})
-        else fail('mic')
-        close()
+        const finish=()=>{
+          if(disposed) return
+          close()
+          const audio=new Blob(chunks,{type:device.mimeType||chunks[0]?.type})
+          if(audio.size) review({audio,seconds:duration||elapsed()})
+          else fail('mic')
+        }
+        if(!speech) return finish()
+        window.clearTimeout(limit)
+        limit=window.setTimeout(finish,1800)
+        speech.onend=finish
+        try { speech.stop() } catch { finish() }
       }
       stop.current=()=>{
         if(disposed||device.state==='inactive') return
@@ -153,6 +161,7 @@ export function Recorder({t,lang,clip,review,lock,append}:Props) {
           speech.onresult=e=>{
             for(let i=e.resultIndex;i<e.results.length;i++) append(e.results[i][0].transcript)
           }
+          speech.onend=()=>{speech=undefined}
           speech.start()
         } catch {fail('dictation')}
       }

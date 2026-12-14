@@ -463,7 +463,8 @@
       "after": [
         "P24"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49382949161 passed 148 tests. Windows and Linux with a simulated CLI. Live Claude not verified."
     },
     {
       "id": "T010",
@@ -473,7 +474,8 @@
       "after": [
         "P24"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49382949161 passed 148 tests. Chrome recorded and replayed synthetic audio and checked conversation isolation."
     },
     {
       "id": "T011",
@@ -483,7 +485,7 @@
       "after": [
         "P24"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "T012",
@@ -493,7 +495,7 @@
       "after": [
         "P24"
       ],
-      "status": "todo"
+      "status": "doing"
     }
   ]
 }

@@ -42,13 +42,14 @@ test('employee model preferences, private status and explicit mocked Instinct ch
     { cwd:root, env:{}, encoding:'utf8' }), /demo\/model:v2/)
   const token = randomBytes(32).toString('hex')
   const key = randomBytes(20).toString('hex')
-  const env = ['WRAPPER_API_KEY','AI_COMPANY_ENABLE_INSTINCT']
+  const env = ['WRAPPER_API_KEY','AI_COMPANY_ENABLE_INSTINCT','AI_COMPANY_CLAUDE_PATH','AI_COMPANY_ENABLE_CLAUDE']
   const before = env.map(k => process.env[k])
   t.after(() => env.forEach((k,i) => {
     if (before[i] === undefined) delete process.env[k]
     else process.env[k] = before[i]
   }))
   process.env.WRAPPER_API_KEY = key
+  delete process.env.AI_COMPANY_ENABLE_CLAUDE
   delete process.env.AI_COMPANY_ENABLE_INSTINCT
   let calls = 0
   let probes = 0
@@ -130,4 +131,32 @@ test('employee model preferences, private status and explicit mocked Instinct ch
   assert.equal((await get()).statusCode,403)
   save('instinct')
   assert.equal((await get()).json().messages.length,3)
+
+  if (process.platform === 'linux') {
+    // Exercise the real process boundary with a disposable executable and no network.
+    const file = join(root,'claude')
+    writeFileSync(file,`#!/bin/sh
+set -eu
+if [ "$1" = auth ]; then
+  echo '{"loggedIn":true,"authMethod":"claude.ai"}'
+  exit 0
+fi
+[ "$1" = -p ]
+[ "$(/bin/cat)" = "Role: devops-engineer
+Hello" ]
+echo '{"type":"result","subtype":"success","is_error":false,"result":"CLI test reply"}'
+`,{ mode:0o700 })
+    process.env.AI_COMPANY_ENABLE_CLAUDE = '1'
+    process.env.AI_COMPANY_CLAUDE_PATH = file
+    const route = '/v1/chat/devops-engineer'
+    const ask = (modelId,consent=true) => app.inject({ url:route, headers, method:'POST',
+      payload:{ ...external, mode:'claude', modelId, consent } })
+    assert.equal((await get(route)).json().claude,'sonnet')
+    assert.equal((await ask('opus')).statusCode,403)
+    assert.equal((await ask('sonnet',false)).statusCode,403)
+    assert.equal((await ask('sonnet')).statusCode,201)
+    assert.equal((await get(route)).json().messages[0].reply,'CLI test reply')
+    assert.equal((await get()).json().messages.length,3)
+    assert.equal(calls,4)
+  }
 })

@@ -23,6 +23,7 @@ function Conversation({person,service,t,busy,wait}:Props) {
   const [refreshing,refresh]=useState(true)
   const [consent,allow]=useState(false)
   const [failure,fail]=useState('')
+  const [storageError,setStorageError]=useState(false)
   const [attempt,reload]=useState(0)
   const log=useRef<HTMLDivElement>(null)
   const lang=t('ar','en')==='ar'?'ar':'en'
@@ -36,9 +37,9 @@ function Conversation({person,service,t,busy,wait}:Props) {
   )
   useEffect(()=>{
     let current=true
-    void localEntries(person.id).then(items=>{if(current) list(old=>old.length?old:items)},()=>{})
+    void localEntries(person.id).then(items=>{if(current){list(items);setStorageError(false)}},()=>{if(current)setStorageError(true)})
     return ()=>{current=false}
-  },[person.id])
+  },[person.id,attempt])
   useEffect(()=>{
     let current=true
     fail('')
@@ -140,6 +141,10 @@ function Conversation({person,service,t,busy,wait}:Props) {
       </form>
       {!person.active&&<p>{t('الموظف موقوف حاليًا.','This employee is suspended.')}</p>}
     </>}
+    {storageError&&<div role="alert" className="alert">
+      {t('تعذّر تحميل التسجيلات والردود المحفوظة في المتصفح.','Could not load recordings and replies from browser storage.')}
+      <button disabled={busy||recording} onClick={()=>reload(n=>n+1)}>{t('إعادة المحاولة','Retry')}</button>
+    </div>}
     {failure&&<div role="alert" className="alert">
       {failure==='storage'?t('تعذّر الحفظ في المتصفح. راجع المساحة المتاحة.','Could not save in this browser. Check available storage.'):failure==='load'?t('تعذّر تحميل المحادثة.','Could not load messages.'):t('تعذّر تأكيد الرد. راجع السجل قبل الإرسال من جديد.','Reply unconfirmed. Check history before resending.')}
       <button onClick={()=>{allow(false);reload(n=>n+1)}}>{t('تحديث السجل','Refresh history')}</button>

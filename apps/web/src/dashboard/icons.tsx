@@ -1,4 +1,5 @@
 const paths={
+planner:'M3 20h18M5 17h14M5 14 3 5l5 4 4-6 4 6 5-4-2 9Z',
 board:'M3 4h7v16H3z M14 4h7v9h-7z',
 team:'M3 20v-2a6 5 0 0 1 12 0v2 M9 10a3.5 3.5 0 1 1 0-7 3.5 3.5 0 1 1 0 7 M16 4a3 3 0 0 1 0 6m1 4q4 0 4 6',
 approvals:'M5 3h14v18H5z M8 12l3 3 5-6',

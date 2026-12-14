@@ -17,7 +17,7 @@ npm start
 
 Open [the local office](http://127.0.0.1:4317) and enter the eight digits shown in the terminal. The code expires in five minutes, after five failed attempts or after one successful use. The session lives only in browser memory. Restart with Ctrl+C and `npm start` to pair again after refresh or lock. An existing `AI_COMPANY_TOKEN` disables pairing and requires that owner secret instead.
 
-Stop the standalone API first because both use port 4317. The server accepts connections only from this machine. Edits affect the same JSON files as the CLI. No AI provider or deployment runs.
+Stop the standalone API first because both use port 4317. The server accepts connections only from this machine. Edits affect the same JSON files as the CLI. Starting the office never invokes a model or deploys a project.
 
 ### Employee overrides
 
@@ -27,9 +27,27 @@ Preview and save a team member in Team. Private overrides live in `office/memory
 
 Open the office and choose a desk to switch the conversation. Browse six desks at a time or switch to Cards for a directory. Search by name, role or model. Status comes from the board. The animations respect reduced-motion settings. Use the portrait control to pick a JPEG or PNG. Pick an illustrated preset or adjust the zoom and position of your own picture. The browser stores a cropped 256-pixel thumbnail on this device, separate from Git and the API. Anyone using the same browser profile can access its local storage. Remove the photo to return to the illustrated character. The local assistant answers from office data without calling a model. The office keeps the last 100 exchanges per employee in the ignored private folder on this computer. Enter a task ID to check an assignment. Use the profile editor to choose a route and an optional model ID. A saved preference does not provision a provider or change a subscription.
 
+**Voice notes and manual replies**
+
+Record up to 90 seconds. Listen, discard or save in the employee conversation. Only a reviewed text caption can request an answer. If the browser already supports local dictation for the selected language, you can enable it while recording. The office never uploads the recording. Audio and manually pasted exchanges are stored in IndexedDB on this browser profile and origin. They persist after locking, are accessible to others using that profile and are lost if site data is cleared.
+
+For Antigravity, choose Manual, copy the question into your own signed-in session, review the answer and paste it back. This does not start an agent or run tools on your behalf.
+
+**Optional Claude Code connection**
+
+Use your own signed-in native [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) version 2.1.248 or later on this computer. Check your plan and disable extra usage before enabling. The app cannot enforce an account spending cap. In CMD run `where claude.exe` and `claude auth status`. Use the actual trusted executable path below, not a shell script or link.
+
+```bat
+set "AI_COMPANY_CLAUDE_PATH=%USERPROFILE%\.local\bin\claude.exe"
+set "AI_COMPANY_ENABLE_CLAUDE=1"
+npm start
+```
+
+Select an active employee with an allowed `claude-standard` or `claude-opus` route. Leave the model blank for its default or choose `haiku`, `sonnet` or `opus` if available to you. Confirm each message. This sends the text and role ID to Claude for a single reply without prior chat history. The app checks for a Claude.ai login and runs in a temporary directory with tools disabled. It does not need an Anthropic API key. Authentication, quotas or unsupported flags can still cause a request to fail. Use Manual if unavailable. Stop the app and clear `AI_COMPANY_ENABLE_CLAUDE` to disable.
+
 **Optional Instinct connection**
 
-The desktop wrapper at `127.0.0.1:8000` forwards messages to a Telegram bot. Different employees may share that bot's context. Never send secrets or private project information. Review [the wrapper check](docs/INSTINCT.md) before enabling this. For the Instinct route use the default or `instinct`. Only this route supports live chat here.
+The desktop wrapper at `127.0.0.1:8000` forwards messages to a Telegram bot. Different employees may share that bot's context. Never send secrets or private project information. Review [the wrapper check](docs/INSTINCT.md) before enabling this. For the Instinct route use the default or `instinct`.
 
 In CMD, stop the office with Ctrl+C and use the following in a trusted session.
 

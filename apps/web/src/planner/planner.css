@@ -1,0 +1,42 @@
+.planner {display:grid;gap:20px;max-width:1100px;margin-inline:auto;overflow-wrap:anywhere}
+.plan-banner {display:grid;grid-template-columns:minmax(0,1fr) 34%;align-items:center;background:radial-gradient(ellipse at 65% 100%,#166459,#123444 80%);border-radius:22px;overflow:hidden;color:#fff;padding-inline:clamp(18px,3vw,40px);gap:12px}
+.plan-banner>div {padding-block:26px}
+.plan-banner h2 {font-size:clamp(1.4rem,2.4vw,2.1rem);margin-block:6px;line-height:1.3;scroll-margin-top:120px}
+.plan-banner small {font-size:.86rem;color:#97f3d9;font-weight:700}
+.plan-banner p {color:#d7eae9;max-width:56ch}
+.skyline {display:block;align-self:end;width:100%;max-height:210px}
+.planner article {padding:clamp(16px,2.4vw,30px)}
+.plan-form,.plan-note,.plan-pair,.plan-trio {display:grid;gap:16px;align-items:start}
+.planner .plan-form {border-radius:20px;box-shadow:0 6px 22px #152e3806}
+.planner .plan-form:focus-within {border-color:var(--accent)}
+.plan-pair {grid-template-columns:1fr 1fr}
+.plan-trio {grid-template-columns:1.3fr 1fr 1fr}
+.planner textarea {color:var(--ink);font:inherit;resize:vertical;background:var(--bg);border:1px solid var(--line);border-radius:10px;width:100%;padding:12px}
+.planner :is(input,select,textarea,button) {scroll-margin-block:130px 44px}
+.planner :is(input,textarea,select) {font-weight:400}
+.planner input[aria-invalid=true] {border-color:var(--warn)}
+.plan-note {background:var(--mint);border-radius:14px;padding:16px;gap:8px}
+.plan-note p,.plan-note h3,.plan-actions strong {color:var(--accent)}
+.plan-actions {display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.plan-actions strong {margin-inline-end:auto;font-size:1.1rem}
+.plan-actions button:not(.primary) {background:var(--soft)}
+.plan-actions button:hover {text-decoration:underline}
+.plan-note label,.planner .plan-check {display:flex;align-items:center;gap:12px;min-height:36px;cursor:pointer}
+.planner input[type=checkbox] {width:20px;min-height:20px;height:20px;flex:none;accent-color:var(--accent)}
+.planner .plan-links {display:grid;gap:4px}
+.plan-links legend {font-weight:600;padding:0 0 5px}
+.plan-links label {font-weight:400}
+@media(max-width:850px) {
+ .shell aside nav {grid-template-columns:repeat(5,minmax(0,1fr))}
+ .shell aside nav button {font-size:.75rem;line-height:1.25;text-align:center}
+}
+@media(max-width:720px),(min-width:851px) and (max-width:1040px) {
+ .plan-pair,.plan-trio {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:570px) {
+ .plan-banner {grid-template-columns:1fr;gap:0}
+ .plan-banner>div {padding-block:17px 0}
+ .skyline {width:160px;justify-self:end}
+ .planner .plan-actions button {width:100%}
+ .planner {gap:14px}
+}

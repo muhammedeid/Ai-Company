@@ -1,3 +1,4 @@
+import {Planner} from './planner/Planner'
 import {useActivity} from './work/activity'
 import {Thread} from './work/Thread'
 import {Reviews} from './approvals/Reviews'
@@ -77,7 +78,7 @@ export default function App(){
  </div></main>
 }
 
-const pages=['board','team','approvals','settings'] as const
+const pages=['board','planner','team','approvals','settings'] as const
 function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNode;lock:()=>void;t:Translate}){
  const [data,set]=useState(initial)
  const [page,go]=useState<typeof pages[number]>('board')
@@ -86,7 +87,8 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const [name,edit]=useState(initial.name)
  const [message,announce]=useState(false)
  const {busy,feedback,run,clear}=useAction(t)
- const titles={board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
+ const [planning,planBusy]=useState(false)
+ const titles={planner:t('مكتب المدير','CEO Office'),board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
  const create=t('مشروع جديد','New project')
  const task=data.tasks.find(x=>x.id===panel)
  function open(id:string){clear();announce(false);show(id)}
@@ -109,7 +111,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <a className="skip" href="#content">{t('انتقل للمحتوى','Skip to content')}</a>
  <aside>
  <div className="brand"><Mark/><bdi>{data.name}</bdi></div>
- <nav>{pages.map(id=><button key={id} data-testid={id} disabled={busy} aria-current={page===id?'page':undefined} onClick={()=>{
+ <nav>{pages.map(id=><button key={id} data-testid={id==='planner'?'nav-planner':id} disabled={busy||planning} aria-current={page===id?'page':undefined} onClick={()=>{
  go(id);clear();announce(false);edit(data.name)
  }}><Icon name={id}/>{titles[id]}</button>)}</nav>
  <button className="lock" data-testid="lock" onClick={lock}><Icon name="lock"/>{t('قفل','Lock')}</button>
@@ -117,7 +119,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <main id="content">
  <header className="top">
  <h1>{titles[page]}</h1>
- <button aria-label={t('تحديث','Refresh')} disabled={busy} onClick={()=>{announce(false);run(refresh)}}><Icon name="refresh"/></button>
+ <button aria-label={t('تحديث','Refresh')} disabled={busy||planning} onClick={()=>{announce(false);run(refresh)}}><Icon name="refresh"/></button>
  {controls}
  {page==='board'&&<button className="office-link" data-testid="open-office" disabled={busy} onClick={()=>{clear();announce(false);go('team')}}><Icon name="team"/>{titles.team}</button>}
  {page==='board'&&<button className="primary" disabled={busy} data-testid="new-project" onClick={()=>open('new')}><Icon name="plus"/>{create}</button>}
@@ -125,6 +127,8 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {!panel&&notice}
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<Board {...editor} selected={selected} select={select}/>}
+ {page==='planner'&&<Planner t={t} client={client} busy={busy||planning} wait={planBusy}
+   saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
  {page==='team'&&<Team data={data} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 
  {page==='settings'&&<article><form onSubmit={e=>{

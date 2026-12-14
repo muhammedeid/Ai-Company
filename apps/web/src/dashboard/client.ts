@@ -2,11 +2,25 @@ import type {ActivityService, Activity, Batch} from '../work/activity'
 import type {Chat, History, Profile, Directory, ProfileService} from '../employees/profiles'
 export const phases=['todo','doing','waiting','done'] as const
 export type Phase=typeof phases[number]
-export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string}
+export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string;route?:string;modelId?:string;acceptance?:string;rationale?:string}
 export type Draft={project:string;brief:string;template:string}
 export type Staff={id:string;role:string;manager:string;skill:string}
 export type Snapshot={name:string;companyTag:string;boardTag:string;employees:Staff[];tasks:Task[];projects:{id:string;brief:string}[]}
+export type PlanRequest={
+ id:string; brief:string; lang:'ar'|'en'
+ strategy:'economy'|'balanced'|'quality'|'custom'
+ mode:'auto'|'hybrid'|'manual'; ai:boolean; consent:boolean
+}
+export type PlanTask={
+ title:string; owner:string; route:string; modelId:string
+ acceptance:string; reason:string; after:number[]
+}
+export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
 export interface Client {
+ planner?:{
+   preview(body:PlanRequest):Promise<PlanPreview>
+   commit(body:PlanRequest & Pick<PlanPreview,'revision'|'tasks'> & {approved:true}):Promise<{id:string}>
+ }
  activity?:ActivityService
  profiles?:ProfileService
  read():Promise<Snapshot>
@@ -17,7 +31,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path.startsWith('/v1/chat/') && method==='POST' ? 120000 : 15000),
+ const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout((path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 120000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}
@@ -26,6 +40,14 @@ export async function connect(code:string):Promise<Client>{
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  return {
+ planner:{
+   async preview(body){
+     return (await request<PlanPreview>('/v1/planner/preview',token,'POST',body)).data
+   },
+   async commit(body){
+     return (await request<{id:string}>('/v1/planner/commit',token,'POST',body)).data
+   }
+ },
  activity:{
    async read(cursor){
      return (await request<Batch>('/v1/activity/'+cursor,token)).data

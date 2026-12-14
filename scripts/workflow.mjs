@@ -29,6 +29,13 @@ export function validate(data) {
   let active = 0
   for (const t of data.tasks) {
     line(t.title,'Task title')
+    if (['route','modelId','acceptance','rationale'].some(k => Object.hasOwn(t,k))) {
+      requireThat(typeof t.route === 'string' && Object.hasOwn(json('office/routing.json'),t.route),'Unknown planned route')
+      requireThat(typeof t.modelId === 'string','Missing model selection')
+      if (t.modelId) line(t.modelId,'Model',100)
+      line(t.acceptance,'Acceptance')
+      line(t.rationale,'Assignment rationale')
+    }
     requireThat(/^[PT]\d+$/.test(t.id) && !seen.has(t.id) && projects.has(t.project), 'Invalid task ID or project ' + t.id)
     requireThat(staff.has(t.owner) && phases.includes(t.status), 'Unknown owner or state for ' + t.id)
     requireThat(Array.isArray(t.after) && new Set(t.after).size === t.after.length &&
@@ -119,4 +126,19 @@ export function charter(project, template, brief, preview, hooks) {
     return data.tasks.filter(t=>t.project === project).map(t=>describe(data,t)).join('\n')
   }
   return preview ? build(board()) : edit(build, hooks)
+}
+
+export function commitPlan(project, brief, review) {
+  return edit(data => {
+    const tasks = review(data)
+    requireThat(!data.projects.some(p => p.id === slug(project)), 'Project ID already used')
+    data.projects.push({ id:project, brief:line(brief,'Project brief',600) })
+    const ids = []
+    for (const { owner, title, after, route, modelId, acceptance, reason } of tasks) {
+      const task = add(data,project,owner,title,after.map(i => ids[i]))
+      Object.assign(task,{ route, modelId, acceptance:line(acceptance,'Acceptance'), rationale:line(reason,'Rationale') })
+      ids.push(task.id)
+    }
+    return { id:project }
+  }, { before() {}, after() {} })
 }
