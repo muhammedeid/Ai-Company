@@ -19,6 +19,17 @@ Open [the local office](http://127.0.0.1:4317) and enter the eight digits shown 
 
 Stop the standalone API first because both use port 4317. The server accepts connections only from this machine. Edits affect the same JSON files as the CLI. Starting the office never invokes a model or deploys a project.
 
+### CEO Office
+
+Open **CEO Office** to plan a project. Choose a short ID such as `iis-release`, describe the outcome or pick a sample brief. Local planning uses keyword rules. Optional Claude Sonnet planning sends the brief, language and available role IDs with your confirmation. Use synthetic examples until you have checked your provider settings.
+
+- **Hybrid** suggests assignments you can change. **Automatic** locks the suggested assignments. **Manual** leaves the owners for you to select.
+- **Economy** proposes Instinct. **Balanced** uses role-based defaults across providers. **Quality** proposes Opus. **Employee defaults** uses saved profiles. These are planning preferences, not measured cost or quality guarantees.
+- Review questions, dependencies, owners, models and acceptance criteria. Revise the brief for a new preview if needed. Save only when ready. A changed board or team requires a new preview.
+- Open a saved task to see the route and acceptance criteria. A plan does not change chat profiles, run tasks, send messages, deploy code or create tickets in GitHub or Azure DevOps.
+
+The active board lives in a tracked file. Keep private project details out of commits.
+
 ### Employee overrides
 
 Preview and save a team member in Team. Private overrides live in `office/memory/private/profiles.json` and apply to the local office and CLI. Suspended members cannot start new tasks. The company budget remains zero. External Claude and OpenCode copies still use the canonical Markdown profiles. These overrides do not change provider access.

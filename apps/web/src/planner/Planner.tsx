@@ -71,6 +71,7 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
     '400':t('راجع الحقول والتبعيات وصيغة النموذج.','Check the fields, dependencies and model ID.'),
     '409':t('راجع معرّف المشروع وحدّث المعاينة.','Check the project ID and generate a fresh preview.'),
     '412':t('البيانات اتغيّرت. اعمل معاينة جديدة.','Data changed. Generate a new preview.'),
+    '502':t('ماوصلتش خطة صالحة من Claude. راجع تسجيل الدخول وإعدادات CLI أو جرّب التخطيط المحلي.','No valid plan from Claude. Check your CLI login and settings or try local planning.'),
     '503':t('الخدمة غير متاحة. تقدر تجرّب التخطيط المحلي.','Service unavailable. Try local planning.')
   }
   function change(patch:Partial<Draft>){
@@ -131,7 +132,7 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
     {done?<article className="plan-actions" data-testid="planner-success" role="status">
       <strong><bdi>{done}</bdi></strong>
       <button onClick={()=>{finish('');show(undefined);write(initial)}}>{t('خطة جديدة','Plan another project')}</button>
-      <button className="primary" disabled={busy} onClick={board}><Icon name="board"/>{t('فتح اللوحة','Open board')}</button>
+      <button className="primary" disabled={busy} data-testid="planner-board" onClick={board}><Icon name="board"/>{t('فتح اللوحة','Open board')}</button>
     </article>:<form autoComplete="off" onSubmit={e=>{e.preventDefault();void submit()}}>
       <fieldset disabled={busy||working}>
         {!review?<article className="plan-form">
@@ -146,6 +147,14 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
               value={draft.brief} onChange={e=>change({brief:e.target.value.replace(/[\r\n]+/g,' ')})}/>
             <small dir="ltr">{draft.brief.length} / 600</small>
           </label>
+          {!draft.brief&&<div className="plan-examples">
+            <small>{t('جرّب وصف جاهز','Start with an example')}</small>
+            {[
+              ['CI/CD',t('جهز Pipeline على Azure DevOps لبناء تطبيق .NET واختباره وتجهيز خطة نشر على IIS مع خطوات الرجوع.','Prepare an Azure DevOps pipeline for a .NET app with tests and an IIS rollout and rollback plan.')],
+              ['Dashboard',t('اعمل لوحة متابعة لنتائج البناء على الويب مع API وفلترة بالمشروع والتاريخ.','Build a web dashboard and API for build results with project and date filters.')],
+              [t('موبايل','Mobile'),t('تطبيق موبايل لحجز المواعيد بالعربي والإنجليزي مع API لتأكيد الحجز.','Build a bilingual mobile booking app with an API to confirm reservations.')]
+            ].map(([label,brief])=><button type="button" key={label} onClick={()=>change({brief})}>{label}</button>)}
+          </div>}
           <div className="plan-pair">
             <label>{t('اختيار النماذج','Model strategy')}
               <select data-testid="planner-strategy" value={draft.strategy} onChange={e=>change({strategy:e.target.value as Draft['strategy']})}>
@@ -164,7 +173,7 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
             <label><input type="checkbox" data-testid="planner-ai" checked={draft.ai} onChange={e=>change({ai:e.target.checked})}/>
               {t('استخدم Claude Sonnet للتخطيط','Plan with Claude Sonnet')}</label>
             {draft.ai?<label><input type="checkbox" data-testid="planner-consent" checked={draft.consent} onChange={e=>change({consent:e.target.checked})}/>
-              {t('موافق على إرسال الوصف واللغة مرة واحدة من حسابي. راجعت حدود الاستخدام وعطّلت الاستخدام الإضافي.','Send the brief and language once through my account. I checked the quota and disabled extra usage.')}</label>:
+              {t('موافق على إرسال الوصف واللغة وتخصصات الفريق المتاحة مرة واحدة من حسابي. راجعت حدود الاستخدام وعطّلت الاستخدام الإضافي.','Send the brief, language and available role IDs once through my account. I checked the quota and disabled extra usage.')}</label>:
               <p>{t('التخطيط محلي من غير اتصال بمزوّد.','Planning stays local. No provider calls.')}</p>}
           </div>
           {alert}
@@ -181,7 +190,7 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
             <h3>{t('أسئلة للمراجعة','Questions to consider')}</h3>
             {review.questions.map((q,i)=><p dir="auto" key={i}>{q}</p>)}
           </div>}
-          {review.tasks.map((task,index)=><TaskEditor key={index} {...{task,index,t,locked}} directory={review.directory}
+          {review.tasks.map((task,index)=><TaskEditor key={index} {...{task,index,t,locked}} defaults={draft.strategy==='custom'} directory={review.directory}
             tasks={review.tasks} remove={()=>remove(index)}
             edit={patch=>revise(review.tasks.map((row,i)=>index===i?{...row,...patch}:row))}/>)}
           {!locked&&review.tasks.length<10&&<button data-testid="planner-add" type="button" onClick={()=>revise([...review.tasks,
@@ -202,10 +211,10 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
 
 type EditorProps={
   t:Translate; task:PlanTask; index:number; tasks:PlanTask[]
-  directory:Directory; locked:boolean
+  directory:Directory; locked:boolean; defaults:boolean
   edit:(patch:Partial<PlanTask>)=>void; remove:()=>void
 }
-function TaskEditor({task,index,t,tasks,directory,locked,edit,remove}:EditorProps){
+function TaskEditor({task,index,t,tasks,directory,locked,defaults,edit,remove}:EditorProps){
   const {profiles,routes,models}=directory
   const owner=profiles.find(p=>p.id===task.owner)
   const fields={title:t('المهمة','Task'),acceptance:t('معيار القبول','Acceptance criteria'),reason:t('سبب الاختيار','Assignment rationale')}
@@ -227,7 +236,7 @@ function TaskEditor({task,index,t,tasks,directory,locked,edit,remove}:EditorProp
       <label>{t('المسؤول','Owner')}
         <select required disabled={locked} data-testid={'planner-owner-'+index} value={task.owner} onChange={e=>{
           const p=profiles.find(person=>person.id===e.target.value)
-          if(p)edit({owner:p.id,route:p.route,modelId:p.modelId})
+          if(p)edit(defaults||!task.route?{owner:p.id,route:p.route,modelId:p.modelId}:{owner:p.id})
         }}>
           <option disabled value="">{t('اختار موظف','Choose employee')}</option>
           {profiles.filter(p=>p.active||p.id===task.owner).map(p=>

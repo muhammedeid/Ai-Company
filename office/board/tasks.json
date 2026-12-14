@@ -485,7 +485,8 @@
       "after": [
         "P24"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49383974451 passed 149 tests. Checked plan validation, consent, dependency order, stale revisions and SQLite round-trip with simulated providers."
     },
     {
       "id": "T012",
@@ -495,7 +496,8 @@
       "after": [
         "P24"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49383974451 passed 149 tests. Chrome edited a preview on a phone viewport, confirmed no early write and saved the reviewed project as todo."
     }
   ]
 }

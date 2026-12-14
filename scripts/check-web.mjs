@@ -273,6 +273,14 @@ async function check(child, { code, board }) {
   await fill('planner-brief','Build a shipment tracking REST API and web dashboard with tests and a deployment plan')
   await viewport(1360)
   await shot('director','!!el("planner-preview") && !el("code")')
+  await fill('planner-mode','manual')
+  await fill('planner-strategy','economy')
+  await click('planner-preview')
+  await fill('planner-owner-0','devops-engineer')
+  await wait('preserve strategy','el("planner-route-0").value==="instinct" && el("planner-model-0").value==="instinct"')
+  await click('planner-edit')
+  await fill('planner-mode','hybrid')
+  await fill('planner-strategy','balanced')
   await click('planner-preview')
   await wait('plan','!!el("planner-task-0")')
   if(board().projects.some(p=>p.id==='shipping')) throw Error('Preview changed board')
@@ -285,6 +293,9 @@ async function check(child, { code, board }) {
   const planned=board().tasks.filter(t=>t.project==='shipping')
   if(planned.length<2||!planned[0].title.includes('Confirm shipment tracking requirements')||
     planned.some(t=>t.status!=='todo')||!planned.some(t=>t.after.length)) throw Error('Unexpected project handoff')
+  await click('planner-board')
+  await click('task-'+planned[0].id)
+  await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')
 }
 
 let office

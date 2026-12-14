@@ -44,6 +44,10 @@ test('planner reviews exact scope, assignment mode, consent and current board be
     send(result) { return result }
   })
   const input = { id:'demo',brief:'A mobile app',mode:'auto',strategy:'quality',lang:'en',ai:false,consent:false }
+  const ops = await preview({ ...input, strategy:'balanced', brief:'Azure DevOps pipeline for SQL permissions and IIS' })
+  for (const [owner,model] of [['devops-engineer','sonnet'],['database-engineer','sonnet'],['security-engineer','opus']]) {
+    assert.ok(ops.tasks.some(t=>t.owner===owner && t.modelId===model))
+  }
   const { revision,tasks } = await preview(input)
   assert.ok(tasks.some(t => t.owner === 'mobile-developer' && t.modelId === 'opus'))
   assert.equal(board().tasks.length,0)
