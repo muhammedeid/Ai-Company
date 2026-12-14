@@ -1,12 +1,12 @@
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { team } from './team.mjs'
+import { baseTeam } from './team.mjs'
 import { entry, names, path, read, requireThat } from './common.mjs'
 
 entry(() => {
   const check = process.argv[2] === '--check'
   requireThat(check || !process.argv[2], 'Usage: node scripts/sync.mjs [--check]')
-  const staff = team()
+  const staff = baseTeam()
   const output = new Map()
   for (const a of staff.values()) {
     output.set('.claude/agents/' + a.id + '.md', a.source)

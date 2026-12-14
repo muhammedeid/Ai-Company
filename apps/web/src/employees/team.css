@@ -1,0 +1,22 @@
+.profile-editor {display:grid;gap:14px}
+.profile-editor .fields {grid-template-columns:1fr 1fr;gap:12px}
+.profile-editor .span {grid-column:1/-1}
+.profile-editor .check {display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.profile-editor input[type=checkbox] {width:20px;height:20px;min-height:20px;accent-color:var(--accent)}
+.profile-editor .permissions {display:flex;gap:4px 16px;flex-wrap:wrap}
+.profile-editor legend {font-weight:600}
+.profile-editor dl {margin:0;display:grid;grid-template-columns:1fr 2fr;gap:12px;overflow-wrap:anywhere}
+.profile-editor dd {margin:0;font-weight:600}
+.profile-editor dt,.profile-editor del {color:var(--muted)}
+.profile-editor footer {display:flex;gap:8px}
+.profile-editor .alert {margin:0}
+.profile-editor input,.profile-editor select {scroll-margin-bottom:90px}
+.team .person {font-size:1rem;gap:9px}
+.team .profile-action {background:var(--mint);color:var(--accent);margin-top:8px}
+.team .profile-action:hover {outline:1px solid var(--accent)}
+.team .initials {display:grid;place-items:center;border-radius:10px;padding:5px 10px;background:var(--mint);color:var(--accent);overflow-wrap:anywhere}
+@media(max-width:520px){
+ .profile-editor .fields {grid-template-columns:minmax(0,1fr)}
+ .profile-editor footer {flex-wrap:wrap}
+ .profile-editor input,.profile-editor select {scroll-margin-bottom:140px}
+}

@@ -253,7 +253,8 @@
         "P19",
         "P21"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49317656410 passed Windows and Linux builds, 144 tests and Chrome pairing, responsive layout, RTL, theme, keyboard, preview, creation and blocked task checks."
     },
     {
       "id": "P23",
@@ -264,7 +265,7 @@
         "P20",
         "P22"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P24",

@@ -1,3 +1,4 @@
+import type {Profile, Directory, ProfileService} from '../employees/profiles'
 export const phases=['todo','doing','waiting','done'] as const
 export type Phase=typeof phases[number]
 export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string}
@@ -5,6 +6,7 @@ export type Draft={project:string;brief:string;template:string}
 export type Staff={id:string;role:string;manager:string;skill:string}
 export type Snapshot={name:string;companyTag:string;boardTag:string;employees:Staff[];tasks:Task[];projects:{id:string;brief:string}[]}
 export interface Client {
+ profiles?:ProfileService
  read():Promise<Snapshot>
  preview(draft:Draft):Promise<string>
  create(draft:Draft,tag:string):Promise<void>
@@ -22,6 +24,21 @@ export async function connect(code:string):Promise<Client>{
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  return {
+ profiles:{
+   async list(){
+     const {data,tag}=await request<Directory>('/v1/profiles',token)
+     if(!tag)throw Error('428')
+     return {...data,tag}
+   },
+   async change(mode,profile,etag){
+     const {allowed,...body}=profile
+     const preview=mode==='preview'
+     const {data,tag}=await request<{profile:Profile}>(
+       preview?'/v1/profiles/preview':'/v1/profiles',token,preview?'POST':'PATCH',body,etag)
+     if(!tag)throw Error('428')
+     return {profile:data.profile,tag}
+   }
+ },
  async read(){
  const [b,c,s]=await Promise.all([
  request<Pick<Snapshot,'tasks'|'projects'>>('/v1/board',token),

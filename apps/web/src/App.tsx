@@ -1,8 +1,9 @@
 import {useState,useEffect,type ReactNode} from 'react'
 import {connect,type Client,type Snapshot} from './dashboard/client'
 import {Icon,Mark,Network} from './dashboard/icons'
-import {Board,Intake,Detail,Modal,Person,type Translate} from './dashboard/Projects'
+import {Board,Intake,Detail,Modal,type Translate} from './dashboard/Projects'
 import './dashboard/styles.css'
+import {Team} from './employees/Team'
 
 function useAction(t:Translate){
  const [busy,wait]=useState(false)
@@ -117,15 +118,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {!panel&&notice}
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<Board {...editor} selected={selected} select={select}/>}
- {page==='team'&&<div className="team">
- {!data.employees.length&&t('مفيش أعضاء في الفريق','No team members')}
- {data.employees.map(e=><article key={e.id}>
- <Person data={data} id={e.id}/>
- <h3 dir="auto">{e.id}</h3>
- <p>{t('المدير','Manager')} · <bdi>{e.manager}</bdi></p>
- <p>{t('المهارة','Skill')} · <bdi>{e.skill}</bdi></p>
- <strong>{t('قيد التنفيذ','In progress')} · {data.tasks.filter(x=>x.owner===e.id&&x.status==='doing').length}</strong>
- </article>)}</div>}
+ {page==='team'&&<Team data={data} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<article><Icon name="approvals"/><h2>{t('الموافقات غير متاحة حاليًا','Approvals currently unavailable')}</h2>
  <p>{t('مفيش قرارات هتتسجّل أو تتبعت.','No decisions can be recorded or sent.')}</p></article>}
  {page==='settings'&&<article><form onSubmit={e=>{

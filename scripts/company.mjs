@@ -13,10 +13,12 @@ Run node scripts/board.mjs --help for tasks and project intake.`
 
 function brief(id,project) {
   const data = validate(board())
-  const t = id ? data.tasks.find(t=>t.id === id) : data.tasks.find(t=>t.project === project && ready(data,t))
+  const staff = team()
+  const t = id ? data.tasks.find(t=>t.id === id) : data.tasks.find(t=>t.project === project && staff.get(t.owner).active && ready(data,t))
   requireThat(t, 'No matching task. Check the project, dependencies or waiting list.')
   requireThat(t.status === 'doing' || ready(data,t), 'This task is blocked, waiting or complete.')
-  const a = team().get(t.owner)
+  const a = staff.get(t.owner)
+  requireThat(a.active, 'Suspended employee.')
   const route = json('office/routing.json')[a.route]
   const projectInfo = data.projects.find(p=>p.id === t.project)
   const context = t.after.map(k=>data.tasks.find(x=>x.id === k).result)

@@ -1,11 +1,12 @@
-import { read, names, slug, requireThat, json } from './common.mjs'
+import { existsSync } from 'node:fs'
+import { read, names, slug, requireThat, json, line, path } from './common.mjs'
 
 function field(source, key) {
   const found = source.split('\n').find(row => row.startsWith(key + ': '))
   requireThat(found, 'Missing profile field ' + key)
   return found.slice(key.length + 2).trim()
 }
-export function team() {
+export function baseTeam() {
   const routes = json('office/routing.json')
   const all = names('office/agents').map(id => {
     const source = read('office/agents/' + id + '.md')
@@ -26,7 +27,11 @@ export function team() {
   })
   requireThat(all.length && new Set(all.map(a => a.skill)).size === all.length, 'Each agent needs a unique starter skill.')
   const byId = new Map(all.map(a => [a.id, a]))
-  for (const a of all) {
+  validateManagers(byId)
+  return byId
+}
+function validateManagers(byId) {
+  for (const a of byId.values()) {
     const seen = new Set([a.id])
     let boss = a.manager
     while (boss !== 'owner') {
@@ -35,5 +40,39 @@ export function team() {
       boss = byId.get(boss).manager
     }
   }
-  return byId
+}
+
+export const profileFile = 'office/memory/private/profiles.json'
+export const overrides = () => existsSync(path(profileFile)) ? json(profileFile) : {}
+
+export function profile(a) {
+  const { id, role:name, persona, manager, skill, route, tools:permissions, allowed, avatar, active } = a
+  return { id, name, persona, manager, skill, route, permissions, allowed, budget:0, avatar, active }
+}
+
+export function team(saved = overrides(), base = baseTeam()) {
+  requireThat(saved && typeof saved === 'object' && !Array.isArray(saved), 'Invalid profiles')
+  const guides = new Map([...base.values()].map(a => [a.skill, a.guide]))
+  const routes = json('office/routing.json')
+  const staff = new Map()
+  for (const a of base.values()) {
+    const persona = a.body.split('\n').find(row => row.startsWith('- Personality: '))?.slice(15).trim()
+    staff.set(a.id, { ...a, allowed:a.tools, avatar:a.role.slice(0,1), active:true, persona:persona || a.description })
+  }
+  const keys = ['id','name','persona','manager','skill','route','permissions','budget','avatar','active']
+  for (const [id, p] of Object.entries(saved)) {
+    const a = staff.get(id)
+    requireThat(a && p && Object.keys(p).length === keys.length && keys.every(k => Object.hasOwn(p,k)) &&
+      p.id === id && p.budget === 0 && typeof p.active === 'boolean' &&
+      guides.has(p.skill) && typeof p.route === 'string' && Object.hasOwn(routes,p.route) &&
+      Array.isArray(p.permissions) && p.permissions.every(tool => a.allowed.includes(tool)) &&
+      new Set(p.permissions).size === p.permissions.length, 'Invalid profile')
+    Object.assign(a, {
+      role:line(p.name,'Name',80), persona:line(p.persona,'Persona',600), avatar:line(p.avatar,'Avatar',12),
+      manager:slug(p.manager), skill:p.skill, guide:guides.get(p.skill), route:p.route,
+      tools:p.permissions, active:p.active
+    })
+  }
+  validateManagers(staff)
+  return staff
 }

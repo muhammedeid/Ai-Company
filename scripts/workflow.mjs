@@ -34,7 +34,10 @@ export function validate(data) {
     requireThat(Array.isArray(t.after) && new Set(t.after).size === t.after.length &&
       t.after.every(id => seen.get(id)?.project === t.project), 'Dependencies must be distinct earlier tasks in the same project.')
     if (['doing','done'].includes(t.status)) requireThat(!pending(data,t).length, 'Unfinished dependencies for ' + t.id)
-    if (t.status === 'doing') active++
+    if (t.status === 'doing') {
+      requireThat(staff.get(t.owner).active, 'Blocked by suspended employee')
+      active++
+    }
     if (t.status === 'done') line(t.result,'Result',350)
     if (t.status === 'waiting') line(t.reason,'Waiting reason')
     seen.set(t.id,t)
@@ -54,6 +57,7 @@ function edit(fn, hooks) {
   }, hooks ? undefined : { version: 1, projects: [{id: 'company', brief: 'Build the company software from the approved plan.'}], tasks: [] })
 }
 function add(data, project, owner, title, after, id) {
+  requireThat(team().get(owner)?.active !== false, 'Blocked by suspended employee')
   id ??= 'T' + String(data.tasks.filter(x => x.id.startsWith('T')).length + 1).padStart(3,'0')
   const task = { id, project, owner, title: line(title,'Task title'), after, status:'todo' }
   data.tasks.push(task)

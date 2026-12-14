@@ -160,6 +160,21 @@ async function check(child, { code, board }) {
   await click('task-' + tasks[1].id)
   await wait('task details', '!!el("status")')
   await wait('dependency block', 'el("status").disabled || !el("status").querySelector("option[value=doing]:enabled")')
+  for (const type of ['keyDown', 'keyUp']) {
+    await page('Input.dispatchKeyEvent', { type, key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
+  }
+  await wait('close detail', '!document.querySelector("dialog[open]")')
+  await click('team')
+  await click('edit-qa-engineer')
+  await fill('profile-name', 'Sample Reviewer')
+  await click('profile-preview')
+  await wait('profile preview', '!!el("profile-plan")')
+  await click('profile-save')
+  await wait('profile saved', '!el("profile-name") && document.body.textContent.includes("Sample Reviewer")')
+  await click('settings')
+  await fill('company-name', 'Studio Sample')
+  await click('rename')
+  await wait('rename', 'document.querySelector("aside").textContent.includes("Studio Sample")')
 }
 
 let office

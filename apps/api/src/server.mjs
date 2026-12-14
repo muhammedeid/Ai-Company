@@ -1,3 +1,4 @@
+import { registerProfiles } from './profiles/routes.mjs'
 import Fastify from 'fastify'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -111,6 +112,7 @@ export function buildApi({ token, port = 4317 } = {}) {
     reply.code(status).send({ error:{ code:codes[status] } })
   })
 
+  registerProfiles(app, check, tag)
   app.get('/v1/company', (_req,reply) => {
     const data = company()
     reply.header('ETag',tag(data))

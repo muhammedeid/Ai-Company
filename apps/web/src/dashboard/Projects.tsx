@@ -32,7 +32,7 @@ export function Board({data,t,open,selected,select}:Data & {selected:string;sele
  {data.projects.map(p=><option key={p.id}>{p.id}</option>)}</select></label><p dir="auto">{project.brief}</p></div>
  <div className="meter"><header><span>{t('نسبة الإنجاز','Progress')}</span><strong>{percent}%</strong></header>
  <progress value={percent} max="100" aria-label={t('نسبة الإنجاز','Progress')}/>
- <small>{done} / {tasks.length} {t('مهمة مكتملة','tasks done')}</small></div></section>
+ <small><bdi dir="ltr">{done} / {tasks.length}</bdi> {t('مهمة مكتملة','tasks done')}</small></div></section>
  <div className="lanes">{phases.map(p=>{
  const rows=tasks.filter(x=>x.status===p)
  return <section key={p} className={'lane '+p}>
