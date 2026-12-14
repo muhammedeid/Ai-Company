@@ -159,7 +159,8 @@
         "P12",
         "P13"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49254002459 passed 114 tests. Verified dependent tasks, restarts, approval checks, lease expiry, atomic results, verifier failures and cancellation before consent or during review."
     },
     {
       "id": "P15",
@@ -173,7 +174,7 @@
         "P12",
         "P14"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P16",
@@ -397,7 +398,7 @@
       "after": [
         "P14"
       ],
-      "status": "todo"
+      "status": "doing"
     }
   ]
 }

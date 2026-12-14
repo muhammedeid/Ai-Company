@@ -2,6 +2,10 @@
 
 Use Node.js 22.13 or later from this folder. The starter has no package installation, account or network requirement. The editable display name lives in [company settings](office/company.json).
 
+## Simulate a project
+
+Run `node scripts/simulate.mjs` to follow a sample build status endpoint from Backend to QA to DevOps. A verifier checks the first two simulated results. Deployment waits for approval and never runs. The demo uses an in-memory database and a fake worker. It leaves the board unchanged and makes no provider calls.
+
 ## First five minutes
 
 ```powershell
