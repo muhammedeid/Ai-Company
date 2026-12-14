@@ -31,8 +31,9 @@ async function check() {
     })).json()
     assert.ok(typeof plan === 'string' && plan.trim())
     assert.equal((await request('board')).headers.etag, board.headers.etag)
-    console.log('API OK | ' + employees.length + ' employees | ' + projects.length +
-      ' projects | ' + tasks.length + ' tasks | preview left board unchanged')
+    const count = (rows, label) => rows.length + ' ' + label + (rows.length === 1 ? '' : 's')
+    console.log(['API OK', count(employees, 'employee'), count(projects, 'project'),
+      count(tasks, 'task'), 'preview left board unchanged'].join(' | '))
   } finally {
     await api.close()
   }

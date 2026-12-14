@@ -230,7 +230,8 @@
         "P17",
         "P19"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49259413987 passed 140 tests. Windows Node 22.19 and Linux verified owner auth, stale and conflicting writes, CLI parity, read-only preview and unchanged JSON after denial."
     },
     {
       "id": "P21",
@@ -414,7 +415,8 @@
       "after": [
         "P19"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49259413987 passed 140 tests. Verified install, builds and authenticated preview on Windows Node 22.19.0 and Linux. The CLI showed 14 employees and 37 tasks with unchanged board."
     }
   ]
 }

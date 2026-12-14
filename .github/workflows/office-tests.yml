@@ -64,3 +64,8 @@ jobs:
 
       - name: Verify owner API preview
         run: node scripts/check-api.mjs
+
+      - name: Check the loopback listener on a hosted runner
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: node scripts/check-loopback.mjs
