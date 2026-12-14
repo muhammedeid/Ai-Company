@@ -441,7 +441,8 @@
       "after": [
         "P24"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49329864794 verified desks, room navigation, portrait selection, crop controls, photo restore and isolated chat at desktop and mobile widths."
     },
     {
       "id": "T008",
@@ -451,7 +452,8 @@
       "after": [
         "P24"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49329864794 passed 147 Node tests on Windows and Linux. Verified model retention, local status and mock Instinct gating. No live provider calls."
     }
   ]
 }

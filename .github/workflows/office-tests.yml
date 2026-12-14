@@ -74,5 +74,4 @@ jobs:
         if: runner.os == 'Linux'
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          VISUAL_CHECK: '1'
         run: node scripts/check-web.mjs

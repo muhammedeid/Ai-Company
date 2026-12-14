@@ -2,6 +2,10 @@
 
 Use Node.js 22.13 or later from this folder. The board and simulation work without installing packages. The API and web build require the locked npm dependencies. The editable display name lives in [company settings](office/company.json).
 
+![Shared office on a desktop](docs/screens/office.jpg)
+
+[Phone layout](docs/screens/phone.jpg) · Screenshots use a disposable test project.
+
 ## Open the workspace
 
 Use an interactive CMD window in the checkout.
