@@ -1,0 +1,147 @@
+import {useState,useEffect,type ReactNode} from 'react'
+import {connect,type Client,type Snapshot} from './dashboard/client'
+import {Icon,Mark,Network} from './dashboard/icons'
+import {Board,Intake,Detail,Modal,Person,type Translate} from './dashboard/Projects'
+import './dashboard/styles.css'
+
+function useAction(t:Translate){
+ const [busy,wait]=useState(false)
+ const [error,fail]=useState('')
+ async function run(action:()=>Promise<void>){
+ if(busy)return
+ fail('')
+ wait(true)
+ try{await action()}catch(e){fail(e instanceof Error?e.message:'network')}finally{wait(false)}
+ }
+ const messages:Record<string,string>={
+ '400':t('راجع البيانات المدخلة.','Check the fields and try again.'),
+ '401':t('رمز الدخول غير صحيح أو انتهت صلاحيته.','Invalid or expired access code.'),
+ '403':t('افتح الرابط المحلي من المشغّل.','Open the local URL from the launcher.'),
+ '409':t('راجع معرّف المشروع وحالة المهام وحد العمل المتزامن.','Conflict. Check project ID, task state and capacity.'),
+ '412':t('البيانات اتغيّرت. حدّث وراجع قبل الحفظ.','Data changed. Refresh and review before saving.')}
+ const feedback=(retry?:()=>void)=>busy?<p role="status">{t('جاري التحميل…','Loading…')}</p>:error?
+ <div role="alert" className="alert" data-testid="error">
+ {messages[error]??t('تعذّر الاتصال. راجع الحالة قبل إعادة المحاولة.','Connection failed. Check the latest state before retrying.')}
+ {retry&&<button type="button" onClick={retry}><Icon name="refresh"/>{t('تحديث','Refresh')}</button>}</div>:null
+ return {busy,run,feedback,clear:()=>fail('')}
+}
+type Session={client:Client;initial:Snapshot}
+export default function App(){
+ const [ar,language]=useState(true)
+ const [dark,theme]=useState(false)
+ const [session,set]=useState<Session>()
+ const t:Translate=(a,b)=>ar?a:b
+ const {run,busy,feedback}=useAction(t)
+ useEffect(()=>{
+ document.documentElement.dir=ar?'rtl':'ltr'
+ document.documentElement.lang=ar?'ar':'en'
+ document.documentElement.dataset.theme=dark?'dark':'light'
+ },[ar,dark])
+ const controls=<div className="controls">
+ <button data-testid="lang" onClick={()=>language(!ar)}>{t('EN','عربي')}</button>
+ <button data-testid="theme" aria-label={dark?t('الوضع الفاتح','Light theme'):t('الوضع الداكن','Dark theme')} onClick={()=>theme(!dark)}><Icon name={dark?'sun':'moon'}/></button>
+ </div>
+ if(session)return <Workspace {...session} t={t} controls={controls} lock={()=>set(undefined)}/>
+ return <main className="pair">
+ <section className="welcome">
+ <div className="brand"><Mark/>{t('مساحة العمل','Workspace')}</div>
+ <Network/>
+ <h2>{t('من أول فكرة لحد التسليم','From first idea to delivery')}</h2>
+ <p>{t('خطّط لمشروعك وتابع مهام الفريق من جهازك.','Plan projects and follow your team’s work on this device.')}</p>
+ </section>
+ <div className="signin">{controls}
+ <form autoComplete="off" onSubmit={e=>{
+ e.preventDefault()
+ const field=e.currentTarget.elements.namedItem('code') as HTMLInputElement
+ const code=field.value.trim()
+ field.value=''
+ run(async()=>{
+ const client=await connect(code)
+ set({client,initial:await client.read()})
+ })
+ }}>
+ <span className="seal"><Icon name="lock"/></span>
+ <h1>{t('دخول المالك','Owner sign-in')}</h1>
+ <p id="hint">{t('اكتب رمز الـ ٨ أرقام من نافذة التشغيل أو الصق مفتاح المالك.','Enter the 8-digit code from the launcher or paste your owner key.')}</p>
+ <label>{t('رمز الدخول','Access code')}
+ <input name="code" data-testid="code" type="password" dir="ltr" autoComplete="off" aria-describedby="hint" required maxLength={64} disabled={busy} placeholder="••••••••"/></label>
+ <button className="primary" data-testid="unlock" disabled={busy}>{t('فتح مساحة العمل','Open workspace')}</button>
+ {feedback()}
+ </form>
+ <small>{t('اتصال محلي فقط · بيانات الدخول مش بتتحفظ','Local connection only · Credentials are never saved')}</small>
+ </div></main>
+}
+
+const pages=['board','team','approvals','settings'] as const
+function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNode;lock:()=>void;t:Translate}){
+ const [data,set]=useState(initial)
+ const [page,go]=useState<typeof pages[number]>('board')
+ const [selected,select]=useState('')
+ const [panel,show]=useState('')
+ const [name,edit]=useState(initial.name)
+ const [message,announce]=useState(false)
+ const {busy,feedback,run,clear}=useAction(t)
+ const titles={board:t('لوحة المهام','Task board'),team:t('الفريق','Team'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
+ const create=t('مشروع جديد','New project')
+ const task=data.tasks.find(x=>x.id===panel)
+ function open(id:string){clear();announce(false);show(id)}
+ async function refresh(){
+ const next=await client.read()
+ set(next)
+ if(task&&!next.tasks.some(x=>x.id===task.id))show('')
+ }
+ async function saved(project?:string){
+ show('')
+ if(project)select(project)
+ await refresh()
+ announce(true)
+ }
+ const editor={client,data,busy,run,saved,t,open}
+ const notice=feedback(()=>run(refresh))
+ return <div className="shell">
+ <a className="skip" href="#content">{t('انتقل للمحتوى','Skip to content')}</a>
+ <aside>
+ <div className="brand"><Mark/><bdi>{data.name}</bdi></div>
+ <nav>{pages.map(id=><button key={id} data-testid={id} disabled={busy} aria-current={page===id?'page':undefined} onClick={()=>{
+ go(id);clear();announce(false);edit(data.name)
+ }}><Icon name={id}/>{titles[id]}</button>)}</nav>
+ <button className="lock" data-testid="lock" onClick={lock}><Icon name="lock"/>{t('قفل','Lock')}</button>
+ </aside>
+ <main id="content">
+ <header className="top">
+ <h1>{titles[page]}</h1>
+ <button aria-label={t('تحديث','Refresh')} disabled={busy} onClick={()=>{announce(false);run(refresh)}}><Icon name="refresh"/></button>
+ {controls}
+ {page==='board'&&<button className="primary" disabled={busy} data-testid="new-project" onClick={()=>open('new')}><Icon name="plus"/>{create}</button>}
+ </header>
+ {!panel&&notice}
+ <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
+ {page==='board'&&<Board {...editor} selected={selected} select={select}/>}
+ {page==='team'&&<div className="team">
+ {!data.employees.length&&t('مفيش أعضاء في الفريق','No team members')}
+ {data.employees.map(e=><article key={e.id}>
+ <Person data={data} id={e.id}/>
+ <h3 dir="auto">{e.id}</h3>
+ <p>{t('المدير','Manager')} · <bdi>{e.manager}</bdi></p>
+ <p>{t('المهارة','Skill')} · <bdi>{e.skill}</bdi></p>
+ <strong>{t('قيد التنفيذ','In progress')} · {data.tasks.filter(x=>x.owner===e.id&&x.status==='doing').length}</strong>
+ </article>)}</div>}
+ {page==='approvals'&&<article><Icon name="approvals"/><h2>{t('الموافقات غير متاحة حاليًا','Approvals currently unavailable')}</h2>
+ <p>{t('مفيش قرارات هتتسجّل أو تتبعت.','No decisions can be recorded or sent.')}</p></article>}
+ {page==='settings'&&<article><form onSubmit={e=>{
+ e.preventDefault()
+ announce(false)
+ run(async()=>{await client.rename(name.trim(),data.companyTag);await saved()})
+ }}>
+ <label>{t('اسم الشركة','Company name')}
+ <input data-testid="company-name" dir="auto" required maxLength={80} value={name} disabled={busy} onChange={e=>{edit(e.target.value);announce(false)}}/>
+ <small>{t('الاسم الحالي','Current name')} · <bdi>{data.name}</bdi></small></label>
+ <button data-testid="rename" className="primary" disabled={busy||!name.trim()||name.trim()===data.name}>{t('حفظ الاسم','Save name')}</button>
+ </form></article>}
+ </main>
+ {panel&&<Modal {...editor} label={task?.id??create}>
+ {notice}
+ {task?<Detail key={task.id} {...editor} task={task}/>:<Intake {...editor}/>}
+ </Modal>}
+ </div>
+}

@@ -427,7 +427,8 @@
       "after": [
         "P20"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49262793414 verified same-origin assets, pairing, expiry, attempt limits and API handoff on Windows and Linux."
     }
   ]
 }

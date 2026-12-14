@@ -69,3 +69,10 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: node scripts/check-loopback.mjs
+
+      - name: Check desktop and phone layouts in Chrome
+        if: runner.os == 'Linux'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          VISUAL_CHECK: '1'
+        run: node scripts/check-web.mjs

@@ -1,0 +1,185 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
+import { path } from './common.mjs'
+
+if (process.platform !== 'linux' || process.env.GITHUB_ACTIONS !== 'true' ||
+    process.env.RUNNER_ENVIRONMENT !== 'github-hosted') throw Error('Requires hosted Linux CI')
+
+// The copy has its own CLI root and synthetic state. Never open the checkout's board.
+const dir = mkdtempSync(path('web-check-'))
+async function fixture() {
+  for (const item of ['apps/api/src', 'scripts', 'office/agents', 'office/skills',
+    'office/routing.json', 'office/templates']) {
+    cpSync(path(item), join(dir, item), { recursive:true })
+  }
+  mkdirSync(join(dir, 'office/board'))
+  writeFileSync(join(dir, 'office/company.json'), JSON.stringify({
+    name:'AI Company', maxConcurrentTasks:2, automaticProviderCalls:false, extraSpendLimit:0
+  }))
+  writeFileSync(join(dir, 'office/board/tasks.json'), JSON.stringify({
+    version:1, projects:[], tasks:[]
+  }))
+  const load = file => import(pathToFileURL(join(dir, file)).href)
+  const workflow = await load('scripts/workflow.mjs')
+  workflow.charter('demo', 'web', 'Design an offline workspace', false)
+  workflow.setTask('T001', 'doing')
+  workflow.setTask('T001', 'done', 'Scope approved')
+  workflow.setTask('T002', 'doing')
+  workflow.setTask('T004', 'waiting', 'Awaiting design review')
+  const { buildOffice } = await load('apps/api/src/office.mjs')
+  let code
+  const app = buildOffice({ dist:path('apps/web/dist'), showCode:value => { code = value } })
+  await app.listen({ host:'127.0.0.1', port:4317 })
+  return { app, code, board:workflow.board }
+}
+
+// Exchange null-delimited CDP messages on inherited pipes, without a debug port.
+// Never propagate command arguments or browser exceptions into CI output.
+function protocol(child) {
+  let id = 0
+  let buffer = ''
+  const pending = new Map()
+  child.stdio[4].setEncoding('utf8').on('data', data => {
+    const frames = (buffer + data).split('\0')
+    buffer = frames.pop()
+    for (const frame of frames) {
+      const msg = JSON.parse(frame)
+      pending.get(msg.id)?.(msg)
+    }
+  })
+  child.stdio[3].on('error', () => {})
+  return (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const key = ++id
+    const timer = setTimeout(() => {
+      pending.delete(key)
+      reject(Error('Chrome timeout ' + method))
+    }, 12000)
+    pending.set(key, msg => {
+      clearTimeout(timer)
+      pending.delete(key)
+      if (msg.error || msg.result?.exceptionDetails) reject(Error('Chrome failed ' + method))
+      else resolve(msg.result)
+    })
+    child.stdio[3].write(JSON.stringify({ id:key, method, params, sessionId }) + '\0')
+  })
+}
+
+async function check(child, { code, board }) {
+  const send = protocol(child)
+  const { targetId } = await send('Target.createTarget', { url:'about:blank' })
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten:true })
+  const page = (method, params) => send(method, params, sessionId)
+  const evaluate = async expression => {
+    const { result } = await page('Runtime.evaluate', {
+      expression:'(() => { const el = id => document.querySelector("[data-testid=" + id + "]"); return (' + expression + ') })()',
+      returnByValue:true
+    })
+    return result.value
+  }
+  const wait = async (label, expression) => {
+    for (let i = 0; i < 100; i++) {
+      if (await evaluate(expression)) return
+      await sleep(60)
+    }
+    throw Error('Web check failed at ' + label)
+  }
+  const click = async id => {
+    await wait(id, `el("${id}") && !el("${id}").disabled`)
+    await evaluate(`el("${id}").click()`)
+  }
+  const fill = async (id, value) => {
+    await wait(id, `!!el("${id}")`)
+    await evaluate(`(() => {
+      const input = el("${id}")
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value").set.call(input, ${JSON.stringify(value)})
+      input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles:true }))
+    })()`)
+  }
+  const viewport = async width => {
+    await page('Emulation.setDeviceMetricsOverride', { width, height:840, deviceScaleFactor:1, mobile:width < 500 })
+    await sleep(250)
+    await wait('layout ' + width, `innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`)
+  }
+  const shot = async (name, safe) => {
+    if (process.env.VISUAL_CHECK !== '1') return
+    await wait('safe screenshot', safe)
+    const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
+    for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))
+  }
+  await page('Page.navigate', { url:'http://127.0.0.1:4317/' })
+  await wait('login', '!!el("code")')
+  await viewport(1360)
+  await shot('login', 'el("code")?.value === ""')
+  await viewport(360)
+  await shot('login-mobile', 'el("code")?.value === ""')
+  await viewport(1360)
+  await fill('code', code)
+  await click('unlock')
+  const unlocked = '!el("code") && !!el("board") && !!el("task-T002")'
+  await wait('board', unlocked)
+  await wait('Arabic', 'document.documentElement.dir === "rtl"')
+  await viewport(1360)
+  await shot('desktop', unlocked)
+  await viewport(360)
+  await shot('mobile', unlocked)
+  await click('lang')
+  await wait('English', 'document.documentElement.dir === "ltr"')
+  await click('lang')
+  await wait('Arabic', 'document.documentElement.dir === "rtl"')
+  const theme = 'document.documentElement.dataset.theme'
+  const before = await evaluate(theme)
+  await click('theme')
+  await wait('theme', theme + ' === "' + (before === 'dark' ? 'light' : 'dark') + '"')
+  await viewport(1360)
+  await click('new-project')
+  await wait('dialog', '!!document.querySelector("dialog[open]")')
+  for (const type of ['keyDown', 'keyUp']) {
+    await page('Input.dispatchKeyEvent', { type, key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
+  }
+  await wait('escape', '!document.querySelector("dialog[open]")')
+  await click('new-project')
+  await fill('project-id', 'demo')
+  await fill('template', 'api')
+  await fill('brief', 'Build an offline catalog')
+  if (await evaluate('!el("preview").disabled')) {
+    await click('preview')
+    await wait('duplicate project', '!!el("error") && (!el("create") || el("create").disabled)')
+  }
+  await fill('project-id', 'catalog')
+  await click('preview')
+  await wait('plan', '!!el("plan")?.textContent.trim()')
+  if (board().projects.length !== 1) throw Error('Preview mutated the board')
+  await click('create')
+  await wait('project created', 'el("project-filter")?.value === "catalog"')
+  const tasks = board().tasks.filter(t => t.project === 'catalog')
+  if (tasks.length !== 9 || tasks[1].after[0] !== tasks[0].id) throw Error('Unexpected project tasks')
+  await click('task-' + tasks[1].id)
+  await wait('task details', '!!el("status")')
+  await wait('dependency block', 'el("status").disabled || !el("status").querySelector("option[value=doing]:enabled")')
+}
+
+let office
+let child
+try {
+  office = await fixture()
+  child = spawn('google-chrome', [
+    '--headless', '--remote-debugging-pipe', '--disable-background-networking',
+    '--no-first-run', '--no-default-browser-check', '--disable-sync',
+    '--user-data-dir=' + join(dir, 'profile'), 'about:blank'
+  ], { stdio:['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  await once(child, 'spawn')
+  await check(child, office)
+  console.log('Office browser checks passed')
+} finally {
+  if (child?.pid && child.exitCode === null && !child.signalCode) {
+    const closed = once(child, 'close')
+    child.kill()
+    await closed
+  }
+  await office?.app.close()
+  rmSync(dir, { recursive:true, force:true, maxRetries:3 })
+}

@@ -1,0 +1,105 @@
+:root {
+  font: 16px/1.55 "Segoe UI",Tahoma,Arial,sans-serif;
+  --bg:#f4f7f8; --paper:white; --ink:#152e38; --muted:#536673; --line:#dbe4e7;
+  --soft:#e8eff2; --accent:#006e61; --mint:#cff8ed; --warn:#964810;
+  background:var(--bg); color:var(--ink)
+}
+:root[data-theme=dark] {
+  color-scheme:dark; --bg:#101f28; --paper:#182e38; --ink:#edf9fa; --line:#37505a;
+  --soft:#233e49; --accent:#7debd4; --mint:#13453f; --muted:#b0c7ce; --warn:#ffd090
+}
+* {box-sizing:border-box; min-width:0}
+body,h1,h2,h3,p {margin:0; overflow-wrap:anywhere}
+h1 {font-size:clamp(1.35rem,2vw,2rem);letter-spacing:-.02em}
+h2 {font-size:1.25rem}
+p,small {color:var(--muted)}
+button,input,select {font:inherit; color:inherit; border-radius:10px; border:1px solid transparent; min-height:44px}
+input,select {padding:9px 12px; border-color:var(--line); background:var(--bg); width:100%}
+button,.controls,header,.brand,.person,.deps,.lane h2 {display:flex; align-items:center; gap:9px}
+button {font-weight:600; cursor:pointer; background:transparent; padding:8px 11px; justify-content:center}
+svg {flex-shrink:0}
+button:hover {background:var(--soft)}
+button:disabled {opacity:.55; cursor:default}
+:focus-visible {outline:3px solid #3689ec; outline-offset:2px}
+.primary {background:#007364; color:white; padding-inline:20px}
+.primary:hover {background:#005b50}
+[data-theme=dark] .primary {background:#67e6c6; color:#062d2d}
+form,fieldset,label {display:grid; gap:18px}
+fieldset {border:none; padding:0; margin:0}
+label {gap:6px; font-weight:600}
+small {font-weight:500}
+.alert {background:var(--soft); color:var(--warn); border-radius:12px; padding:14px; margin-block:12px}
+.pair {display:grid;grid-template-columns:1fr 1fr; max-width:1000px; width:92%; margin:8vh auto; border-radius:28px; overflow:hidden; background:var(--paper);box-shadow:0 24px 85px #10273518}
+.welcome,.signin {padding:clamp(24px,4vw,56px);display:grid;align-content:space-between;gap:24px}
+.welcome,aside {background:#102832; color:#efffff}
+.welcome {background:radial-gradient(circle at center,#19504f,#102832 75%)}
+.welcome p {color:#c1dfde}
+.welcome h2 {font-size:1.6rem}
+.network {width:100%}
+.brand {font-size:1.22rem; font-weight:700;gap:14px}
+.signin .controls {justify-self:end}
+.seal,.avatar {display:grid;place-items:center; background:var(--mint);color:var(--accent); width:46px;height:46px;border-radius:16px}
+.signin input {letter-spacing:.24em}
+.shell {display:grid; grid-template-columns:226px minmax(0,1fr)}
+.skip {position:fixed;inset-block-start:-100px; z-index:5;background:var(--paper);color:var(--ink);padding:10px}
+.skip:focus {inset-block-start:8px}
+aside {position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;gap:44px;padding:30px 16px;overflow:auto}
+aside .brand {padding-inline:8px}
+aside button {width:100%;justify-content:start;gap:14px;color:#c3d4dd}
+aside button:hover,aside [aria-current] {background:#1b484a;color:#8dffe0}
+nav {display:grid;gap:7px}
+.lock {margin-top:auto}
+.shell main {padding:0 clamp(16px,3vw,48px) 44px}
+.top {position:sticky;top:0;z-index:1;background:var(--bg);padding:24px 0;flex-wrap:wrap}
+.top h1 {margin-inline-end:auto}
+.summary,article,.card,dialog {background:var(--paper);border:1px solid var(--line);border-radius:16px; padding:22px;box-shadow:0 3px 6px #17394705}
+.summary {display:grid;grid-template-columns:2fr 1fr;align-items:center;gap:24px;margin-bottom:26px}
+.project {font-size:1.2rem;font-weight:700;width:fit-content;max-width:100%;margin-bottom:6px}
+.meter header,dialog header {justify-content:space-between}
+.meter strong {font-size:1.4rem;color:var(--accent)}
+progress {width:100%;accent-color:var(--accent);height:12px}
+.lanes,.team {display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.team {grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.team article {display:grid;gap:8px}
+.lane h2 {font-size:1rem;margin-bottom:14px}
+.lane h2 small {background:var(--soft);padding:2px 9px;border-radius:8px}
+.lane h2 svg {color:var(--muted)}
+.doing h2 svg {color:#518cff}
+.waiting h2 svg,.needs {color:var(--warn)}
+.done h2 svg {color:var(--accent)}
+.card {display:grid;justify-content:stretch;text-align:start;width:100%;padding:16px;margin-bottom:12px;font-size:.92rem;scroll-margin-top:130px}
+.card:hover {border-color:var(--accent);background:var(--paper)}
+.empty {padding:20px 6px;border:1px dashed var(--line);border-radius:12px;text-align:center}
+.person {display:inline-flex;font-size:.88rem;color:var(--muted);font-weight:600}
+.avatar {width:30px;height:30px;border-radius:50%;font-size:.75rem;flex-shrink:0;color:#164739;background:#b9f2df}
+.tint1 {background:#dedaff;color:#49378b}
+.tint2 {background:#ffdec5;color:#873d1a}
+.tint3 {background:#c9e7ff;color:#174878}
+dialog {width:min(94%,540px);max-height:92dvh;color:inherit}
+dialog::backdrop {background:#091f2c88}
+dialog header,dialog p,dialog h3,.deps {margin-bottom:14px}
+.deps {flex-wrap:wrap}
+footer {position:sticky;bottom:0;background:var(--paper);padding-block:6px}
+footer button {width:100%}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:12px;border-radius:10px;max-height:32vh;overflow:auto}
+@media(max-width:1150px){.lanes {grid-template-columns:1fr 1fr}}
+@media(max-width:850px){
+ .shell,.pair {display:block}
+ .pair {margin:3vh auto}
+ .welcome {display:flex;align-items:center;justify-content:space-between;padding:16px}
+ .network {width:32%}
+ .welcome p,.welcome h2 {display:none}
+ aside {display:grid;grid-template-columns:1fr auto;position:static;height:auto;gap:12px;padding:12px}
+ nav {grid-row:2;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:2px}
+ nav button {flex-direction:column;font-size:.78rem;gap:4px;padding:7px 0}
+ .top {padding:12px 0;gap:3px}
+ .controls {gap:2px}
+}
+@media(max-width:600px){
+ .summary,.lanes {grid-template-columns:minmax(0,1fr)}
+ .summary {gap:10px;padding:16px}
+ .top .primary {width:100%}
+ .signin {gap:14px;padding:18px}
+ dialog {width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding:16px}
+ footer {padding-bottom:max(10px,env(safe-area-inset-bottom))}
+}

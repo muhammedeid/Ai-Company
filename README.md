@@ -2,6 +2,19 @@
 
 Use Node.js 22.13 or later from this folder. The board and simulation work without installing packages. The API and web build require the locked npm dependencies. The editable display name lives in [company settings](office/company.json).
 
+## Open the workspace
+
+Use an interactive CMD window in the checkout.
+
+```bat
+npm ci --ignore-scripts --no-audit --no-fund
+npm start
+```
+
+Open [the local office](http://127.0.0.1:4317) and enter the eight digits shown in the terminal. The code expires in five minutes, after five failed attempts or after one successful use. The session lives only in browser memory. Restart with Ctrl+C and `npm start` to pair again after refresh or lock. An existing `AI_COMPANY_TOKEN` disables pairing and requires that owner secret instead.
+
+Stop the standalone API first because both use port 4317. The server accepts connections only from this machine. Edits affect the same JSON files as the CLI. No AI provider or deployment runs.
+
 ## Try the local API
 
 From the checkout root in Windows CMD, run the following after pulling changes.
@@ -24,7 +37,7 @@ try {
 
 The server listens on `http://127.0.0.1:4317` until Ctrl+C. Use an authorized client with the same runtime secret. See the [owner API](docs/API.md) for headers, revision checks and routes. Keep this service on loopback. The API and CLI share the same JSON files. Approval decisions remain unavailable here.
 
-`npm run build` builds both workspaces. The web app currently shows only an offline status. The [memory selector](docs/MEMORY.md) accepts reviewed summaries and a character budget. It does not collect chat history.
+`npm run build` builds both workspaces. The [memory selector](docs/MEMORY.md) accepts reviewed summaries and a character budget. It does not collect chat history.
 
 ## Simulate a project
 

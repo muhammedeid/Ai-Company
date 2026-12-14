@@ -1,0 +1,41 @@
+export const phases=['todo','doing','waiting','done'] as const
+export type Phase=typeof phases[number]
+export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string}
+export type Draft={project:string;brief:string;template:string}
+export type Staff={id:string;role:string;manager:string;skill:string}
+export type Snapshot={name:string;companyTag:string;boardTag:string;employees:Staff[];tasks:Task[];projects:{id:string;brief:string}[]}
+export interface Client {
+ read():Promise<Snapshot>
+ preview(draft:Draft):Promise<string>
+ create(draft:Draft,tag:string):Promise<void>
+ rename(name:string,tag:string):Promise<void>
+ update(id:string,status:Phase,note:string,tag:string):Promise<void>
+}
+export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
+async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
+ const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),
+ headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
+ if(!r.ok) throw Error(String(r.status))
+ return {data:await r.json() as T,tag:r.headers.get('ETag')}
+}
+export async function connect(code:string):Promise<Client>{
+ const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
+ if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
+ return {
+ async read(){
+ const [b,c,s]=await Promise.all([
+ request<Pick<Snapshot,'tasks'|'projects'>>('/v1/board',token),
+ request<{name:string}>('/v1/company',token),
+ request<{employees:Staff[]}>('/v1/employees',token),
+ request('/v1/approvals',token)])
+ if(!b.tag||!c.tag) throw Error('428')
+ return {...b.data,...c.data,...s.data,companyTag:c.tag,boardTag:b.tag}
+ },
+ async preview(draft){return (await request<{plan:string}>('/v1/preview',token,'POST',draft)).data.plan},
+ async create(draft,tag){await request('/v1/projects',token,'POST',draft,tag)},
+ async rename(name,tag){await request('/v1/company',token,'PATCH',{name},tag)},
+ async update(id,status,note,tag){
+ await request('/v1/tasks/'+encodeURIComponent(id),token,'PATCH',status==='waiting'||status==='done'?{status,note}:{status},tag)
+ }
+ }
+}

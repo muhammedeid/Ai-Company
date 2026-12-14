@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
+import App from './App'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing app root')
-createRoot(root).render(<p role="status">Office is offline.</p>)
+createRoot(root).render(<App />)
