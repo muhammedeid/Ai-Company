@@ -143,3 +143,25 @@ test('verification audit failure rolls back run and task completion', t => {
   assert.deepEqual(runs(db), []);
   assert.deepEqual(verified(db), []);
 });
+
+test('cancellation before protected work leaves consent unused', t => {
+  const db = seed(t);
+  grant(db);
+  const verify = t.mock.fn(() => true);
+  assert.equal(tick(db, { ...options, approval, verify, signal: AbortSignal.abort() }).status, 'waiting');
+  assert.equal(verify.mock.callCount(), 0);
+  assert.equal(db.prepare("SELECT consumed_at FROM grants WHERE id = 'g'").get().consumed_at, null);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind = 'grant.consumed'").get().n, 0);
+  assert.equal(runs(db)[0].outcome, 'cancelled');
+});
+
+test('cancellation during verification overrides a passing verdict', t => {
+  const db = seed(t);
+  const controller = new AbortController();
+  const verify = () => { controller.abort(); return true; };
+  assert.equal(tick(db, { ...options, verify, signal: controller.signal }).status, 'waiting');
+  assert.equal(task(db).state, 'waiting');
+  assert.equal(task(db).result, null);
+  assert.equal(runs(db)[0].outcome, 'cancelled');
+  assert.deepEqual(verified(db), []);
+});

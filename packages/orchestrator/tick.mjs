@@ -81,6 +81,7 @@ export function tick(db, {
 
   if (approval !== null) {
     const { grantId, operation, destination, ceiling, cost } = approval ?? {};
+    if (signal?.aborted) return persist(db, task, now, route, 'cancelled', 'run.cancelled', {});
     const approved = consumeGrant(db, grantId, {
       actor: task.owner_id, projectId, operation, destination, ceiling, cost,
       revision: String(ready.revision), content: JSON.stringify([taskId, task.title])
@@ -118,6 +119,7 @@ export function tick(db, {
   } catch {
     // Verifier errors are failed checks. Keep exception text out of the audit.
   }
+  if (signal?.aborted) return persist(db, task, now, route, 'cancelled', 'run.cancelled', usage);
   return persist(db, task, now, route, verified ? 'succeeded' : 'failed',
     verified ? 'verified' : 'verification.failed', usage);
 }
