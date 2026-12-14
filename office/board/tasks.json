@@ -241,7 +241,8 @@
       "after": [
         "P18"
       ],
-      "status": "todo"
+      "status": "done",
+      "result": "Reviewed five owner journeys against docs/API.md and checked documented routes against Fastify registrations. Missing profile editing, threads and decisions are identified."
     },
     {
       "id": "P22",
@@ -252,7 +253,7 @@
         "P19",
         "P21"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P23",
@@ -417,6 +418,16 @@
       ],
       "status": "done",
       "result": "CI 49259413987 passed 140 tests. Verified install, builds and authenticated preview on Windows Node 22.19.0 and Linux. The CLI showed 14 employees and 37 tasks with unchanged board."
+    },
+    {
+      "id": "T006",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Serve the built web app and authenticated API on loopback with a single local start command and a private owner session. Test access boundaries.",
+      "after": [
+        "P20"
+      ],
+      "status": "doing"
     }
   ]
 }
