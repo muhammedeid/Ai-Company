@@ -134,7 +134,8 @@
         "P10",
         "P11"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49253310823 passed 101 tests. Verified expiry, digest, actor, destination, policy, cost and project checks plus rollback and cross-connection replay denial."
     },
     {
       "id": "P13",
@@ -158,7 +159,7 @@
         "P12",
         "P13"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P15",
