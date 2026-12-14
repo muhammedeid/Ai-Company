@@ -8,6 +8,9 @@ on:
       - "CLAUDE.md"
       - "AGENTS.md"
       - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - "apps/**"
       - "scripts/**"
       - "packages/**"
       - "office/**"
@@ -37,15 +40,30 @@ jobs:
         with:
           node-version: 22
 
+      - name: Resolve the first workspace lockfile
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs'
+          const raw = readFileSync('package-lock.json', 'utf8')
+          const lock = JSON.parse(raw)
+          for (const item of Object.values(lock.packages)) {
+            if (item.resolved && !item.link && !item.resolved.startsWith('https://registry.npmjs.org/')) throw new Error('Unexpected registry')
+          }
+          const data = JSON.stringify(lock)
+          for (let i = 0; i < data.length; i += 1800) console.log('LOCKPART ' + JSON.stringify(data.slice(i,i+1800)))
+          NODE
+
+      - name: Install locked workspaces
+        run: npm ci --ignore-scripts --no-fund --no-audit
+
+      - name: Build and test app workspaces
+        run: |
+          npm run build
+          npm test --workspaces
+
       - name: Check office project
         run: npm run check
 
       - name: Run tests
         run: npm test
-
-      - name: Resolve proposed workspace versions without installing
-        run: |
-          for spec in fastify@5 typescript@6 react@19 react-dom@19 vite@8 @types/node@22 @types/react@19 @types/react-dom@19; do
-            version=$(npm view "$spec" version --json | node -e 'const v = JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log([v].flat().filter(s => /^\d+\.\d+\.\d+$/.test(s)).sort((a,b) => a.localeCompare(b,"en",{numeric:true})).at(-1))')
-            echo "PROPOSED $spec $version"
-          done

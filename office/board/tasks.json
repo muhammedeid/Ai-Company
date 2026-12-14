@@ -185,7 +185,8 @@
       "after": [
         "P14"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49258141463 passed 130 tests. Validated synthetic retention, correction and cross-project scope cases."
     },
     {
       "id": "P17",
@@ -195,7 +196,7 @@
       "after": [
         "P16"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P18",
@@ -205,7 +206,8 @@
       "after": [
         "P14"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49258141463 passed 130 tests. Verified owner API fixtures for authentication, revisions and mutation rules."
     },
     {
       "id": "P19",
@@ -215,7 +217,7 @@
       "after": [
         "P18"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P20",

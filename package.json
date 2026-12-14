@@ -4,13 +4,22 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "office": "node scripts/company.mjs",
     "board": "node scripts/board.mjs",
     "sync": "node scripts/sync.mjs",
     "check": "node scripts/sync.mjs --check && node scripts/company.mjs check",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "build": "npm run build --workspaces"
+  },
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3"
   }
 }
