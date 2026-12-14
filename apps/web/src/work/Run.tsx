@@ -4,7 +4,7 @@ import type {Translate} from '../dashboard/Projects'
 import './run.css'
 
 type Action = 'draft' | 'review'
-type Info = {revision:string,author:string,reviewer:string,providers:string[],remaining:number}
+type Info = {title:string,acceptance:string,revision:string,author:string,reviewer:string,providers:string[],remaining:number}
 export interface RunService {
   info(id:string):Promise<Info>
   send(id:string,body:{
@@ -55,7 +55,14 @@ function Workspace({task,t,service}:Props) {
     approve(false)
     select('')
     authorize(false)
-    service?.info(task.id).then(data=>{if(active)setInfo(data)}).catch(()=>{if(active)fail('info')})
+    service?.info(task.id).then(data=>{
+      if(!active)return
+      if(data.author!==task.owner || data.title!==task.title || data.acceptance!==(task.acceptance??'')){
+        fail('412')
+        return
+      }
+      setInfo(data)
+    }).catch(()=>{if(active)fail('info')})
     return ()=>{active=false}
   },[service,task.id,task.title,task.acceptance,task.owner])
 
@@ -75,7 +82,7 @@ function Workspace({task,t,service}:Props) {
       if(!validText(text)) throw Error()
       setFilename(file.name)
       setSource(text)
-    } catch { fail('file') }
+    } catch { setFilename('');setSource('');fail('file') }
     finally { wait(undefined) }
   }
 
@@ -94,8 +101,19 @@ function Workspace({task,t,service}:Props) {
       if(action==='draft') setProposal(result.text)
       else setReview(result.text)
     } catch(e) {
-      if(e instanceof Error && e.message==='429') setInfo({...info,remaining:0})
-      fail(e instanceof Error ? e.message || 'send' : 'send')
+      const code=e instanceof Error ? e.message : 'send'
+      if(code==='429') setInfo({...info,remaining:0})
+      else {
+        const latest=await service.info(task.id).catch(()=>undefined)
+        if(!latest || latest.revision!==info.revision){
+          setInfo(undefined)
+          select('')
+          fail(latest?'412':'info')
+          return
+        }
+        setInfo(latest)
+      }
+      fail(code||'send')
     } finally { wait(undefined) }
   }
 
@@ -138,14 +156,16 @@ function Workspace({task,t,service}:Props) {
       {(source.length>limit || proposal.length>limit) && <p role="alert" className="run-warning">
         {t('الحد ٣٠٠٠ حرف لكل نص.','Each text is limited to 3,000 characters.')}</p>}
       {info && <div className="run-call">
-        <label>{t('طريقة العمل','Provider')} · {t('الطلبات المتبقية','Calls left')} {info.remaining}
+        <label>{t('طريقة العمل','Provider')} · {t('الطلبات المتبقية','Calls left')} <bdi data-testid="run-remaining">{info.remaining}</bdi>
           <select data-testid="run-provider" value={provider} onChange={e=>{select(e.target.value);authorize(false)}}>
             <option value="">{t('يدوي','Manual')}</option>
             {names.filter(name=>info.providers.includes(name)).map(name=>
               <option key={name} value={name}>{name}</option>)}
           </select>
         </label>
+        {!info.providers.length&&<small>{t('الوضع اليدوي متاح. فعّل Claude أو Instinct عند تشغيل السيرفر لطلب مسودة.','Manual mode available. Enable Claude or Instinct at server startup to request a draft.')}</small>}
         {provider && <>
+          <small>{t('الحد ٦ محاولات للملفات لكل تشغيل للسيرفر، بما فيها المحاولات الفاشلة. راجع حدود اشتراكك قبل الإرسال.','Six file requests per server session, including failed attempts. Check subscription limits before sending.')}</small>
           {provider==='instinct' && <strong className="run-warning">
             {t('تنبيه: الطلب ممكن يظهر في محادثة تيليجرام مشتركة.','Requests may be visible in a shared Telegram chat.')}</strong>}
           <label className="run-check">

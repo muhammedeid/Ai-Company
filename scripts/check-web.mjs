@@ -42,6 +42,7 @@ if [ "$1" = auth ]; then
 fi
 [ "$1" = -p ]
 case "$(/bin/cat)" in
+  *offline-test*) exit 1 ;;
   *code-reviewer*) result="Review fixture confirms the return value." ;;
   *backend-developer*) result="export const status = 'ready'" ;;
   *) exit 1 ;;
@@ -330,6 +331,11 @@ async function check(child, { code, board, sample }) {
   await fill('run-proposal','')
   await wait('approval reset','!el("run-approve")?.checked')
   await fill('run-provider','sonnet')
+  await fill('run-source','offline-test')
+  await click('run-consent')
+  await click('run-draft')
+  await wait('failed request counted','el("run-remaining")?.textContent==="5" && !el("run-consent").checked')
+  await fill('run-source',"export const status = 'pending'")
   await wait('consent required','el("run-draft").disabled')
   await click('run-consent')
   await click('run-draft')
@@ -348,7 +354,7 @@ async function check(child, { code, board, sample }) {
   if(readFileSync(join(downloads,'status.proposed.js'),'utf8')!=="export const status = 'ready'" ||
     board().tasks.find(t=>t.id===sample.id)?.status!=='doing') throw Error('Unexpected export or task transition')
   await dismiss()
-  await wait('run activity','el("run-activity")?.querySelectorAll("li").length===2 && !el("run-activity").textContent.includes("status.js")')
+  await wait('run activity','el("run-activity")?.querySelectorAll("li").length===3 && !el("run-activity").textContent.includes("status.js")')
 }
 
 let office

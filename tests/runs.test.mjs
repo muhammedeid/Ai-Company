@@ -39,6 +39,7 @@ test('explicit, bounded draft and independent review with mocked providers', asy
   const executeClaude = async (_,args,opts,input) => {
     if (args[0] === 'auth') return { loggedIn:true, authMethod:'claude.ai' }
     prompts.push(input)
+    if(input.includes('offline-test')) throw Error('Offline')
     return { type:'result', subtype:'success', is_error:false, result:'Check edge cases' }
   }
   const token = randomBytes(32).toString('hex')
@@ -50,6 +51,8 @@ test('explicit, bounded draft and independent review with mocked providers', asy
   const { revision, providers, remaining } = (await get()).json()
   assert.deepEqual(providers,['instinct','sonnet','haiku','opus'])
   assert.equal(remaining,6)
+  assert.equal((await get()).json().title,task.title)
+  assert.equal((await get()).json().acceptance,'')
   const body = { revision, action:'draft', provider:'instinct', consent:true, filename:'parse.js', source:'return 0', proposal:'' }
   const post = changes => api.inject({ method:'POST', url, headers, payload:{ ...body, ...changes } })
   for (const changes of [{ filename:'../parse.js' }, { source:token }, { source:'\0' },
@@ -73,7 +76,9 @@ test('explicit, bounded draft and independent review with mocked providers', asy
   assert.equal((await post()).statusCode,412)
   task.title = 'Fix parser'
   save()
-  for (let i = 0; i < 4; i++) assert.equal((await post()).statusCode,200)
-  assert.equal((await post()).statusCode,409)
+  assert.equal((await post({ provider:'sonnet',source:'offline-test' })).statusCode,502)
+  assert.equal((await get()).json().remaining,3)
+  for (let i = 0; i < 3; i++) assert.equal((await post()).statusCode,200)
+  assert.equal((await post()).statusCode,429)
   assert.equal(prompts.length,6)
 })

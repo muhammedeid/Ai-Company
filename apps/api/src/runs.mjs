@@ -42,7 +42,7 @@ export function registerRuns(app, { check, tag, sensitive, transport, key, execu
     check(reviewer?.active && reviewer !== author && reviewer.tools.includes('Read'),403)
     const available = providers()
     const revision = tag([task, profile(author), profile(reviewer), available])
-    return { task, info:{ revision, author:author.id, reviewer:reviewer.id, providers:available, remaining } }
+    return { task, info:{ revision, title:task.title, acceptance:task.acceptance ?? '', author:author.id, reviewer:reviewer.id, providers:available, remaining } }
   }
 
   app.get('/v1/runs/:id', req => context(req.params.id).info)
@@ -72,7 +72,8 @@ export function registerRuns(app, { check, tag, sensitive, transport, key, execu
     const prompt = instruction(review,input)
     const full = 'Role: ' + role + '\n' + prompt
     check(full.length <= 8000 && !sensitive(full))
-    check(!busy && remaining > 0,409)
+    check(!busy,409)
+    check(remaining > 0,429)
     busy = true
     remaining--
     let text

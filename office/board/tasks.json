@@ -505,7 +505,8 @@
       "owner": "backend-developer",
       "title": "Generate one-file proposals and independent reviews with opt-in providers, checks and session limits.",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49400430075 passed 150 tests on Windows and Ubuntu with simulated Claude and Instinct. Live accounts unverified."
     },
     {
       "id": "T014",
@@ -513,7 +514,8 @@
       "owner": "frontend-developer",
       "title": "Preview and export reviewed employee changes from a task, with local file selection and explicit consent.",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "Chrome in CI 49400430075 tested manual edit, CLI test double, independent feedback, change approval and separate download."
     }
   ]
 }

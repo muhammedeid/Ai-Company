@@ -13,7 +13,7 @@ import { board, charter, setTask, validate } from '../../../scripts/workflow.mjs
 const codes = {
   400:'invalid', 401:'unauthorized', 403:'forbidden', 404:'missing',
   409:'conflict', 412:'stale', 413:'too_large', 415:'media_type',
-  428:'revision_required', 500:'internal', 502:'unavailable'
+  428:'revision_required', 429:'limit_reached', 500:'internal', 502:'unavailable'
 }
 function check(ok, statusCode = 400) {
   if (!ok) throw Object.assign(new Error(codes[statusCode]), { statusCode })
