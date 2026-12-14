@@ -383,7 +383,8 @@
       "after": [
         "P10"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49246782857 passed 73 tests. The in-memory DevOps-to-QA demo completed two tasks with four events and left the JSON board byte-for-byte unchanged."
     }
   ]
 }

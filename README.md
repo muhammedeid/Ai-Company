@@ -35,6 +35,18 @@ See the [master plan](docs/MASTER_PLAN.md), [execution queue](docs/IMPLEMENTATIO
 
 For Instinct setup, read [the Instinct guide](docs/INSTINCT.md) and run `node scripts/check-instinct.mjs`.
 
-P01–P07 cover offline provider adapters and synthetic tests with injected workers. They do not make live AI calls. See the [historical verification record](docs/VERIFICATION.md) and [GitHub Actions test workflow](https://github.com/muhammedeid/Ai-Company/actions/workflows/office-tests.yml).
+P01–P07 cover offline provider adapters and synthetic tests with injected workers. They do not make live AI calls.
+
+## Try the SQLite handoff
+
+P08–P10 add SQLite storage, task leases and an event log. The CLI still uses the JSON board.
+
+```powershell
+node scripts/check-storage.mjs
+```
+
+The demo imports and exports two sample tasks in memory. It rejects a duplicate claim and releases the QA task once DevOps finishes. It leaves the board unchanged and makes no provider calls. Node.js may print an experimental `node:sqlite` warning.
+
+See the [storage contract](docs/DATABASE.md), [historical verification record](docs/VERIFICATION.md) and [GitHub Actions test workflow](https://github.com/muhammedeid/Ai-Company/actions/workflows/office-tests.yml).
 
 Run `npm run check` and `npm test`, or use `node scripts/sync.mjs --check`, `node scripts/company.mjs check` and `node --test tests/office.test.mjs` if npm scripts are restricted.
