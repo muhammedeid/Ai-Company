@@ -174,7 +174,8 @@
         "P12",
         "P14"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49254430604 passed 120 tests. The synthetic isolation drill rejects unsafe mounts, network and inherited credentials, incomplete evidence, invalid timeouts and late success. No live isolation verified."
     },
     {
       "id": "P16",
@@ -398,7 +399,8 @@
       "after": [
         "P14"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49254430604 passed 120 tests. The in-memory CLI verified Backend and QA, paused DevOps before deployment, and preserved the JSON board byte for byte."
     }
   ]
 }
