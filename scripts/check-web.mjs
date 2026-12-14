@@ -170,7 +170,7 @@ async function check(child, { code, board }) {
   await click('profile-preview')
   await wait('profile preview', '!!el("profile-plan")')
   await click('profile-save')
-  await wait('profile saved', '!el("profile-name") && document.body.textContent.includes("Sample Reviewer")')
+  await wait('profile saved', '!document.querySelector("dialog[open]") && el("edit-qa-engineer")?.closest("article").textContent.includes("Sample Reviewer")')
   await click('settings')
   await fill('company-name', 'Studio Sample')
   await click('rename')
