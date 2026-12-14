@@ -2,6 +2,12 @@
 
 Use Node.js 22.13 or later from this folder. The board and simulation work without installing packages. The API and web build require the locked npm dependencies. The editable display name lives in [company settings](office/company.json).
 
+![Project board](docs/screens/dashboard.jpg)
+
+[Mobile board](docs/screens/mobile.jpg) · [Tablet board](docs/screens/tablet.jpg)
+
+Search by task ID, title or owner and filter by state. On phones, use the bottom navigation to move between the board, CEO Office, employees, approvals and settings. Theme and language persist on this browser. Pairing is still local to the computer running the office.
+
 ![Shared office on a desktop](docs/screens/office.jpg)
 
 [Phone layout](docs/screens/phone.jpg) · Screenshots use a disposable test project.

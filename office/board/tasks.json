@@ -523,7 +523,8 @@
       "owner": "frontend-developer",
       "title": "Redesign the responsive task board with actionable filters, project overview and mobile navigation.",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49406397060 passed 150 tests on each OS. Chrome confirmed search, status filtering, long project names and layouts from 320 to 1440 pixels."
     },
     {
       "id": "T016",
@@ -531,7 +532,8 @@
       "owner": "ui-ux-designer",
       "title": "Polish app shell, office and dialogs for desktop, tablet, phone, light and dark RTL and LTR.",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49406397060 verified mobile navigation, office focus return, dialog widths and display preferences. Reviewed synthetic desktop, tablet and mobile screenshots."
     }
   ]
 }
