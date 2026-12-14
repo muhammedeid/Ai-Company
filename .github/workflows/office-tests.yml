@@ -27,7 +27,15 @@ permissions:
 
 jobs:
   office-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: '22'
+          - os: windows-latest
+            node: '22.19.0'
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
       - name: Check out repository
@@ -38,21 +46,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-
-      - name: Resolve the first workspace lockfile
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-fund --no-audit
-          node --input-type=module <<'NODE'
-          import {readFileSync} from 'node:fs'
-          const raw = readFileSync('package-lock.json', 'utf8')
-          const lock = JSON.parse(raw)
-          for (const item of Object.values(lock.packages)) {
-            if (item.resolved && !item.link && !item.resolved.startsWith('https://registry.npmjs.org/')) throw new Error('Unexpected registry')
-          }
-          const data = JSON.stringify(lock)
-          for (let i = 0; i < data.length; i += 1800) console.log('LOCKPART ' + JSON.stringify(data.slice(i,i+1800)))
-          NODE
+          node-version: ${{ matrix.node }}
 
       - name: Install locked workspaces
         run: npm ci --ignore-scripts --no-fund --no-audit

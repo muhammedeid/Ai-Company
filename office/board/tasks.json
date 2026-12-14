@@ -196,7 +196,8 @@
       "after": [
         "P16"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49258682030 passed 139 tests. Verified scoped selection, exclusion of unapproved and expired lessons, deterministic trimming and required constraints."
     },
     {
       "id": "P18",
@@ -217,7 +218,8 @@
       "after": [
         "P18"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49258682030 passed 139 tests. npm ci from the generated lock, both workspace builds, Fastify injection and React typecheck passed."
     },
     {
       "id": "P20",
@@ -228,7 +230,7 @@
         "P17",
         "P19"
       ],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "P21",
@@ -403,6 +405,16 @@
       ],
       "status": "done",
       "result": "CI 49254430604 passed 120 tests. The in-memory CLI verified Backend and QA, paused DevOps before deployment, and preserved the JSON board byte for byte."
+    },
+    {
+      "id": "T005",
+      "project": "company",
+      "owner": "technical-writer",
+      "title": "Document installation and local owner API startup, add a disposable authenticated smoke test and validate Windows compatibility.",
+      "after": [
+        "P19"
+      ],
+      "status": "doing"
     }
   ]
 }
