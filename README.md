@@ -30,6 +30,16 @@ Open **CEO Office** to plan a project. Choose a short ID such as `iis-release`, 
 
 The active board lives in a tracked file. Keep private project details out of commits.
 
+### Try a one-file task
+
+1. Pick an unblocked coding task assigned to an active developer. Set its status to **In progress**, save, then reopen the task. For a disposable exercise use `node scripts/board.mjs add backend-developer "Return ready in status.js"` and select the new task in the company project.
+2. Select a small UTF-8 file or enter `status.js` with source `export const status = 'pending'`. Keep personal data, tokens and company secrets out. Use at most 3,000 characters per version.
+3. Try Manual with `export const status = 'ready'` as the proposed content. Alternatively choose a configured provider and approve a single draft request. This uses an explicit provider for this action. A task's routing preference does not grant access.
+4. Inspect the changes. An optional second request asks the code reviewer for feedback. It requires separate consent and can use the same underlying model. Instinct forwards to a shared Telegram bot, so never use it for confidential code.
+5. Approve the exact proposal and download a separate copy. Compare it locally and run your project tests before adopting it. Nothing is executed, merged, pushed or marked done automatically. Closing the form loses the draft.
+
+Only the selected text, filename, task title, acceptance criteria, role and fixed request instructions are needed for generation. Review also sends the proposed text. The office keeps no file archive. The board shows recent request outcomes for the current unlocked tab. The six-call allowance covers draft and review requests per server session, not chat, planning, tokens or provider billing. Restarting the server resets it.
+
 ### Employee overrides
 
 Preview and save a team member in Team. Private overrides live in `office/memory/private/profiles.json` and apply to the local office and CLI. Suspended members cannot start new tasks. The company budget remains zero. External Claude and OpenCode copies still use the canonical Markdown profiles. These overrides do not change provider access.

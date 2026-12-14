@@ -1,3 +1,5 @@
+import {useRuns,RunActivity} from './work/RunActivity'
+import {Run} from './work/Run'
 import {Planner} from './planner/Planner'
 import {useActivity} from './work/activity'
 import {Thread} from './work/Thread'
@@ -80,6 +82,7 @@ export default function App(){
 
 const pages=['board','planner','team','approvals','settings'] as const
 function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNode;lock:()=>void;t:Translate}){
+ const {tracked,events,pending:running}=useRuns(client.runs)
  const [data,set]=useState(initial)
  const [page,go]=useState<typeof pages[number]>('board')
  const [selected,select]=useState('')
@@ -105,7 +108,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  }
  const work=useActivity(client.activity,data.boardTag,Boolean(task)||page==='approvals')
  const workProps={work,t,busy,refresh:()=>run(refresh)}
- const editor={client,data,busy:busy||work.sending,run,saved,t,open}
+ const editor={client,data,busy:busy||work.sending||running,run,saved,t,open}
  const notice=feedback(()=>run(refresh))
  return <div className="shell">
  <a className="skip" href="#content">{t('انتقل للمحتوى','Skip to content')}</a>
@@ -126,6 +129,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  </header>
  {!panel&&notice}
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
+ {page==='board'&&<RunActivity events={events} t={t}/>}
  {page==='board'&&<Board {...editor} selected={selected} select={select}/>}
  {page==='planner'&&<Planner t={t} client={client} busy={busy||planning} wait={planBusy}
    saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
@@ -144,7 +148,9 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  </main>
  {panel&&<Modal {...editor} label={task?.id??create}>
  {notice}
- {task?<><Detail key={task.id} {...editor} task={task}/><Thread {...workProps} taskId={task.id}/></>:<Intake {...editor}/>}
+ {task?<><Detail key={task.id} {...editor} task={task}/>
+ {task.status==='doing'&&tracked&&<Run key={'run-'+task.id} task={task} t={t} service={tracked}/>}
+ <Thread {...workProps} busy={busy||running} taskId={task.id}/></>:<Intake {...editor}/>}
  </Modal>}
  </div>
 }

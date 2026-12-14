@@ -6,7 +6,7 @@ import { board, validate } from '../../../scripts/workflow.mjs'
 
 const endpoint = 'http://127.0.0.1:8000/v1/'
 const directory = 'office/memory/private'
-const credentials = /(?:\bbearer\s+|(?:password|api[_-]?key|token|secret)\s*[:=]|-----BEGIN .*PRIVATE KEY|(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA)[\w-]{12,}|\b[a-f0-9]{64}\b)/i
+export const credentials = /(?:\bbearer\s+|(?:password|api[_-]?key|token|secret)\s*[:=]|-----BEGIN .*PRIVATE KEY|(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA)[\w-]{12,}|\b[a-f0-9]{64}\b)/i
 
 function status(id, prompt, lang) {
   const data = validate(board())
@@ -39,7 +39,7 @@ async function bounded(res) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-async function ask(transport, key, id, prompt, recheck) {
+export async function ask(transport, key, id, prompt, recheck, preserveWhitespace = false) {
   const headers = {}
   if (key) headers.Authorization = 'Bearer ' + key
   const models = await bounded(await transport(endpoint + 'models', {
@@ -57,7 +57,7 @@ async function ask(transport, key, id, prompt, recheck) {
   const message = result.choices?.[0]?.message
   if (message?.role !== 'assistant' || message.tool_calls || message.function_call ||
       typeof message.content !== 'string' || message.content.length > 4000 || !message.content.trim()) throw Error()
-  return message.content.trim()
+  return preserveWhitespace ? message.content : message.content.trim()
 }
 
 export function registerChat(app, { check, text, now, transport, key, sensitive }) {

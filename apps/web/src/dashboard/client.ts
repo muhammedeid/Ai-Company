@@ -1,3 +1,4 @@
+import type {RunService} from '../work/Run'
 import type {ActivityService, Activity, Batch} from '../work/activity'
 import type {Chat, History, Profile, Directory, ProfileService} from '../employees/profiles'
 export const phases=['todo','doing','waiting','done'] as const
@@ -17,6 +18,7 @@ export type PlanTask={
 }
 export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
 export interface Client {
+ runs?:RunService
  planner?:{
    preview(body:PlanRequest):Promise<PlanPreview>
    commit(body:PlanRequest & Pick<PlanPreview,'revision'|'tasks'> & {approved:true}):Promise<{id:string}>
@@ -31,7 +33,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout((path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 120000 : 15000),
+ const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout((path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 120000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}
@@ -40,6 +42,14 @@ export async function connect(code:string):Promise<Client>{
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  return {
+ runs:{
+   async info(id){
+     return (await request<Awaited<ReturnType<RunService['info']>>>('/v1/runs/'+encodeURIComponent(id),token)).data
+   },
+   async send(id,body){
+     return (await request<Awaited<ReturnType<RunService['send']>>>('/v1/runs/'+encodeURIComponent(id),token,'POST',body)).data
+   }
+ },
  planner:{
    async preview(body){
      return (await request<PlanPreview>('/v1/planner/preview',token,'POST',body)).data

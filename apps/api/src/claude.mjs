@@ -33,7 +33,7 @@ function run(file, args, options, input) {
 
 // The native CLI owns authentication. Never forward the office environment,
 // look up a command on PATH, or place a message on the process command line.
-export async function completeClaude({ modelId, prompt, consent, recheck = () => {} }, execute = run) {
+export async function completeClaude({ modelId, prompt, consent, preserveWhitespace = false, recheck = () => {} }, execute = run) {
   const file = executable()
   if (!file || consent !== true || !aliases.includes(modelId) ||
       typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000 || prompt.includes('\0')) {
@@ -60,7 +60,7 @@ export async function completeClaude({ modelId, prompt, consent, recheck = () =>
     ],{ ...opts, timeout:90000 },prompt)
     if (result?.type !== 'result' || result.subtype !== 'success' || result.is_error !== false ||
         typeof result.result !== 'string' || !result.result.trim() || result.result.length > 8000) throw Error()
-    return result.result.trim()
+    return preserveWhitespace ? result.result : result.result.trim()
   } catch {
     throw Error('Claude unavailable')
   } finally {

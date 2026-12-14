@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
@@ -29,12 +29,33 @@ async function fixture() {
   workflow.setTask('T001', 'doing')
   workflow.setTask('T001', 'done', 'Scope approved')
   workflow.setTask('T002', 'doing')
+  const sample = workflow.addTask('backend-developer','Return ready in the status module','demo')
+  workflow.setTask(sample.id,'doing')
   workflow.setTask('T004', 'waiting', 'Awaiting design review')
+  // A fixed test double exercises stdin and role routing without using a subscription.
+  const cli = join(dir,'claude')
+  writeFileSync(cli,`#!/bin/sh
+set -eu
+if [ "$1" = auth ]; then
+  echo '{"loggedIn":true,"authMethod":"claude.ai"}'
+  exit 0
+fi
+[ "$1" = -p ]
+case "$(/bin/cat)" in
+  *code-reviewer*) result="Review fixture confirms the return value." ;;
+  *backend-developer*) result="export const status = 'ready'" ;;
+  *) exit 1 ;;
+esac
+printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"}' "$result"
+`, { mode:0o700 })
+  process.env.AI_COMPANY_ENABLE_CLAUDE = '1'
+  process.env.AI_COMPANY_CLAUDE_PATH = cli
+  delete process.env.AI_COMPANY_ENABLE_INSTINCT
   const { buildOffice } = await load('apps/api/src/office.mjs')
   let code
   const app = buildOffice({ dist:path('apps/web/dist'), showCode:value => { code = value } })
   await app.listen({ host:'127.0.0.1', port:4317 })
-  return { app, code, board:workflow.board }
+  return { app, code, board:workflow.board, sample }
 }
 
 // Exchange null-delimited CDP messages on inherited pipes, without a debug port.
@@ -68,7 +89,7 @@ function protocol(child) {
   })
 }
 
-async function check(child, { code, board }) {
+async function check(child, { code, board, sample }) {
   const send = protocol(child)
   const { targetId } = await send('Target.createTarget', { url:'about:blank' })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten:true })
@@ -296,6 +317,38 @@ async function check(child, { code, board }) {
   await click('planner-board')
   await click('task-'+planned[0].id)
   await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')
+  await dismiss()
+  await fill('project-filter','demo')
+  await click('task-'+sample.id)
+  await wait('run options','!!el("run-provider")?.querySelector("option[value=sonnet]")')
+  await viewport(360)
+  await fill('run-filename','status.js')
+  await fill('run-source',"export const status = 'pending'")
+  await fill('run-proposal',"export const status = 'manual'")
+  await click('run-approve')
+  await wait('manual download enabled','!el("run-download").disabled')
+  await fill('run-proposal','')
+  await wait('approval reset','!el("run-approve")?.checked')
+  await fill('run-provider','sonnet')
+  await wait('consent required','el("run-draft").disabled')
+  await click('run-consent')
+  await click('run-draft')
+  await wait('draft response',`el("run-proposal").value==="export const status = 'ready'"`)
+  await wait('review needs consent','!el("run-consent").checked')
+  await click('run-consent')
+  await click('run-review')
+  await wait('independent feedback','el("run-feedback")?.textContent.includes("Review fixture")')
+  await viewport(1360)
+  const downloads = join(dir,'downloads')
+  mkdirSync(downloads)
+  await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads})
+  await click('run-approve')
+  await click('run-download')
+  for(let i=0;i<50&&!readdirSync(downloads).includes('status.proposed.js');i++) await sleep(100)
+  if(readFileSync(join(downloads,'status.proposed.js'),'utf8')!=="export const status = 'ready'" ||
+    board().tasks.find(t=>t.id===sample.id)?.status!=='doing') throw Error('Unexpected export or task transition')
+  await dismiss()
+  await wait('run activity','el("run-activity")?.querySelectorAll("li").length===2 && !el("run-activity").textContent.includes("status.js")')
 }
 
 let office
