@@ -454,6 +454,46 @@
       ],
       "status": "done",
       "result": "CI 49329864794 passed 147 Node tests on Windows and Linux. Verified model retention, local status and mock Instinct gating. No live provider calls."
+    },
+    {
+      "id": "T009",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Add subscription CLI answers to direct employee chat with explicit opt-in, limited execution and offline tests.",
+      "after": [
+        "P24"
+      ],
+      "status": "doing"
+    },
+    {
+      "id": "T010",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Record, review and send local playable voice messages and reviewed captions in an upgraded bilingual chat.",
+      "after": [
+        "P24"
+      ],
+      "status": "doing"
+    },
+    {
+      "id": "T011",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Plan brief-specific projects, review dependencies, staff and route choices before committing tasks to the board.",
+      "after": [
+        "P24"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T012",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Create a polished CEO office with editable orchestration, routing controls and supervised project handoff.",
+      "after": [
+        "P24"
+      ],
+      "status": "todo"
     }
   ]
 }

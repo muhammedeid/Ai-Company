@@ -1,0 +1,19 @@
+.direct.chat {gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.chat .chat-log {display:flex;flex-direction:column;gap:14px;padding:12px;max-height:36dvh;min-height:110px;border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+.chat-log .exchange {display:grid;gap:5px;flex:none;grid-template-columns:minmax(0,1fr)}
+.chat .exchange p {margin:0;padding:10px 14px;line-height:1.55;border-start-start-radius:4px;max-width:90%}
+.chat .exchange .mine {border-start-start-radius:16px;border-end-end-radius:4px}
+.chat .exchange small,.chat fieldset small {color:var(--muted);line-height:1.5}
+.chat .exchange .voice-player {justify-self:end;background:var(--mint);padding:10px 12px;border-radius:15px 15px 4px 15px}
+.chat .voice-player {display:grid;gap:5px;width:min(100%,320px);min-width:0}
+.chat audio {display:block;width:100%;height:42px}
+.chat .voice {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.chat .voice>small {flex-basis:100%}
+.chat .voice button,.chat .manual button {display:inline-flex;align-items:center;gap:6px;color:var(--accent);background:var(--mint);padding:8px 12px}
+.chat .recording {display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;font-weight:bold}
+.chat .recording:before {content:"";width:10px;height:10px;border-radius:50%;background:#cb4049}
+.chat fieldset,.chat label,.chat .manual {min-width:0}
+.chat .manual {display:grid;gap:8px;justify-items:start}
+.chat .manual label,.chat .manual textarea {width:100%}
+.chat .manual textarea {resize:vertical;min-height:74px}
+.chat .exchange .pending {font-style:italic}

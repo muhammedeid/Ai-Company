@@ -1,0 +1,70 @@
+import { execFile } from 'node:child_process'
+import { lstatSync, mkdtempSync, rmdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, isAbsolute, join } from 'node:path'
+
+const aliases = ['sonnet','haiku','opus']
+
+function executable() {
+  const file = process.env.AI_COMPANY_CLAUDE_PATH
+  if (process.env.AI_COMPANY_ENABLE_CLAUDE !== '1' || !file || !isAbsolute(file)) return
+  if (process.platform === 'win32') {
+    if (!/^[a-z]:[\\/]/i.test(file) || basename(file).toLowerCase() !== 'claude.exe') return
+  } else if (basename(file) !== 'claude') return
+  try { if (lstatSync(file).isFile()) return file } catch {}
+}
+
+export function claudeModel(a) {
+  if (!a.active || !['claude-standard','claude-opus'].includes(a.route)) return null
+  const model = a.modelId || (a.route === 'claude-standard' ? 'sonnet' : 'opus')
+  return aliases.includes(model) && executable() ? model : null
+}
+
+function run(file, args, options, input) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(file, args, options, (err, stdout) => {
+      if (err) return reject(new Error('Claude unavailable'))
+      try { resolve(JSON.parse(stdout)) } catch { reject(new Error('Invalid Claude output')) }
+    })
+    child.stdin?.on('error', () => child.kill('SIGKILL'))
+    child.stdin?.end(input)
+  })
+}
+
+// The native CLI owns authentication. Never forward the office environment,
+// look up a command on PATH, or place a message on the process command line.
+export async function completeClaude({ modelId, prompt, consent, recheck = () => {} }, execute = run) {
+  const file = executable()
+  if (!file || consent !== true || !aliases.includes(modelId) ||
+      typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000 || prompt.includes('\0')) {
+    throw Error('Claude request unavailable')
+  }
+  const cwd = mkdtempSync(join(tmpdir(),'office-claude-'))
+  const env = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1', CLAUDE_CODE_SKIP_PROMPT_HISTORY:'1' }
+  for (const key of ['HOME','USERPROFILE','SystemRoot','LOCALAPPDATA','APPDATA','TMP','TEMP','LANG']) {
+    if (process.env[key]) env[key] = process.env[key]
+  }
+  const opts = { cwd, env, shell:false, windowsHide:true, timeout:10000, killSignal:'SIGKILL',
+    encoding:'utf8', maxBuffer:65536 }
+  try {
+    const auth = await execute(file,['auth','status','--safe-mode','--restricted'],opts,'')
+    if (auth?.loggedIn !== true || auth.authMethod !== 'claude.ai') throw Error()
+    recheck()
+    const result = await execute(file,[
+      '-p','--safe-mode','--restricted','--model',modelId,'--output-format','json',
+      '--tools','','--strict-mcp-config','--mcp-config','{"mcpServers":{}}',
+      '--disable-slash-commands','--no-chrome','--no-session-persistence',
+      '--settings','{"disableAllHooks":true,"autoMemoryEnabled":false}',
+      '--permission-mode','dontAsk','--max-turns','1',
+      '--system-prompt','Reply only with text. Never perform actions or claim to have run tools.'
+    ],{ ...opts, timeout:90000 },prompt)
+    if (result?.type !== 'result' || result.subtype !== 'success' || result.is_error !== false ||
+        typeof result.result !== 'string' || !result.result.trim() || result.result.length > 8000) throw Error()
+    return result.result.trim()
+  } catch {
+    throw Error('Claude unavailable')
+  } finally {
+    // Only remove our empty directory. Never recursively delete CLI-created files.
+    try { rmdirSync(cwd) } catch {}
+  }
+}

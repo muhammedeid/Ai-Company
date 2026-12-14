@@ -1,3 +1,4 @@
+import { claudeModel, completeClaude } from './claude.mjs'
 import { existsSync, mkdirSync } from 'node:fs'
 import { change, json, path } from '../../../scripts/common.mjs'
 import { team } from '../../../scripts/team.mjs'
@@ -67,36 +68,40 @@ export function registerChat(app, { check, text, now, transport, key, sensitive 
     check(a, 404)
     check(a.active, 403)
     const instinct = enabled && a.route === 'instinct' && ['', 'instinct', 'instinct-tg/instinct'].includes(a.modelId)
-    return { instinct, modelId:a.modelId, file:directory + '/chat-' + a.id + '.json' }
+    return { claude:claudeModel(a), instinct, modelId:a.modelId, file:directory + '/chat-' + a.id + '.json' }
   }
   app.get('/v1/chat/:id', req => {
-    const { file, instinct } = channel(req.params.id)
+    const { file, claude, instinct } = channel(req.params.id)
     const messages = existsSync(path(file)) ? json(file) : []
     check(!sensitive(JSON.stringify(messages)), 500)
-    return { messages, instinct }
+    return { messages, instinct, claude }
   })
   app.post('/v1/chat/:id', async (req, reply) => {
     const { id } = req.params
-    const { file, instinct, modelId } = channel(id)
+    const { file, claude, instinct, modelId } = channel(id)
     const body = req.body
-    check(body && Object.keys(body).length === 4)
+    check(body && Object.keys(body).length === (body.mode === 'claude' ? 5 : 4))
     const { lang, mode, consent } = body
-    check(['ar','en'].includes(lang) && ['local','instinct'].includes(mode))
-    check(consent === (mode === 'instinct'), 403)
+    check(['ar','en'].includes(lang) && ['local','instinct','claude'].includes(mode))
+    check(consent === (mode !== 'local'), 403)
     const prompt = text(body.text,600)
     check(!sensitive(prompt) && !credentials.test(prompt))
     let answer
     if (mode === 'local') {
       answer = status(id, prompt, lang)
     } else {
-      check(instinct, 403)
+      check(mode === 'claude' ? claude && body.modelId === claude : instinct, 403)
       check(!busy, 409)
       const recheck = () => {
         const current = channel(id)
-        check(current.instinct && current.modelId === modelId, 403)
+        check(current.modelId === modelId && (mode === 'claude' ? current.claude === claude : current.instinct), 403)
       }
       busy = true
-      try { answer = await ask(transport, key, id, prompt, recheck) }
+      try {
+        answer = mode === 'claude'
+          ? await completeClaude({ modelId:claude, consent, prompt:'Role: ' + id + '\n' + prompt, recheck })
+          : await ask(transport, key, id, prompt, recheck)
+      }
       catch { recheck(); check(false, 502) }
       finally { busy = false }
       recheck()

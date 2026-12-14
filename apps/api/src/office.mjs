@@ -8,7 +8,7 @@ import { buildApi } from './server.mjs'
 const host = '127.0.0.1:4317'
 const origin = 'http://' + host
 const web = fileURLToPath(new URL('../../web/dist/', import.meta.url))
-const policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
 // Snapshot the build once. No request value ever becomes a filesystem path.
 function loadBuild(dist) {

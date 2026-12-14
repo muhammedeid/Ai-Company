@@ -219,12 +219,19 @@ async function check(child, { code, board }) {
   await click('photo-remove')
   await wait('portrait restored','!el("desk-qa-engineer")?.querySelector("canvas.office-photo") && !document.querySelector("dialog[open]")')
   await click('chat-qa-engineer')
+  await click('voice-start')
+  await wait('recording','!!el("voice-stop")')
+  await sleep(1600)
+  await click('voice-stop')
+  await wait('preview ready','el("voice-preview")?.readyState >= 1')
+  await click('chat-send')
+  await wait('voice playback','el("voice-note")?.readyState >= 1')
   await fill('chat-input','What are my tasks?')
   await click('chat-send')
   await wait('local reply','!!el("chat-reply")?.textContent.trim()')
   await dismiss()
   await click('chat-cto')
-  await wait('isolated conversation','!!el("chat-input") && !el("chat-reply")')
+  await wait('isolated conversation','!!el("chat-input") && !el("chat-reply") && !el("voice-note")')
   await dismiss()
   await click('settings')
   await fill('company-name', 'Studio Sample')
@@ -260,7 +267,7 @@ let child
 try {
   office = await fixture()
   child = spawn('google-chrome', [
-    '--headless', '--disable-dev-shm-usage', '--remote-debugging-pipe', '--disable-background-networking',
+    '--headless', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-dev-shm-usage', '--remote-debugging-pipe', '--disable-background-networking',
     '--no-first-run', '--no-default-browser-check', '--disable-sync',
     '--user-data-dir=' + join(dir, 'profile'), 'about:blank'
   ], { stdio:['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
