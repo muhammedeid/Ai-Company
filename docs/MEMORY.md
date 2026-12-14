@@ -40,7 +40,4 @@ Ask before publishing.
 Use metric units.
 ```
 
-Run node --test tests/memory-fixtures.test.mjs from the repository root with
-Node.js. Local execution is not verified. If the budget case fails, check the
-newline and trailing whitespace. Fixture checks cover examples only. Verify
-the selector separately in P17.
+Run `node --test tests/memory-fixtures.test.mjs tests/memory.test.mjs` to check the examples and selector.

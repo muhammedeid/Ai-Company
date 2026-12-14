@@ -42,14 +42,16 @@ export function validate(data) {
   requireThat(active <= config.maxConcurrentTasks, 'Concurrency limit reached. Finish or pause a task.')
   return data
 }
-function edit(fn) {
+function edit(fn, hooks) {
   mkdirSync(path("office/board"), { recursive: true })
   return change(file, data => {
     validate(data)
+    hooks?.before(data)
     const result = fn(data)
     validate(data)
+    hooks?.after(data)
     return result
-  }, { version: 1, projects: [{id: 'company', brief: 'Build the company software from the approved plan.'}], tasks: [] })
+  }, hooks ? undefined : { version: 1, projects: [{id: 'company', brief: 'Build the company software from the approved plan.'}], tasks: [] })
 }
 function add(data, project, owner, title, after, id) {
   id ??= 'T' + String(data.tasks.filter(x => x.id.startsWith('T')).length + 1).padStart(3,'0')
@@ -86,7 +88,7 @@ export function seed() {
 export const addTask = (owner,title,project='company',after='') =>
   edit(data => add(data, project, owner, title, after ? after.split(',') : []))
 
-export function setTask(id, status, note) {
+export function setTask(id, status, note, hooks) {
   return edit(data => {
     const t = data.tasks.find(x => x.id === id)
     requireThat(t && t.status !== 'done', 'Task unknown or already completed.')
@@ -99,9 +101,9 @@ export function setTask(id, status, note) {
     if (status === 'done') t.result = line(note,'Result',350)
     t.status = status
     return t
-  })
+  }, hooks)
 }
-export function charter(project, template, brief, preview) {
+export function charter(project, template, brief, preview, hooks) {
   const rows = json('office/templates/projects.json')[template]
   requireThat(Array.isArray(rows),'Choose api, web, mobile, fullstack or devops.')
   const build = data => {
@@ -112,5 +114,5 @@ export function charter(project, template, brief, preview) {
     validate(data)
     return data.tasks.filter(t=>t.project === project).map(t=>describe(data,t)).join('\n')
   }
-  return preview ? build(board()) : edit(build)
+  return preview ? build(board()) : edit(build, hooks)
 }

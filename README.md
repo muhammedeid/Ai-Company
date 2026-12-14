@@ -1,6 +1,30 @@
 # AI Company
 
-Use Node.js 22.13 or later from this folder. The starter has no package installation, account or network requirement. The editable display name lives in [company settings](office/company.json).
+Use Node.js 22.13 or later from this folder. The board and simulation work without installing packages. The API and web build require the locked npm dependencies. The editable display name lives in [company settings](office/company.json).
+
+## Try the local API
+
+From the checkout root in Windows CMD, run the following after pulling changes.
+
+```bat
+npm ci --ignore-scripts --no-audit --no-fund
+node scripts/check-api.mjs
+```
+
+The check uses a temporary in-memory credential and previews a project without saving it. To start the local owner service, supply a new random secret through your process environment. This PowerShell example keeps the value out of files and console output.
+
+```powershell
+$env:AI_COMPANY_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+try {
+  node apps/api/src/server.mjs
+} finally {
+  Remove-Item Env:AI_COMPANY_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+The server listens on `http://127.0.0.1:4317` until Ctrl+C. Use an authorized client with the same runtime secret. See the [owner API](docs/API.md) for headers, revision checks and routes. Keep this service on loopback. The API and CLI share the same JSON files. Approval decisions remain unavailable here.
+
+`npm run build` builds both workspaces. The web app currently shows only an offline status. The [memory selector](docs/MEMORY.md) accepts reviewed summaries and a character budget. It does not collect chat history.
 
 ## Simulate a project
 

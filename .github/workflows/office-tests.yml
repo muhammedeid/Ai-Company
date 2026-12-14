@@ -61,3 +61,6 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Verify owner API preview
+        run: node scripts/check-api.mjs
