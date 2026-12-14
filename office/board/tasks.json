@@ -111,7 +111,8 @@
       "after": [
         "P09"
       ],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49246480390 passed 72 tests, including two SQLite workers competing for one task and rollback after failed audit insert."
     },
     {
       "id": "P11",
@@ -382,7 +383,7 @@
       "after": [
         "P10"
       ],
-      "status": "todo"
+      "status": "doing"
     }
   ]
 }
