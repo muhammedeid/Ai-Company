@@ -8,10 +8,7 @@ import {Portrait} from './Portrait'
 import {Photo,Face,photo} from './Photo'
 import {ChatPanel} from './ChatPanel'
 
-const models:Record<string,string> = {
-  'google-fast':'Gemini 4 Hydrogen', 'google-plan':'Gemini 4 Neon',
-  'claude-standard':'Sonnet', 'claude-opus':'Opus', instinct:'Instinct'
-}
+import {Floor} from './Floor'
 const roles:Record<string,string> = {
   'frontend-developer':'تطوير الواجهات', 'backend-developer':'تطوير الخوادم', cto:'الإدارة التقنية',
   'qa-engineer':'ضمان الجودة', 'database-engineer':'قواعد البيانات', 'ui-ux-designer':'تصميم تجربة المستخدم',
@@ -38,6 +35,9 @@ export function Team({data, t, service, refresh, disabled}: Props) {
   const [version, reload] = useState(0)
   const [selected, select] = useState('')
   const [view, display] = useState<'photo'|'edit'|'chat'>('edit')
+  const models:Record<string,string>=directory?.models??{}
+  const [cards, switchView] = useState(false)
+  const [talking, talk] = useState(false)
   const [query, search] = useState('')
   const [filter, choose] = useState('all')
   const [busy, wait] = useState(false)
@@ -60,24 +60,32 @@ export function Team({data, t, service, refresh, disabled}: Props) {
     all:t('كل الفريق','Everyone'), doing:t('شغال حاليًا','Working'), waiting:t('في الانتظار','Waiting'),
     free:t('متاح','Available'), off:t('موقوف','Suspended')
   }
-  const desks=data.employees.map(e=>{
+  const desks=data.employees.map((e,index)=>{
     const p=directory?.profiles.find(x=>x.id===e.id)
     const tasks=data.tasks.filter(task=>task.owner===e.id)
     const doing=tasks.find(task=>task.status==='doing')
     const waiting=tasks.find(task=>task.status==='waiting')
     const state:keyof typeof labels=p?.active===false?'off':doing?'doing':waiting?'waiting':'free'
     const current=doing??waiting
-    return {e,p,state,current}
+    return {e,p,state,current,index,title:role(e.id,t),label:labels[state]}
   })
   const visible=desks.filter(({e,p,state})=>(filter==='all'||filter===state)&&
     [e.id,role(e.id,t),p?.name??e.role,p?.skill,p?.route,p?.modelId,models[p?.route??'']].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   function launch(id:string,mode:typeof view) {display(mode);select(id)}
   return <section className="office">
+    <div className="studio-switch" role="group" aria-label={t('طريقة العرض','Office view')}>
+      <button disabled={talking} data-testid="view-floor" aria-pressed={!cards} onClick={()=>switchView(false)}>
+        {t('المكتب المشترك','Office floor')}
+      </button>
+      <button disabled={talking} data-testid="view-cards" aria-pressed={cards} onClick={()=>switchView(true)}>
+        {t('البطاقات','Cards')}
+      </button>
+    </div>
     <div className="office-bar">
       <div role="status"><strong>{visible.length} / {desks.length}</strong> {t('من الفريق','team members')}</div>
       <input type="search" data-testid="office-search" aria-label={t('بحث في الفريق','Search team')}
-        placeholder={t('اسم، دور، نموذج…','Name, role, model…')} value={query} onChange={e=>search(e.target.value)}/>
-      <select data-testid="office-filter" aria-label={t('حالة العمل','Work status')} value={filter} onChange={e=>choose(e.target.value)}>
+        placeholder={t('اسم، دور، نموذج…','Name, role, model…')} disabled={talking} value={query} onChange={e=>search(e.target.value)}/>
+      <select data-testid="office-filter" aria-label={t('حالة العمل','Work status')} disabled={talking} value={filter} onChange={e=>choose(e.target.value)}>
         {Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label} ({key==='all'?desks.length:desks.filter(d=>d.state===key).length})</option>)}
       </select>
     </div>
@@ -86,7 +94,9 @@ export function Team({data, t, service, refresh, disabled}: Props) {
     {service&&!directory&&!failed&&<p role="status">{t('تحميل الملفات…','Loading profiles…')}</p>}
     {!visible.length&&<article>{t('مفيش نتائج.','No matching people.')}
       <button onClick={()=>{choose('all');search('')}}>{t('عرض الكل','Show everyone')}</button></article>}
-    <div className="desks">
+    {!cards&&visible.length>0&&<Floor key={query+'|'+filter} desks={visible} service={service} t={t}
+      locked={disabled||talking} talk={talk} models={models} launch={launch}/>}
+    {cards&&<div className="desks">
       {visible.map(({e,p,current,state})=>{
         const picture=photo(e.id)
         const name=p?.name??e.role
@@ -119,7 +129,7 @@ export function Team({data, t, service, refresh, disabled}: Props) {
           </div>
         </article>
       })}
-    </div>
+    </div>}
     <small>{t('إعدادات النموذج خاصة بالمكتب وسطر الأوامر. إعدادات Claude وOpenCode مستقلة.','Model preferences apply to this office and CLI. Claude and OpenCode profiles stay separate.')}</small>
     {profile&&directory&&service&&<Modal data={data} t={t} busy={busy} open={select}
       label={view==='edit'?t('ملف الموظف','Employee profile'):profile.name}>
@@ -142,6 +152,7 @@ type EditorProps = {
   reset: () => void
 }
 function Editor({t, original, directory, service, busy, wait, saved, reset}: EditorProps) {
+  const models:Record<string,string>=directory?.models??{}
   const [draft, set] = useState(original)
   const [review, show] = useState<Review>()
   const [error, fail] = useState('')
@@ -209,10 +220,11 @@ function Editor({t, original, directory, service, busy, wait, saved, reset}: Edi
         </select>
       </label>)}
       <label>{fields.modelId}
-        <input dir="ltr" data-testid="profile-modelId" maxLength={100} value={draft.modelId}
+        <input dir="ltr" list="route-models" data-testid="profile-modelId" maxLength={100} value={draft.modelId}
           placeholder={models[draft.route]||'Default'} onChange={e=>change({modelId:e.target.value})}/>
       </label>
       <small className="span">{t('سيبه فاضي للنموذج الافتراضي. اختيار النموذج مش بيفعّل اتصال خارجي.','Leave blank for the default. Selecting a model does not enable external chat.')}</small>
+      <datalist id="route-models">{models[draft.route]&&<option value={models[draft.route]}/>}</datalist>
       <label>{fields.budget}<input type="number" readOnly value={draft.budget} data-testid="profile-budget"/></label>
       <fieldset className="permissions span">
         <legend>{fields.permissions}</legend>

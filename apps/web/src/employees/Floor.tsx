@@ -1,0 +1,88 @@
+import {useState} from 'react'
+import type {Translate} from '../dashboard/Projects'
+import type {Profile,ProfileService} from './profiles'
+import {ChatPanel} from './ChatPanel'
+import {Face,photo} from './Photo'
+import {Backdrop,Station} from './Studio'
+import './studio.css'
+
+type Desk = {
+  e:{id:string;role:string}
+  p?:Profile
+  current?:{id:string;title:string}
+  index:number
+  state:string
+  label:string
+  title:string
+}
+type Props = {
+  desks:Desk[]
+  t:Translate
+  service?:ProfileService
+  locked:boolean
+  talk:(busy:boolean)=>void
+  launch:(id:string,mode:'photo'|'edit')=>void
+  models:Record<string,string>
+}
+
+export function Floor({desks,t,service,locked,talk,models,launch}:Props) {
+  const [page, turn] = useState(0)
+  const [focus, visit] = useState('')
+  const total=Math.ceil(desks.length/6)
+  const currentPage=Math.max(0,Math.min(page,total-1))
+  const room=desks.slice(currentPage*6,currentPage*6+6)
+  const picked=room.find(d=>d.e.id===focus)??room[0]
+  if (!picked) return null
+  const person=picked.p
+  function pick(id:string) {
+    visit(id)
+    if (window.matchMedia('(max-width: 1120px)').matches)
+      requestAnimationFrame(()=>document.getElementById('office-conversation')?.focus())
+  }
+  return <div className="studio-layout">
+    <div className="studio-room">
+      <div className="studio-space">
+        <Backdrop/>
+        <div className="studio-desks">
+          {room.map(({e,p,state,index,label,title})=>{
+            const picture=photo(e.id)
+            const name=p?.name??e.role
+            return <button key={e.id} className={'station is-'+state} aria-pressed={picked.e.id===e.id}
+              aria-controls="office-conversation" disabled={locked} title={name+' · '+title}
+              data-testid={'floor-'+e.id} onClick={()=>pick(e.id)}>
+              <span className="sprite">
+                <Station index={index}/>
+                {picture&&<Face value={picture}/>}
+              </span>
+              <span className="station-label">
+                <bdi>{name}</bdi>
+                <small className="presence">{label}</small>
+              </span>
+            </button>
+          })}
+        </div>
+      </div>
+      <div className="floor-controls">
+        <button disabled={locked||currentPage===0} data-testid="floor-prev" onClick={()=>turn(currentPage-1)}>{t('السابق','Previous')}</button>
+        <strong>{t('غرفة','Room')} <bdi dir="ltr">{currentPage+1} / {total}</bdi></strong>
+        <button disabled={locked||currentPage+1>=total} data-testid="floor-next" onClick={()=>turn(currentPage+1)}>{t('التالي','Next')}</button>
+      </div>
+    </div>
+    <section id="office-conversation" className="studio-chat" tabIndex={-1} aria-labelledby="active-name">
+      <div className={'is-'+picked.state}>
+        <header><h2 id="active-name" data-testid="floor-active" dir="auto">{person?.name??picked.e.role}</h2>
+          <small className="presence">{picked.label}</small></header>
+        <p>{picked.title}</p>
+        {person&&<small className="model-line"><bdi>{person.route}</bdi> · <bdi>{person.modelId||models[person.route]||t('افتراضي','Default')}</bdi></small>}
+      </div>
+      {picked.current&&<p dir="auto">{picked.current.id} · {picked.current.title}</p>}
+      {person&&service&&<>
+        <div className="desk-actions">
+          <button data-testid="floor-edit" disabled={locked} onClick={()=>launch(person.id,'edit')}>{t('تعديل الملف','Edit profile')}</button>
+          <button data-testid="floor-photo" disabled={locked} onClick={()=>launch(person.id,'photo')}>{t('الصورة','Photo')}</button>
+        </div>
+        <ChatPanel key={person.id} person={person} service={service} t={t} busy={locked} wait={talk}/>
+      </>}
+    </section>
+  </div>
+}

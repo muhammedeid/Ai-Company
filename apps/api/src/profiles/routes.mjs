@@ -5,10 +5,13 @@ import { baseTeam, overrides, profile, profileFile, team } from '../../../../scr
 import { board } from '../../../../scripts/workflow.mjs'
 
 function snapshot(saved, base) {
+  const routes = json('office/routing.json')
   return {
     profiles:[...team(saved, base).values()].map(profile),
     skills:[...base.values()].map(a => a.skill),
-    routes:Object.keys(json('office/routing.json'))
+    routes:Object.keys(routes),
+    models:Object.fromEntries(Object.entries(routes).map(([route, settings]) =>
+      [route, settings.model ?? (route === 'instinct' ? 'instinct' : '')]))
   }
 }
 

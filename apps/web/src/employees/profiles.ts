@@ -12,7 +12,7 @@ export type Profile = {
   avatar: string
   active: boolean
 }
-export type Directory = {profiles: Profile[]; routes: string[]; skills: string[]}
+export type Directory = {models:Record<string,string>; profiles: Profile[]; routes: string[]; skills: string[]}
 export type Revision = Directory & {tag: string}
 export type Review = {profile: Profile; tag: string}
 export type Chat = {seq:number; at:number; text:string; reply:string; mode:'local'|'instinct'}

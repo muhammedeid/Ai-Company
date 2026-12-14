@@ -64,7 +64,7 @@ export function team(saved = overrides(), base = baseTeam()) {
     const a = staff.get(id)
     const modelId = p?.modelId === undefined ? '' : p.modelId
     requireThat(typeof modelId === 'string' && (!modelId ||
-      (/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(modelId) &&
+      (modelId.length <= 100 && /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?: [A-Za-z0-9._:/-]+)*$/.test(modelId) &&
        !/(\.\.|\/\/|^[a-f0-9]{32,}$|(?:^|\/)(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA))/i.test(modelId))),
       'Invalid model ID')
     requireThat(a && p && Object.keys(p).length === keys.length + Number(Object.hasOwn(p,'modelId')) && keys.every(k => Object.hasOwn(p,k)) &&

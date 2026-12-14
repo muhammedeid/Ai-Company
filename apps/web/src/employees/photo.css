@@ -1,0 +1,59 @@
+.photo-editor .portrait-options {
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:6px;
+  margin-block:12px;
+}
+.photo-editor .portrait-options button {
+  min-width:0;
+  min-height:0;
+  padding:2px;
+  border-radius:12px;
+  overflow:hidden;
+  background:transparent;
+  border:2px solid transparent;
+}
+.photo-editor .portrait-options button:is(:hover,[aria-pressed=true]) {
+  border-color:currentColor;
+}
+.photo-editor .portrait-options canvas.office-photo {
+  display:block;
+  width:100%;
+  height:auto;
+  border-radius:8px;
+  margin:0;
+  image-rendering:pixelated;
+}
+.photo-editor .portrait-stage {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:16px;
+  margin-block:12px;
+}
+.photo-editor .portrait-stage canvas.office-photo {
+  width:min(144px,100%);
+  height:auto;
+  margin:0;
+  border-radius:20%;
+}
+.photo-editor .portrait-controls {
+  flex:1 1 154px;
+  min-width:0;
+}
+.photo-editor .portrait-controls label {
+  display:grid;
+  grid-template-columns:1fr;
+  gap:0;
+}
+.photo-editor .portrait-controls input[type=range] {
+  width:100%;
+  padding:0;
+  margin:0;
+  min-height:28px;
+  cursor:pointer;
+}
+@media(max-width:420px) {
+  .photo-editor .portrait-options { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}

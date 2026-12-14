@@ -21,7 +21,7 @@ Preview and save a team member in Team. Private overrides live in `office/memory
 
 ### Employee conversations
 
-Open the team office and choose an employee. Use the portrait control to pick a JPEG or PNG. The browser stores a cropped 256-pixel thumbnail on this device, separate from Git and the API. Anyone using the same browser profile can access its local storage. Remove the photo to return to the illustrated character. The local assistant answers from office data without calling a model. The office keeps the last 100 exchanges per employee in the ignored private folder on this computer. Enter a task ID to check an assignment. Use the profile editor to choose a route and an optional model ID. A saved preference does not provision a provider or change a subscription.
+Open the office and choose a desk to switch the conversation. Browse six desks at a time or switch to Cards for a directory. Search by name, role or model. Status comes from the board. The animations respect reduced-motion settings. Use the portrait control to pick a JPEG or PNG. Pick an illustrated preset or adjust the zoom and position of your own picture. The browser stores a cropped 256-pixel thumbnail on this device, separate from Git and the API. Anyone using the same browser profile can access its local storage. Remove the photo to return to the illustrated character. The local assistant answers from office data without calling a model. The office keeps the last 100 exchanges per employee in the ignored private folder on this computer. Enter a task ID to check an assignment. Use the profile editor to choose a route and an optional model ID. A saved preference does not provision a provider or change a subscription.
 
 **Optional Instinct connection**
 
