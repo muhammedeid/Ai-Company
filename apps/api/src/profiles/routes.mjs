@@ -29,7 +29,7 @@ function save(update) {
   }
 }
 
-export function registerProfiles(app, check, tag) {
+export function registerProfiles(app, check, tag, sensitive) {
   const secret = randomBytes(32)
   app.get('/v1/profiles', (_req, reply) => {
     const data = snapshot(overrides(), baseTeam())
@@ -42,7 +42,7 @@ export function registerProfiles(app, check, tag) {
     check(expected !== undefined, 428)
     check(/^"[a-f0-9]{64}"$/.test(expected))
     const draft = req.body
-    check(draft && typeof draft.id === 'string')
+    check(draft && typeof draft.id === 'string' && !sensitive(JSON.stringify(draft)))
     function review(saved) {
       const base = baseTeam()
       const current = tag(snapshot(saved, base))

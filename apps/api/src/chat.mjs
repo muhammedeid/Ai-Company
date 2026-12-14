@@ -1,0 +1,115 @@
+import { existsSync, mkdirSync } from 'node:fs'
+import { change, json, path } from '../../../scripts/common.mjs'
+import { team } from '../../../scripts/team.mjs'
+import { board, validate } from '../../../scripts/workflow.mjs'
+
+const endpoint = 'http://127.0.0.1:8000/v1/'
+const directory = 'office/memory/private'
+const credentials = /(?:\bbearer\s+|(?:password|api[_-]?key|token|secret)\s*[:=]|-----BEGIN .*PRIVATE KEY|(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA)[\w-]{12,}|\b[a-f0-9]{64}\b)/i
+
+function status(id, prompt, lang) {
+  const data = validate(board())
+  const requested = prompt.match(/\b[PT]\d+\b/i)?.[0].toUpperCase()
+  const tasks = data.tasks.filter(t => t.owner === id && (!requested || t.id === requested))
+  const ar = lang === 'ar'
+  if (!tasks.length) return ar ? 'مفيش مهام مطابقة مسندة للموظف ده.' : 'No matching assignments for this employee.'
+  const labels = { doing:'قيد التنفيذ', todo:'مطلوب', waiting:'انتظار', done:'مكتمل', blocked:'متوقف على مهمة سابقة' }
+  const done = new Set(data.tasks.filter(t => t.status === 'done').map(t => t.id))
+  const order = ['doing','waiting','todo','done']
+  const rows = tasks.sort((a,b) => order.indexOf(a.status) - order.indexOf(b.status)).slice(0,8).map(t => {
+    const state = t.status === 'todo' && t.after.some(parent => !done.has(parent)) ? 'blocked' : t.status
+    return t.id + ' · ' + (ar ? labels[state] : state) + ' · ' + t.title
+  })
+  return [(ar ? 'عدد المهام المسندة من اللوحة: ' : 'Board assignments: ') + tasks.length, ...rows].join('\n')
+}
+
+async function bounded(res) {
+  if (!res.ok || res.redirected || !res.body) {
+    await res.body?.cancel()
+    throw Error()
+  }
+  const chunks = []
+  let bytes = 0
+  for await (const chunk of res.body) {
+    bytes += chunk.byteLength
+    if (bytes > 32768) throw Error()
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+async function ask(transport, key, id, prompt, recheck) {
+  const headers = {}
+  if (key) headers.Authorization = 'Bearer ' + key
+  const models = await bounded(await transport(endpoint + 'models', {
+    method:'GET', headers, redirect:'error', signal:AbortSignal.timeout(3000)
+  }))
+  if (!Array.isArray(models.data) || !models.data.some(m => m?.id === 'instinct')) throw Error()
+  recheck()
+  const result = await bounded(await transport(endpoint + 'chat/completions', {
+    method:'POST', headers:{ ...headers, 'Content-Type':'application/json' },
+    redirect:'error', signal:AbortSignal.timeout(30000),
+    body:JSON.stringify({ model:'instinct', stream:false, messages:[
+      { role:'user', content:'Role: ' + id + '\n' + prompt }
+    ] })
+  }))
+  const message = result.choices?.[0]?.message
+  if (message?.role !== 'assistant' || message.tool_calls || message.function_call ||
+      typeof message.content !== 'string' || message.content.length > 4000 || !message.content.trim()) throw Error()
+  return message.content.trim()
+}
+
+export function registerChat(app, { check, text, now, transport, key, sensitive }) {
+  const enabled = process.env.AI_COMPANY_ENABLE_INSTINCT === '1'
+  let busy = false
+  function channel(id) {
+    const a = team().get(id)
+    check(a, 404)
+    check(a.active, 403)
+    const instinct = enabled && a.route === 'instinct' && ['', 'instinct', 'instinct-tg/instinct'].includes(a.modelId)
+    return { instinct, modelId:a.modelId, file:directory + '/chat-' + a.id + '.json' }
+  }
+  app.get('/v1/chat/:id', req => {
+    const { file, instinct } = channel(req.params.id)
+    const messages = existsSync(path(file)) ? json(file) : []
+    check(!sensitive(JSON.stringify(messages)), 500)
+    return { messages, instinct }
+  })
+  app.post('/v1/chat/:id', async (req, reply) => {
+    const { id } = req.params
+    const { file, instinct, modelId } = channel(id)
+    const body = req.body
+    check(body && Object.keys(body).length === 4)
+    const { lang, mode, consent } = body
+    check(['ar','en'].includes(lang) && ['local','instinct'].includes(mode))
+    check(consent === (mode === 'instinct'), 403)
+    const prompt = text(body.text,600)
+    check(!sensitive(prompt) && !credentials.test(prompt))
+    let answer
+    if (mode === 'local') {
+      answer = status(id, prompt, lang)
+    } else {
+      check(instinct, 403)
+      check(!busy, 409)
+      const recheck = () => {
+        const current = channel(id)
+        check(current.instinct && current.modelId === modelId, 403)
+      }
+      busy = true
+      try { answer = await ask(transport, key, id, prompt, recheck) }
+      catch { recheck(); check(false, 502) }
+      finally { busy = false }
+      recheck()
+    }
+    check(!sensitive(answer) && !credentials.test(answer), 502)
+    mkdirSync(path(directory), { recursive:true, mode:0o700 })
+    const message = change(file, history => {
+      const seq = (history.at(-1)?.seq ?? 0) + 1
+      const pair = { seq, at:now(), mode, text:prompt, reply:answer }
+      history.push(pair)
+      if (history.length > 100) history.splice(0, history.length - 100)
+      return pair
+    }, [])
+    return reply.code(201).send({ message })
+  })
+}

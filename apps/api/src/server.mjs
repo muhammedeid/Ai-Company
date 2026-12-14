@@ -1,3 +1,4 @@
+import { registerChat } from './chat.mjs'
 import { registerActivity } from './events/activity.mjs'
 import { registerProfiles } from './profiles/routes.mjs'
 import Fastify from 'fastify'
@@ -10,7 +11,7 @@ import { board, charter, setTask, validate } from '../../../scripts/workflow.mjs
 const codes = {
   400:'invalid', 401:'unauthorized', 403:'forbidden', 404:'missing',
   409:'conflict', 412:'stale', 413:'too_large', 415:'media_type',
-  428:'revision_required', 500:'internal'
+  428:'revision_required', 500:'internal', 502:'unavailable'
 }
 function check(ok, statusCode = 400) {
   if (!ok) throw Object.assign(new Error(codes[statusCode]), { statusCode })
@@ -63,7 +64,7 @@ function single(req, name, status) {
   return req.headers[name]
 }
 
-export function buildApi({ token, port = 4317, now = Date.now } = {}) {
+export function buildApi({ token, port = 4317, now = Date.now, transport = fetch } = {}) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw Error('Invalid owner configuration')
   const host = '127.0.0.1:' + port
   const bearer = Buffer.from('Bearer ' + token)
@@ -113,7 +114,10 @@ export function buildApi({ token, port = 4317, now = Date.now } = {}) {
     reply.code(status).send({ error:{ code:codes[status] } })
   })
 
-  registerProfiles(app, check, tag)
+  const key = process.env.WRAPPER_API_KEY
+  const sensitive = value => value.includes(token) || Boolean(key && value.includes(key))
+  registerChat(app, { check, text, now, transport, key, sensitive })
+  registerProfiles(app, check, tag, sensitive)
   registerActivity(app, { check, tag, text, now })
   app.get('/v1/company', (_req,reply) => {
     const data = company()

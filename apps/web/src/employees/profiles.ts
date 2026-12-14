@@ -5,6 +5,7 @@ export type Profile = {
   manager: string
   skill: string
   route: string
+  modelId: string
   allowed: string[]
   permissions: string[]
   budget: number
@@ -14,7 +15,11 @@ export type Profile = {
 export type Directory = {profiles: Profile[]; routes: string[]; skills: string[]}
 export type Revision = Directory & {tag: string}
 export type Review = {profile: Profile; tag: string}
+export type Chat = {seq:number; at:number; text:string; reply:string; mode:'local'|'instinct'}
+export type History = {messages:Chat[]; instinct:boolean}
 export interface ProfileService {
+  history(id:string):Promise<History>
+  send(id:string, body:{text:string;mode:Chat['mode'];lang:'ar'|'en';consent:boolean}):Promise<Chat>
   list(): Promise<Revision>
   change(mode: 'preview'|'save', profile: Profile, tag: string): Promise<Review>
 }

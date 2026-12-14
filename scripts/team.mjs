@@ -47,7 +47,7 @@ export const overrides = () => existsSync(path(profileFile)) ? json(profileFile)
 
 export function profile(a) {
   const { id, role:name, persona, manager, skill, route, tools:permissions, allowed, avatar, active } = a
-  return { id, name, persona, manager, skill, route, permissions, allowed, budget:0, avatar, active }
+  return { id, name, persona, manager, skill, route, modelId:a.modelId, permissions, allowed, budget:0, avatar, active }
 }
 
 export function team(saved = overrides(), base = baseTeam()) {
@@ -57,12 +57,17 @@ export function team(saved = overrides(), base = baseTeam()) {
   const staff = new Map()
   for (const a of base.values()) {
     const persona = a.body.split('\n').find(row => row.startsWith('- Personality: '))?.slice(15).trim()
-    staff.set(a.id, { ...a, allowed:a.tools, avatar:a.role.slice(0,1), active:true, persona:persona || a.description })
+    staff.set(a.id, { ...a, modelId:'', allowed:a.tools, avatar:a.role.slice(0,1), active:true, persona:persona || a.description })
   }
   const keys = ['id','name','persona','manager','skill','route','permissions','budget','avatar','active']
   for (const [id, p] of Object.entries(saved)) {
     const a = staff.get(id)
-    requireThat(a && p && Object.keys(p).length === keys.length && keys.every(k => Object.hasOwn(p,k)) &&
+    const modelId = p?.modelId === undefined ? '' : p.modelId
+    requireThat(typeof modelId === 'string' && (!modelId ||
+      (/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(modelId) &&
+       !/(\.\.|\/\/|^[a-f0-9]{32,}$|(?:^|\/)(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA))/i.test(modelId))),
+      'Invalid model ID')
+    requireThat(a && p && Object.keys(p).length === keys.length + Number(Object.hasOwn(p,'modelId')) && keys.every(k => Object.hasOwn(p,k)) &&
       p.id === id && p.budget === 0 && typeof p.active === 'boolean' &&
       guides.has(p.skill) && typeof p.route === 'string' && Object.hasOwn(routes,p.route) &&
       Array.isArray(p.permissions) && p.permissions.every(tool => a.allowed.includes(tool)) &&
@@ -70,7 +75,7 @@ export function team(saved = overrides(), base = baseTeam()) {
     Object.assign(a, {
       role:line(p.name,'Name',80), persona:line(p.persona,'Persona',600), avatar:line(p.avatar,'Avatar',12),
       manager:slug(p.manager), skill:p.skill, guide:guides.get(p.skill), route:p.route,
-      tools:p.permissions, active:p.active
+      modelId, tools:p.permissions, active:p.active
     })
   }
   validateManagers(staff)

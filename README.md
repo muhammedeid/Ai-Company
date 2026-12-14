@@ -19,6 +19,23 @@ Stop the standalone API first because both use port 4317. The server accepts con
 
 Preview and save a team member in Team. Private overrides live in `office/memory/private/profiles.json` and apply to the local office and CLI. Suspended members cannot start new tasks. The company budget remains zero. External Claude and OpenCode copies still use the canonical Markdown profiles. These overrides do not change provider access.
 
+### Employee conversations
+
+Open the team office and choose an employee. Use the portrait control to pick a JPEG or PNG. The browser stores a cropped 256-pixel thumbnail on this device, separate from Git and the API. Anyone using the same browser profile can access its local storage. Remove the photo to return to the illustrated character. The local assistant answers from office data without calling a model. The office keeps the last 100 exchanges per employee in the ignored private folder on this computer. Enter a task ID to check an assignment. Use the profile editor to choose a route and an optional model ID. A saved preference does not provision a provider or change a subscription.
+
+**Optional Instinct connection**
+
+The desktop wrapper at `127.0.0.1:8000` forwards messages to a Telegram bot. Different employees may share that bot's context. Never send secrets or private project information. Review [the wrapper check](docs/INSTINCT.md) before enabling this. For the Instinct route use the default or `instinct`. Only this route supports live chat here.
+
+In CMD, stop the office with Ctrl+C and use the following in a trusted session.
+
+```bat
+set "AI_COMPANY_ENABLE_INSTINCT=1"
+npm start
+```
+
+Choose Instinct in the employee conversation and confirm each message. To disable it, stop the office, run `set "AI_COMPANY_ENABLE_INSTINCT="` and restart. Provider messages can use your subscription. No live requests are made by tests.
+
 ### Review work
 
 Open a task to add a note or meeting summary, or request a local review. State the action, target and proposed change. Review the exact details under Approvals. A decision records the owner's response only. It cannot deploy, send, spend, authorize a provider or change the task status. If the board changes or the review expires, refresh and request a new review.

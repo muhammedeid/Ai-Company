@@ -1,8 +1,28 @@
 import {useEffect, useRef, useState} from 'react'
-import {Modal, Person, type Translate} from '../dashboard/Projects'
+import {Modal, type Translate} from '../dashboard/Projects'
 import type {Snapshot} from '../dashboard/client'
 import type {Profile, ProfileService, Review, Revision} from './profiles'
 import './team.css'
+import './office.css'
+import {Portrait} from './Portrait'
+import {Photo,Face,photo} from './Photo'
+import {ChatPanel} from './ChatPanel'
+
+const models:Record<string,string> = {
+  'google-fast':'Gemini 4 Hydrogen', 'google-plan':'Gemini 4 Neon',
+  'claude-standard':'Sonnet', 'claude-opus':'Opus', instinct:'Instinct'
+}
+const roles:Record<string,string> = {
+  'frontend-developer':'تطوير الواجهات', 'backend-developer':'تطوير الخوادم', cto:'الإدارة التقنية',
+  'qa-engineer':'ضمان الجودة', 'database-engineer':'قواعد البيانات', 'ui-ux-designer':'تصميم تجربة المستخدم',
+  'devops-engineer':'التطوير والتشغيل', 'technical-writer':'الكتابة التقنية', 'security-engineer':'أمن المعلومات',
+  'mobile-developer':'تطبيقات الموبايل', 'software-architect':'هندسة البرمجيات', 'project-manager':'إدارة المشاريع',
+  'code-reviewer':'مراجعة الكود', 'business-analyst':'تحليل الأعمال'
+}
+function role(id:string,t:Translate) {
+  const english=id.replaceAll('-',' ').replace(/\b\w/g,c=>c.toUpperCase())
+  return t(roles[id]??english,english)
+}
 
 type Props = {
   data: Snapshot
@@ -17,6 +37,9 @@ export function Team({data, t, service, refresh, disabled}: Props) {
   const [failed, setFailed] = useState(false)
   const [version, reload] = useState(0)
   const [selected, select] = useState('')
+  const [view, display] = useState<'photo'|'edit'|'chat'>('edit')
+  const [query, search] = useState('')
+  const [filter, choose] = useState('all')
   const [busy, wait] = useState(false)
   useEffect(() => {
     let current = true
@@ -33,42 +56,79 @@ export function Team({data, t, service, refresh, disabled}: Props) {
     select('')
     reload(v => v + 1)
   }
-  return <>
-    <p>{t("التعديلات محلية للشركة وسطر الأوامر فقط. إعدادات Claude وOpenCode مستقلة.","Edits apply to this office and CLI only. Claude and OpenCode profiles stay separate.")}</p>
-    {failed && <div role="alert" className="alert">
-      {t('تعذّر تحميل الملفات.','Could not load profiles.')}
-      <button onClick={reset}>{t('حاول تاني','Retry')}</button>
-    </div>}
-    {service && !directory && !failed && <p role="status">{t('تحميل الملفات…','Loading profiles…')}</p>}
-    <div className="team">
-      {!data.employees.length && t('مفيش أعضاء في الفريق','No team members')}
-      {data.employees.map(e => {
-        const p = directory?.profiles.find(x => x.id === e.id)
-        return <article key={e.id}>
-          {p ? <span className="person">
-            <bdi className="initials" aria-hidden="true">{p.avatar}</bdi>
-            <bdi>{p.name}</bdi>
-          </span> : <Person data={data} id={e.id}/>}
-          <h3 dir="auto">{e.id}</h3>
-          <p>{t('المدير','Manager')} · <bdi>{p?.manager ?? e.manager}</bdi></p>
-          <p>{t('المهارة','Skill')} · <bdi>{p?.skill ?? e.skill}</bdi></p>
-          <strong>{t('قيد التنفيذ','In progress')} · {data.tasks.filter(x => x.owner === e.id && x.status === 'doing').length}</strong>
-          {p && <>
-            <small>{p.active ? t('نشط','Active') : t('موقوف','Suspended')}</small>
-            <button className="profile-action" data-testid={'edit-'+p.id} disabled={disabled}
-              aria-label={t('تعديل ملف ','Edit profile for ')+p.name} onClick={() => select(p.id)}>
-              {t('تعديل الملف','Edit profile')}
-            </button>
-          </>}
+  const labels = {
+    all:t('كل الفريق','Everyone'), doing:t('شغال حاليًا','Working'), waiting:t('في الانتظار','Waiting'),
+    free:t('متاح','Available'), off:t('موقوف','Suspended')
+  }
+  const desks=data.employees.map(e=>{
+    const p=directory?.profiles.find(x=>x.id===e.id)
+    const tasks=data.tasks.filter(task=>task.owner===e.id)
+    const doing=tasks.find(task=>task.status==='doing')
+    const waiting=tasks.find(task=>task.status==='waiting')
+    const state:keyof typeof labels=p?.active===false?'off':doing?'doing':waiting?'waiting':'free'
+    const current=doing??waiting
+    return {e,p,state,current}
+  })
+  const visible=desks.filter(({e,p,state})=>(filter==='all'||filter===state)&&
+    [e.id,role(e.id,t),p?.name??e.role,p?.skill,p?.route,p?.modelId,models[p?.route??'']].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  function launch(id:string,mode:typeof view) {display(mode);select(id)}
+  return <section className="office">
+    <div className="office-bar">
+      <div role="status"><strong>{visible.length} / {desks.length}</strong> {t('من الفريق','team members')}</div>
+      <input type="search" data-testid="office-search" aria-label={t('بحث في الفريق','Search team')}
+        placeholder={t('اسم، دور، نموذج…','Name, role, model…')} value={query} onChange={e=>search(e.target.value)}/>
+      <select data-testid="office-filter" aria-label={t('حالة العمل','Work status')} value={filter} onChange={e=>choose(e.target.value)}>
+        {Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label} ({key==='all'?desks.length:desks.filter(d=>d.state===key).length})</option>)}
+      </select>
+    </div>
+    {failed&&<div role="alert" className="alert">{t('تعذّر تحميل الملفات.','Could not load profiles.')}
+      <button onClick={reset}>{t('حاول تاني','Retry')}</button></div>}
+    {service&&!directory&&!failed&&<p role="status">{t('تحميل الملفات…','Loading profiles…')}</p>}
+    {!visible.length&&<article>{t('مفيش نتائج.','No matching people.')}
+      <button onClick={()=>{choose('all');search('')}}>{t('عرض الكل','Show everyone')}</button></article>}
+    <div className="desks">
+      {visible.map(({e,p,current,state})=>{
+        const picture=photo(e.id)
+        const name=p?.name??e.role
+        return <article key={e.id} className={'desk is-'+state} data-testid={'desk-'+e.id}>
+          <div className="scene">
+            {picture?<Face value={picture}/>:<Portrait id={e.id}/>}
+            {p&&<button className="photo-btn" disabled={disabled} data-testid={'photo-'+e.id}
+              aria-label={t('صورة ','Photo for ')+name} onClick={()=>launch(e.id,'photo')}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>
+              </svg>
+            </button>}
+          </div>
+          <div className="desk-info">
+            <header><h2><bdi>{name}</bdi></h2><small className="presence">{labels[state]}</small></header>
+            <p>{role(e.id,t)}</p>
+            {p&&<div className="model-line"><bdi>{p.route}</bdi> · <bdi>{p.modelId||models[p.route]||t('افتراضي','Default')}</bdi></div>}
+            <div className="assignment" title={current?.title}>
+              {state==='off'?t('إسناد المهام متوقف','Assignments paused'):current?<bdi>{current.id} · {current.title}</bdi>:t('مفيش مهمة قيد التنفيذ','No active task')}
+            </div>
+            {p&&<div className="desk-actions">
+              <button className="primary" data-testid={'chat-'+e.id} disabled={disabled} onClick={()=>launch(e.id,'chat')}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 4h18v13H9l-6 4zM7 9h10m-10 4h6"/></svg>
+                {t('محادثة','Chat')}
+              </button>
+              <button data-testid={'edit-'+e.id} disabled={disabled} aria-label={t('تعديل ملف ','Edit profile for ')+name} onClick={()=>launch(e.id,'edit')}>
+                {t('تعديل الملف','Edit profile')}
+              </button>
+            </div>}
+          </div>
         </article>
       })}
     </div>
-    {profile && directory && service && <Modal data={data} t={t} busy={busy} open={select}
-      label={t('ملف الموظف','Employee profile')}>
-      <Editor t={t} original={profile} directory={directory} service={service} busy={busy}
-        wait={wait} saved={() => { reset(); refresh() }} reset={reset}/>
+    <small>{t('إعدادات النموذج خاصة بالمكتب وسطر الأوامر. إعدادات Claude وOpenCode مستقلة.','Model preferences apply to this office and CLI. Claude and OpenCode profiles stay separate.')}</small>
+    {profile&&directory&&service&&<Modal data={data} t={t} busy={busy} open={select}
+      label={view==='edit'?t('ملف الموظف','Employee profile'):profile.name}>
+      {view==='edit'?<Editor t={t} original={profile} directory={directory} service={service} busy={busy}
+        wait={wait} saved={()=>{reset();refresh()}} reset={reset}/>:
+        view==='photo'?<Photo id={profile.id} t={t} close={()=>select('')}/>:
+        <ChatPanel person={profile} service={service} t={t} busy={busy} wait={wait}/>}
     </Modal>}
-  </>
+  </section>
 }
 
 type EditorProps = {
@@ -111,7 +171,7 @@ function Editor({t, original, directory, service, busy, wait, saved, reset}: Edi
   const fields = {
     name:t('الاسم','Display name'), avatar:t('رمز الصورة','Avatar text'),
     persona:t('وصف الشخصية','Persona'), manager:t('المدير','Manager'),
-    skill:t('المهارة','Skill'), route:t('مسار التنفيذ','Route'),
+    skill:t('المهارة','Skill'), route:t('المزوّد والمسار','Provider route'), modelId:t('النموذج المخصّص','Custom model'),
     permissions:t('الصلاحيات','Permissions'), budget:t('الميزانية','Budget'),
     active:t('نشط','Active')
   }
@@ -148,6 +208,11 @@ function Editor({t, original, directory, service, busy, wait, saved, reset}: Edi
           {options[key].map(value=><option key={value} value={value}>{value}</option>)}
         </select>
       </label>)}
+      <label>{fields.modelId}
+        <input dir="ltr" data-testid="profile-modelId" maxLength={100} value={draft.modelId}
+          placeholder={models[draft.route]||'Default'} onChange={e=>change({modelId:e.target.value})}/>
+      </label>
+      <small className="span">{t('سيبه فاضي للنموذج الافتراضي. اختيار النموذج مش بيفعّل اتصال خارجي.','Leave blank for the default. Selecting a model does not enable external chat.')}</small>
       <label>{fields.budget}<input type="number" readOnly value={draft.budget} data-testid="profile-budget"/></label>
       <fieldset className="permissions span">
         <legend>{fields.permissions}</legend>

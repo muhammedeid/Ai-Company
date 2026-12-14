@@ -432,6 +432,26 @@
       ],
       "status": "done",
       "result": "CI 49262793414 verified same-origin assets, pairing, expiry, attempt limits and API handoff on Windows and Linux."
+    },
+    {
+      "id": "T007",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Build an animated team office with personal photos, avatars and direct employee conversations.",
+      "after": [
+        "P24"
+      ],
+      "status": "doing"
+    },
+    {
+      "id": "T008",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Enable independent per-employee model preferences, scoped chat with local status replies and opt-in local Instinct chat.",
+      "after": [
+        "P24"
+      ],
+      "status": "doing"
     }
   ]
 }

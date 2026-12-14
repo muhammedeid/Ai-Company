@@ -1,5 +1,5 @@
 import type {ActivityService, Activity, Batch} from '../work/activity'
-import type {Profile, Directory, ProfileService} from '../employees/profiles'
+import type {Chat, History, Profile, Directory, ProfileService} from '../employees/profiles'
 export const phases=['todo','doing','waiting','done'] as const
 export type Phase=typeof phases[number]
 export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string}
@@ -17,7 +17,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),
+ const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path.startsWith('/v1/chat/') && method==='POST' ? 120000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}
@@ -40,6 +40,12 @@ export async function connect(code:string):Promise<Client>{
    }
  },
  profiles:{
+   async history(id){
+     return (await request<History>('/v1/chat/'+encodeURIComponent(id),token)).data
+   },
+   async send(id,body){
+     return (await request<{message:Chat}>('/v1/chat/'+encodeURIComponent(id),token,'POST',body)).data.message
+   },
    async list(){
      const {data,tag}=await request<Directory>('/v1/profiles',token)
      if(!tag)throw Error('428')

@@ -86,7 +86,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const [name,edit]=useState(initial.name)
  const [message,announce]=useState(false)
  const {busy,feedback,run,clear}=useAction(t)
- const titles={board:t('لوحة المهام','Task board'),team:t('الفريق','Team'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
+ const titles={board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
  const create=t('مشروع جديد','New project')
  const task=data.tasks.find(x=>x.id===panel)
  function open(id:string){clear();announce(false);show(id)}
@@ -119,6 +119,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <h1>{titles[page]}</h1>
  <button aria-label={t('تحديث','Refresh')} disabled={busy} onClick={()=>{announce(false);run(refresh)}}><Icon name="refresh"/></button>
  {controls}
+ {page==='board'&&<button className="office-link" data-testid="open-office" disabled={busy} onClick={()=>{clear();announce(false);go('team')}}><Icon name="team"/>{titles.team}</button>}
  {page==='board'&&<button className="primary" disabled={busy} data-testid="new-project" onClick={()=>open('new')}><Icon name="plus"/>{create}</button>}
  </header>
  {!panel&&notice}
