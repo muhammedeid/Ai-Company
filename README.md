@@ -12,6 +12,18 @@ Search by task ID, title or owner and filter by state. On phones, use the bottom
 
 [Phone layout](docs/screens/phone.jpg) · Screenshots use a disposable test project.
 
+## Private migration checks on GitHub
+
+For the reviewed migration 002 delivery, use Node 22, the GitHub CLI and a personal GitHub login with private repository and workflow permissions. Check available hosted Windows minutes first. The office does not know your billing settings.
+
+1. Run `gh auth status`. If needed use `gh auth login --web --scopes workflow`. Keep authentication in the CLI.
+2. Preview locally with `npm run project:ci -- devops-build-monitor T029`. Review the three SQL files and migration notes for secrets and confidential data. Only these four files, the baseline, verifier, workflow and delivery manifest go to the private destination.
+3. Run `npm run project:ci -- devops-build-monitor T029 --publish` to create a private repository named after the project in the signed-in account and link the board. The default baseline is a synthetic dbo.Project(Id INT) stub. This run cannot authorize acceptance.
+4. For actual integration, supply the reviewed, self-contained prerequisite at `projects/devops-build-monitor/db/001.sql` inside the office checkout. Run `npm run project:ci -- devops-build-monitor T029 --baseline --publish`. The file must contain no credentials, database switches or SQLCMD directives. This mode relies on the owner supplying the correct baseline.
+5. Watch the command output and the Actions summary. Refresh evidence in Team files. The command checks the push commit, job and check step. Repeating it with identical inputs checks the same commit. A new delivery requires fresh evidence. Local receipts assume a trusted workstation.
+
+The Windows job creates a new SQL Server LocalDB instance, checks Project.Id, applies 002 twice, checks both tables, requires four PASS results, backs up, reverses, reapplies, retests and restores a marker. The suite exercises disposable data only. Review actual assertions and confirm compatibility with your target SQL Server edition before accepting. It supports the specified migration layout only.
+
 ## Run a project batch
 
 Open Projects & rooms, select a project and choose **Manage runs & files**. Keep the local office server running. The tab can close after you start a batch.

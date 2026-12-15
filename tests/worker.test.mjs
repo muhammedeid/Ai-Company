@@ -457,3 +457,38 @@ test('database revision preserves four files and long notes in one call across r
   assert.equal(revised.summaryDetail,summary)
   for(const [i,path] of paths.entries())assert.equal((await get('/files/T002/'+i)).content,'-- mock updated '+path)
 })
+
+test('reviewed SQL files require passing evidence for this exact revision and a supplied baseline',async t=>{
+  const {flow,behavior,preview,start,finish,post,root,get}=await fixture(t)
+  const load=file=>import(pathToFileURL(join(root,file)).href)
+  const {snapshot}=await load('scripts/project-ci.mjs')
+  const {fingerprint,journal,migrationPaths}=await load('apps/api/src/sql-evidence.mjs')
+  const repo='https://github.com/owner/monitor'
+  flow.reviseTasks(data=>{
+    data.tasks[0].owner='database-engineer'
+    data.tasks[0].status='todo'
+    data.projects[0].repo=repo
+  },{before(){},after(){}})
+  behavior.respond=async()=>({summary:'Unexecuted',files:migrationPaths.map(path=>({path,content:'-- fake'}))})
+  await start((await preview({limit:1,reuse:false})).ticket)
+  const delivery=(await finish()).items[0]
+  assert.throws(()=>snapshot('monitor','T001',false),/reviewers/)
+  behavior.respond=async()=>({verdict:'approve',finding:'Reviewed the files.'})
+  const p=(await post('/preview',{model:'review',focus:'T001',claudeLimit:2,rework:false})).json()
+  await start(p.ticket)
+  await finish()
+  const accept=async()=>(await post('/accept',{task:delivery.id,folder:delivery.folder,approved:true})).statusCode
+  assert.equal(await accept(),409)
+  const {entry,files}=snapshot('monitor','T001',false)
+  assert.equal(Object.keys(files).length,8)
+  assert.ok(!Object.keys(files).some(p=>p.includes('private')))
+  const write=(baseline,digest)=>writeFileSync(join(root,journal('monitor',entry)),JSON.stringify({
+    repo,sha:'d'.repeat(40),digest,run:123,result:'success',baseline}))
+  write('synthetic',fingerprint(entry))
+  assert.equal((await get()).items[0].sql.status,'smoke')
+  assert.equal(await accept(),409)
+  write('verified','stale')
+  assert.equal(await accept(),409)
+  write('verified',fingerprint(entry))
+  assert.equal(await accept(),200)
+})

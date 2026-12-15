@@ -13,6 +13,7 @@
     "check": "node scripts/sync.mjs --check && node scripts/company.mjs check",
     "test": "node --test tests/*.test.mjs",
     "build": "npm run build --workspaces",
+    "project:ci": "node scripts/project-ci.mjs",
     "check:claude": "node scripts/check-claude.mjs",
     "start:claude": "npm run build --workspace apps/web && node apps/api/src/office.mjs --claude",
     "start": "npm run build --workspace apps/web && node apps/api/src/office.mjs"

@@ -1,0 +1,139 @@
+import {spawnSync} from 'node:child_process'
+import {lstatSync,readFileSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import {setTimeout as delay} from 'node:timers/promises'
+import {change,json,path,read,requireThat as check} from './common.mjs'
+import {board,reviseTasks} from './workflow.mjs'
+import {clean,directory,projectId,readOutput} from '../apps/api/src/artifacts.mjs'
+import {reviewState} from '../apps/api/src/reviews.mjs'
+import {digest,fingerprint,journal,migration,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
+
+const workflow='.github/workflows/database-check.yml'
+const tag=value=>'"'+digest(JSON.stringify(value))+'"'
+const safe=text=>clean(text,()=>false)
+const hooks={before(){},after(){}}
+
+function github(method,url,data){
+  const args=['api','--hostname','github.com','-X',method,url]
+  if(data)args.push('--input','-')
+  const result=spawnSync('gh',args,{encoding:'utf8',input:data?JSON.stringify(data):undefined,
+    timeout:60000,windowsHide:true,maxBuffer:8*1024*1024})
+  check(!result.error,'GitHub CLI unavailable. Install gh, sign in, then retry.')
+  if(result.status!==0){
+    if(method==='GET'&&/^repos\/[^/]+\/[^/]+$/.test(url)&&/HTTP 404/.test(result.stderr))return null
+    throw Error('GitHub request failed for '+url+'. Check gh auth status, Actions access and workflow scope.')
+  }
+  return JSON.parse(result.stdout)
+}
+
+export function snapshot(id,task,baseline){
+  check(projectId(id)&&/^T\d+$/.test(task),'Expected a project ID and task ID.')
+  directory(['office','memory','private'])
+  const data=board()
+  const project=data.projects.find(p=>p.id===id&&!p.archived)
+  const t=data.tasks.find(t=>t.project===id&&t.id===task)
+  const record=json('office/memory/private/worker-'+id+'.json')
+  const entry=record.items.find(e=>e.id===task)
+  check(project&&entry&&t?.status==='waiting'&&t.reason==='Review '+entry.folder,'Expected a current delivery awaiting review.')
+  check(migration(entry)&&entry.files.length===4,'Only the four migration 002 delivery files are supported.')
+  const review=reviewState(t,entry,tag)
+  check(!review.pending.length&&!review.changes&&t.owner===entry.owner,'Both reviewers must approve this version first.')
+  const files={}
+  for(const name of migrationPaths){
+    const value=readOutput(id,entry,entry.files.findIndex(f=>f.path===name))
+    check(safe(value),'Unsafe content in '+name)
+    files[name]=value
+  }
+  if(baseline){
+    directory(['projects',id,'db'])
+    const file=path('projects/'+id+'/db/001.sql')
+    const st=lstatSync(file)
+    check(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=200000,'Check the approved baseline file.')
+    const sql=readFileSync(file,'utf8')
+    check(sql.trim()&&safe(sql),'Empty or unsafe baseline.')
+    files['db/001.sql']=sql
+  }else files['db/001.sql']=read('scripts/sql-gate/fixture/db/001.sql')
+  files['ci/verify.ps1']=read('scripts/sql-gate/verify.ps1')
+  files[workflow]=read('scripts/sql-gate/database-check.yml')
+  files['ci/delivery.json']=JSON.stringify({task,project:id,digest:fingerprint(entry),
+    baseline:baseline?'owner-provided':'synthetic smoke only'},null,2)+'\n'
+  return {entry,project,files}
+}
+
+export function publish(api,owner,id,files){
+  check(/^[a-z\d-]+$/i.test(owner)&&projectId(id),'Invalid repository name.')
+  const slug=owner+'/'+id
+  const base='repos/'+slug
+  let repo=api('GET',base)
+  if(!repo)repo=api('POST','user/repos',{name:id,auto_init:true,private:true})
+  check(repo?.private===true&&repo.full_name===slug&&!repo.archived,'Expected an active private repository under the signed-in account.')
+  const branch=repo.default_branch
+  check(/^[\w.-]+$/.test(branch),'Unsupported default branch.')
+  const head=api('GET',base+'/git/ref/heads/'+branch).object.sha
+  const parent=api('GET',base+'/git/commits/'+head)
+  const previous=api('GET',base+'/git/trees/'+parent.tree.sha+'?recursive=1')
+  check(!previous.truncated,'Cannot inspect repository contents.')
+  const marker=previous.tree.find(e=>e.path==='ci/delivery.json')
+  if(marker){
+    const old=JSON.parse(Buffer.from(api('GET',base+'/git/blobs/'+marker.sha).content,'base64').toString())
+    check(old.project===id&&old.task===JSON.parse(files['ci/delivery.json']).task,'Different project or task already linked.')
+  }else check(previous.tree.every(e=>e.path==='README.md'),'Refusing to replace files in an unrelated repository.')
+  const tree=api('POST',base+'/git/trees',{base_tree:parent.tree.sha,
+    tree:Object.entries(files).map(([path,content])=>({path,mode:'100644',type:'blob',content}))})
+  let sha=head
+  if(tree.sha!==parent.tree.sha){
+    sha=api('POST',base+'/git/commits',{tree:tree.sha,parents:[head],message:'Verify reviewed SQL migration and recovery'}).sha
+    api('PATCH',base+'/git/refs/heads/'+branch,{sha,force:false})
+  }
+  return {slug,branch,sha}
+}
+
+export function outcome(api,{slug,branch,sha}){
+  const base='repos/'+slug+'/actions'
+  const runs=api('GET',base+'/workflows/database-check.yml/runs?head_sha='+sha+'&per_page=20')
+  const run=runs.workflow_runs.find(r=>r.head_sha===sha&&r.head_branch===branch&&r.path===workflow&&
+    ['push','workflow_dispatch'].includes(r.event)&&r.repository.full_name===slug)
+  if(!run||run.status!=='completed')return {result:'pending',run:run?.id??null}
+  const jobs=api('GET',base+'/runs/'+run.id+'/jobs').jobs
+  const passed=run.conclusion==='success'&&jobs.some(j=>j.name==='verify-migration'&&j.head_sha===sha&&
+    j.conclusion==='success'&&j.steps.some(s=>s.name==='Run isolated migration and recovery checks'&&s.conclusion==='success'))
+  return {result:passed?'success':'failed',run:run.id}
+}
+
+async function main(){
+  const [id,task,...flags]=process.argv.slice(2)
+  check(flags.every(f=>['--publish','--baseline'].includes(f)),'Unknown option.')
+  const baseline=flags.includes('--baseline')
+  const {entry,project,files}=snapshot(id,task,baseline)
+  console.log(baseline?'Owner-provided 001':'Smoke only: synthetic Project.Id INT',Object.keys(files))
+  if(!flags.includes('--publish'))return
+  const owner=github('GET','user').login
+  if(id==='devops-build-monitor')check(owner.toLowerCase()==='muhammedeid','Sign in to the expected GitHub account.')
+  const repo='https://github.com/'+owner+'/'+id
+  check(!project.repo||project.repo===repo,'The project is already linked elsewhere.')
+  const target=publish(github,owner,id,files)
+  const file=journal(id,entry)
+  const save=status=>change(file,data=>Object.assign(data,{...status,repo,sha:target.sha,
+    digest:fingerprint(entry),baseline:baseline?'verified':'synthetic'}),{})
+  save({result:'pending',run:null})
+  reviseTasks(data=>{
+    const current=data.projects.find(p=>p.id===id&&!p.archived)
+    check(current&&(!current.repo||current.repo===repo),'Project link changed.')
+    current.repo=repo
+  },hooks)
+  console.log(repo+'/commit/'+target.sha)
+  for(let i=0;i<60;i++){
+    await delay(10000)
+    const result=outcome(github,target)
+    save(result)
+    if(result.result!=='pending'){
+      console.log(result.result,repo+'/actions/runs/'+result.run)
+      if(result.result!=='success')process.exitCode=1
+      return
+    }
+  }
+  throw Error('Run still pending. Repeat the same command to check the unchanged commit.')
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  main().catch(e=>{console.error(e.message);process.exitCode=1})
+}

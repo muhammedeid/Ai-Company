@@ -6,7 +6,7 @@ import './worker.css'
 
 type Config={focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
+type Delivery={sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
 export type WorkerService={
@@ -74,6 +74,13 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const [focus,selectFocus]=useState('')
   const [rework,repair]=useState(false)
   const name=(role:string)=>data.employees.find(e=>e.id===role)?.role??role
+  const sqlLabels:Record<string,string>={
+    missing:t('محتاجين نتيجة اختبار SQL للنسخة دي','SQL evidence needed for this revision'),
+    running:t('في انتظار نتيجة GitHub Actions','Waiting for GitHub Actions'),
+    failed:t('اختبار قاعدة البيانات فشل','Database check failed'),
+    smoke:t('الاختبار المبدئي نجح. لسه محتاجين نسخة 001 الفعلية.','Smoke passed. The real 001 baseline is still required.'),
+    passed:t('نجح الاختبار على نسخة 001 المقدمة','Passed with the supplied 001 baseline')
+  }
   const why:Record<string,string>={
     rework:t('مطلوب تعديل. فعّل التصحيح أو راجع حد المحاولات','Changes required. Enable revision or check the retry limit'),
     unchanged:t('الموظف رجّع نفس الملفات. النسخة القديمة محفوظة','No file changes. Previous delivery retained.'),
@@ -181,11 +188,19 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
       {state.items.map(entry=>{
         const task=tasks.find(row=>row.id===entry.id)
         const reviewed=!entry.changes&&entry.required.every(role=>entry.votes.some(v=>v.role===role&&v.verdict==='approve'))
-        const ready=reviewed&&task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
+        const tested=!entry.sql||entry.sql.status==='passed'
+        const ready=reviewed&&tested&&task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
           <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
           {entry.tier&&<small>{tiers[entry.tier]}</small>}
           <div dir="auto">{entry.summary}</div>
+          {entry.sql&&<div className="smart-policy">
+            <strong>{sqlLabels[entry.sql.status]}</strong>
+            {entry.sql.link&&<a href={entry.sql.link} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a>}
+            {!tested&&reviewed&&<><small>{t('راجع قائمة الملفات محليًا قبل الرفع','Check the local file list before publishing')}</small>
+            <code dir="ltr">npm run project:ci -- {id} {entry.id}</code>
+            <button disabled={busy} onClick={()=>run(async()=>{update(await service.status(id));await latest.current()})}>{t('تحديث النتيجة','Refresh evidence')}</button></>}
+          </div>}
           {entry.summaryDetail&&<details><summary>{t('عرض الملخص كامل','Full delivery summary')}</summary><pre dir="auto">{entry.summaryDetail}</pre></details>}
           {!!entry.required.length&&task?.status==='waiting'&&<div className="smart-policy">
             <strong>{t('المراجعين','Reviewers')}</strong>
@@ -201,7 +216,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}/>}
           {task?.status==='waiting'&&<button disabled={busy||!ready||state.occupied} data-testid={'accept-'+entry.id} onClick={()=>run(async()=>{
             update(await service.action(id,'accept',{task:entry.id,folder:entry.folder,approved:true}));await latest.current();edit({})
-          })}>{!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
+          })}>{!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):!tested?t('مستني اختبار SQL','Waiting for SQL evidence'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
         </details></article>
       })}
     </>}

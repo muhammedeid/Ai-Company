@@ -1,3 +1,4 @@
+import {gate} from './sql-evidence.mjs'
 import { contract, reviewers, reviewState, materials, excerpt, reviewPrompt, verdict } from './reviews.mjs'
 import { decide } from './routing.mjs'
 import { existsSync,lstatSync } from 'node:fs'
@@ -60,12 +61,13 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   function status(id){
     const data=load(id)
     if(['running','stopping'].includes(data.state)&&active?.id!==id)data.state='interrupted'
-    const tasks=board().tasks
+    const {tasks,projects}=board()
+    const repo=projects.find(p=>p.id===id)?.repo
     return {...data,occupied:!!active,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
       const {signature,files,votes,...entry}=item
       const review=task?reviewState(task,item,tag):null
-      return {...entry,files:files.map(f=>f.path),required:review?.required??[],votes:review?.votes??[],changes:review?.changes??false}
+      return {...entry,sql:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:review?.votes??[],changes:review?.changes??false}
     })}
   }
 
@@ -293,6 +295,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       check(t?.status==='waiting'&&t.reason==='Review '+entry.folder,409)
       const review=reviewState(t,entry,tag)
       check(!review.pending.length&&!review.changes,409)
+      const sql=gate(id,entry,data.projects.find(p=>p.id===id)?.repo)
+      check(!sql||sql.status==='passed',409)
       check(t.after.every(x=>data.tasks.some(d=>d.id===x&&d.status==='done')),409)
       for(const [i] of entry.files.entries())try{readOutput(id,entry,i)}catch{check(false,409)}
       t.status='done'
