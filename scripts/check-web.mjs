@@ -108,21 +108,26 @@ async function check(child, { code, board, sample }) {
   }
   const wait = async (label, expression) => {
     for (let i = 0; i < 100; i++) {
-      if (await evaluate(expression)) return
+      if (await evaluate(expression).catch(()=>{throw Error('Browser evaluation failed at '+label)})) return
       await sleep(60)
     }
     throw Error('Web check failed at ' + label)
   }
   const click = async id => {
-    await wait(id, `el("${id}") && !el("${id}").disabled`)
-    await evaluate(`el("${id}").click()`)
+    await wait(id, `(() => {
+      const button = el("${id}")
+      if (!button || button.matches(":disabled")) return false
+      button.click()
+      return true
+    })()`)
   }
   const fill = async (id, value) => {
-    await wait(id, `!!el("${id}")`)
-    await evaluate(`(() => {
+    await wait(id, `(() => {
       const input = el("${id}")
+      if (!input || input.matches(":disabled")) return false
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value").set.call(input, ${JSON.stringify(value)})
       input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles:true }))
+      return true
     })()`)
   }
   const viewport = async (width,height=840) => {
@@ -133,7 +138,9 @@ async function check(child, { code, board, sample }) {
   // Check real hit targets, including fixed navigation and narrow landscape views.
   const navFits = async () => {
     await wait('reachable navigation',`['board','nav-planner','team','projects','approvals','settings'].every(id=>{
-      const button=el(id),r=button.getBoundingClientRect()
+      const button=el(id)
+      if(!button)return false
+      const r=button.getBoundingClientRect()
       return r.width>=42 && r.height>=42 && r.left>=0 && r.right<=innerWidth &&
         r.top>=0 && r.bottom<=innerHeight && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
     })`)
