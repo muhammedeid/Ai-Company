@@ -12,6 +12,13 @@ Search by task ID, title or owner and filter by state. On phones, use the bottom
 
 [Phone layout](docs/screens/phone.jpg) · Screenshots use a disposable test project.
 
+## Starting a saved assignment
+
+- After saving a plan, open the first ready task. For an existing plan use Projects & rooms, choose the project and task, then Start task. A manually claimed task is still eligible. The board status alone is not evidence of a reply.
+- The assigned employee and a starter request are prepared automatically. An analyst begins with clarification questions or an SRS draft. Verify the provider, preview the exact text and approve one call. If a route is unavailable (including Google in rooms), choose an override explicitly. This leaves the saved model unchanged.
+- Only a saved kickoff reply advances a new task to In progress. A durable marker prevents repeating the kickoff. Use Ask employee for follow-ups. Mark completion separately after checking the result. This is supervised, text-only work. No unattended deployment or background loop is started.
+- Optimize plan previews local edits to eligible pending work. It can add an API contract, independent database, CI, integration, code review and documentation assignments. Only apply if those assumptions match your project. Original owners, IDs and board states are preserved. No model is called. Reopen the task after changing its dependencies.
+
 ## Try a task with your team
 
 [Hands-on test checklist](docs/ROOM-TRIAL.md) · [Sample release requirements](docs/sample-release.md)

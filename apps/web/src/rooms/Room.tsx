@@ -106,7 +106,9 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
   const external=starting||kind==='ask'||kind==='review'
   const planned=task.modelId||({instinct:'instinct','claude-standard':'sonnet','claude-opus':'opus'} as Record<string,string>)[task.route??'']||''
   const preferred=recipient===task.owner?planned:''
-  const selection=provider||preferred
+  const compatible=task.route==='instinct'?planned==='instinct':
+    task.route?.startsWith('claude-')?['haiku','sonnet','opus'].includes(planned):false
+  const selection=provider||(compatible?preferred:'')
   const source=external&&room?.providers.includes(selection)?selection:''
   const kickoff=task.owner==='business-analyst'
     ?t('ابدأ تحليل المتطلبات. اسألني بحد أقصى ٧ أسئلة ضرورية لم يحسمها الوصف، وحدد المخاطر والافتراضات. لو المعلومات كافية اكتب مسودة SRS بالإنجليزي مع معايير قبول قابلة للقياس. تواصل معايا بالمصري ولا تفترض موافقتي.',

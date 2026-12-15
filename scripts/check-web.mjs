@@ -447,7 +447,7 @@ async function check(child, { code, board, sample, set, add }) {
   await click('room-consent')
   await click('room-send')
   await wait('verified kickoff','!!el("start-evidence") && !el("task-start") && el("room-log")?.textContent.includes("Which users")')
-  await wait('board updated','el("join-'+planned[0].id+'")?.querySelector("[data-state=doing]")')
+  await wait('board updated','!!el("join-'+planned[0].id+'")?.querySelector("[data-state=doing]")')
   await click('plan-review')
   await wait('review dialog','el("plan-diff")?.closest("dialog")?.open')
   await click('plan-close')

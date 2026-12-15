@@ -12,3 +12,5 @@
 ## Board
 
 Only use node scripts/board.mjs to change tasks. Never edit office/board/tasks.json directly. Use list, add ROLE "Title", set ID doing, set ID waiting "Reason", set ID todo or done ID "One-line result and evidence". A coordinator handles updates for read-only agents. Claim before working. Never mark untested work done. Read only the assigned brief, role, skill and necessary files.
+
+A manual board status is not proof of employee execution. Report a kickoff only when a provider reply was saved. Confirm completion separately against acceptance evidence.

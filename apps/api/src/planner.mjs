@@ -126,7 +126,7 @@ export function registerPlanner(app, { check, text, sensitive, complete = comple
       check(typeof modelId === 'string' && (!modelId || (clean(modelId,100) === modelId &&
         /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?: [A-Za-z0-9._:/-]+)*$/.test(modelId) &&
         !/(\.\.|\/\/|^[a-f0-9]{32,}$|(?:^|\/)(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA))/i.test(modelId))))
-      return { ...row,route,modelId }
+      return { ...row,route,modelId:modelId||state.routes[route].model||'instinct' }
     })
   }
 
