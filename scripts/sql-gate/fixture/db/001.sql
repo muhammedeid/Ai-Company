@@ -1,0 +1,2 @@
+CREATE TABLE dbo.Project (Id INT NOT NULL PRIMARY KEY);
+INSERT dbo.Project VALUES (1);

@@ -75,3 +75,17 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: node scripts/check-web.mjs
+
+  sql-gate-fixture:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise isolated SQL recovery with synthetic data
+        shell: powershell
+        working-directory: scripts/sql-gate/fixture
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ../verify.ps1
