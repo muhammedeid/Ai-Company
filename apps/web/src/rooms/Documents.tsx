@@ -66,7 +66,7 @@ function markdown(text:string){
 // event handlers, embedded documents, form submissions or network resources.
 function html(text:string){
   const nonce=document.querySelector<HTMLMetaElement>('meta[name="preview-style"]')?.content??''
-  const template=document.createElement('template')
+  const template=document.implementation.createHTMLDocument('').createElement('template')
   template.innerHTML=text
   const allowed=new Set('div section main aside article header footer nav h1 h2 h3 h4 h5 h6 span b i em strong small p br hr ul ol li table caption thead tbody tfoot tr th td pre code blockquote button label a figure figcaption details summary time mark progress'.split(' '))
   const styles=['body{font:16px/1.55 system-ui;padding:16px;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px}']

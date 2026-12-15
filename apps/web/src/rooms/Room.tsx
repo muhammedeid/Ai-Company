@@ -193,7 +193,7 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
         <div className="meeting-table studio-space">
           <Conference/>
           <svg className="meeting-sheet" ref={sheet} aria-hidden="true" viewBox="0 0 28 32"><path fill="#fff6d9" d="M3 1h15l7 7v23H3z"/><path fill="#f5be5a" d="M18 1v7h7z"/><path d="M7 13h14M7 18h14M7 23h8" stroke="#17665e" strokeWidth="2"/></svg>
-          {seats.map((id,i)=><button style={{left:(50+(i-(seats.length-1)/2)*24)+"%"}} type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
+          {seats.map((id,i)=><button data-position={2*i-seats.length+1} type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
             aria-label={labels[kind==='review'?'review':'ask']+' · '+name(id)}
             onClick={()=>{reset();route('');choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id} data-active={pending===id} aria-pressed={external&&recipient===id} title={name(id)}>
             <div className="meeting-face" data-motion={motion.id===id?motion.kind:''} key={motion.id===id?motion.revision:id}>

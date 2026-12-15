@@ -75,3 +75,9 @@ dialog.repair-plan[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto
 .repair-body{display:grid;grid-auto-rows:max-content;overflow:auto;gap:12px;padding:4px}
 .repair-body article{display:grid;gap:6px;background:var(--soft);border-radius:12px;padding:12px;overflow-wrap:anywhere}
 .repair-body article strong{color:var(--accent)}
+
+.meeting-seat[data-position="-2"]{left:26%}
+.meeting-seat[data-position="-1"]{left:38%}
+.meeting-seat[data-position="0"]{left:50%}
+.meeting-seat[data-position="1"]{left:62%}
+.meeting-seat[data-position="2"]{left:74%}
