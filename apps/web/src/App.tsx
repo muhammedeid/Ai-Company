@@ -165,6 +165,10 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {page==='board'&&<RunActivity events={events} t={t}/>}
  {page==='board'&&<Board {...editor} data={visible} selected={selected} select={select}/>}
  {page==='planner'&&<Planner t={t} client={client} busy={busy||planning} wait={planBusy}
+   first={id=>{
+     const first=data.tasks.find(row=>row.project===id&&row.status==='todo'&&!row.after.length)
+     if(first)visit(first.owner,first.id)
+   }}
    saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
  {page==='projects'&&<Projects key={person+'-'+room} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
    selected={selected} select={select} refresh={refresh} open={open}/>}

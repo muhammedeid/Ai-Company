@@ -1,3 +1,4 @@
+import { refine } from './refine.mjs'
 import { registerRooms } from './rooms.mjs'
 import { registerRuns } from './runs.mjs'
 import { registerPlanner } from './planner.mjs'
@@ -9,7 +10,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { change, company, line } from '../../../scripts/common.mjs'
 import { team } from '../../../scripts/team.mjs'
-import { manageProject, board, charter, setTask, validate } from '../../../scripts/workflow.mjs'
+import { reviseTasks, manageProject, board, charter, setTask, validate } from '../../../scripts/workflow.mjs'
 
 const codes = {
   400:'invalid', 401:'unauthorized', 403:'forbidden', 404:'missing',
@@ -146,6 +147,22 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
     const data = validate(board())
     reply.header('ETag',tag(data))
     return { projects:data.projects, tasks:data.tasks }
+  })
+  app.post('/v1/workspace/:id/review',(req,reply)=>{
+    const {id}=req.params
+    check(/^[a-z][a-z0-9-]{0,47}$/.test(id))
+    const {approval}=fields(req.body,'approval')
+    const propose=data=>{
+      const changes=refine(data,id,check)
+      validate(data)
+      return {changes,revision:tag([id,changes])}
+    }
+    if(!approval)return propose(validate(board()))
+    return mutate(req,reply,hooks=>reviseTasks(data=>{
+      const result=propose(data)
+      check(result.changes.length>0 && approval===result.revision,412)
+      return result
+    },hooks))
   })
   app.post('/v1/workspace/:id', (req,reply)=>{
     const { id }=req.params

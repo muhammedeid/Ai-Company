@@ -44,6 +44,7 @@ fi
 [ "$1" = -p ]
 case "$(/bin/cat)" in
   'Role: ui-ux-designer'*) result='The mockup is ready for frontend review.' ;;
+  'Role: business-analyst'*) result='Which users and acceptance criteria matter?' ;;
   *devops-engineer*) result='**Windows Server 2022** ${'مراجعة النشر '.repeat(51)}Prepare a staging pipeline and verify health.' ;;
   *ui-ux-designer*) result='The mockup is ready for frontend review.' ;;
   *offline-test*) exit 1 ;;
@@ -60,7 +61,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"}' "$
   let code
   const app = buildOffice({ dist:path('apps/web/dist'), showCode:value => { code = value } })
   await app.listen({ host:'127.0.0.1', port:4317 })
-  return { app, code, board:workflow.board, sample, add:workflow.addTask }
+  return { app, code, board:workflow.board, sample, set:workflow.setTask, add:workflow.addTask }
 }
 
 // Exchange null-delimited CDP messages on inherited pipes, without a debug port.
@@ -94,7 +95,7 @@ function protocol(child) {
   })
 }
 
-async function check(child, { code, board, sample, add }) {
+async function check(child, { code, board, sample, set, add }) {
   const send = protocol(child)
   const { targetId } = await send('Target.createTarget', { url:'about:blank' })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten:true })
@@ -435,7 +436,22 @@ async function check(child, { code, board, sample, add }) {
   const planned=board().tasks.filter(t=>t.project==='shipping')
   if(planned.length<2||!planned[0].title.includes('Confirm shipment tracking requirements')||
     planned.some(t=>t.status!=='todo')||!planned.some(t=>t.after.length)) throw Error('Unexpected project handoff')
-  await click('planner-board')
+  set('T002','done','Fixture design approved')
+  await click('planner-first')
+  await wait('first ready room','!!el("task-start")')
+  await click('task-start')
+  await wait('assigned kickoff','el("room-kind")?.value==="start" && el("room-provider")?.value==="sonnet" && el("room-text")?.value.includes("SRS")')
+  await click('room-preview')
+  await wait('start preview','el("room-prompt")?.textContent.includes("business-analyst")')
+  if(board().tasks.find(t=>t.id===planned[0].id).status!=='todo')throw Error('Preview claimed work')
+  await click('room-consent')
+  await click('room-send')
+  await wait('verified kickoff','!!el("start-evidence") && !el("task-start") && el("room-log")?.textContent.includes("Which users")')
+  await wait('board updated','el("join-'+planned[0].id+'")?.querySelector("[data-state=doing]")')
+  await click('plan-review')
+  await wait('review dialog','el("plan-diff")?.closest("dialog")?.open')
+  await click('plan-close')
+  await click('board')
   await click('task-'+planned[0].id)
   await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')
   await dismiss()
@@ -488,6 +504,7 @@ async function check(child, { code, board, sample, add }) {
   await fill('workspace-title','Plan the IIS deployment')
   await click('workspace-save')
   await wait('assigned room','el("room-log")?.textContent.includes("devops-engineer")')
+  await wait('no silent substitution','el("room-provider")?.value==="" && !!el("model-required")')
   await fill('room-provider','sonnet')
   await click('check-login')
   await wait('local login only','el("login-status")?.parentElement.dataset.state==="signed-in" && !el("room-prompt")')

@@ -2,6 +2,7 @@ import {useState,useEffect,useRef} from 'react'
 import type {Client,Snapshot,Membership,Project} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {Room} from './Room'
+import {PlanReview} from './PlanReview'
 import {Library} from './Library'
 import './projects.css'
 
@@ -25,7 +26,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
  const has=(id:string)=>links.find(r=>r.id===id)?.participants.includes(person)
  const mine=data.tasks.filter(row=>!person||row.owner===person||has(row.id)).reverse()
  const tasks=mine.filter(row=>row.project===project?.id)
- const task=tasks.find(row=>row.id===roomId)??tasks.find(row=>row.status==='doing')??tasks.find(row=>row.status!=='done')??tasks[0]
+ const task=tasks.find(row=>row.id===roomId)??tasks.find(row=>row.status==='doing')??tasks.slice().reverse().find(row=>row.status==='todo'&&row.after.every(id=>data.tasks.some(x=>x.id===id&&x.status==='done')))??tasks.find(row=>row.status!=='done')??tasks[0]
  const snippet=clip.id===task?.id?clip.value:''
  function attach(value:string){setClip({id:task?.id??'',value})}
  const staff=data.employees.find(e=>e.id===person)
@@ -84,6 +85,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
      </label>
      <div className="hub-tools">
        <button className="primary" disabled={busy} data-testid="workspace-new" onClick={()=>view('create')}>{t('+ مشروع','+ Project')}</button>
+       {project&&project.id!=='company'&&mode==='rooms'&&client.reviewPlan&&<PlanReview key={project.id} id={project.id} tag={data.boardTag} t={t} review={client.reviewPlan} refresh={refresh}/>}
        {project&&<button disabled={busy} data-testid="workspace-edit" onClick={()=>view('edit')}>{t('تعديل','Edit')}</button>}
        {!!archived.length&&<button data-testid="workspace-trash" disabled={busy} onClick={()=>view('trash')}>{t('المحذوفات','Trash')} ({archived.length})</button>}
      </div>
@@ -143,7 +145,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        {task&&client.rooms?<section className="hub-room">
          <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
          {snippet&&<details><summary>{t('مرجع مرفق','Attached reference')} · {snippet.length}</summary><pre>{snippet}</pre><button onClick={()=>attach('')}>{t('إزالة','Detach')}</button></details>}
-         <Room task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
+         <Room refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
        </section>:<article><h3>{staff?.role??label(project)}</h3><p>{t('مفيش غرف هنا. اختار مشروع تاني أو ابدأ بتكليف.','No rooms here. Select another project or assign a task.')}</p><button className="primary" onClick={()=>view('assign')}>{t('تكليف جديد','Assign task')}</button></article>}
      </div>
    </>}

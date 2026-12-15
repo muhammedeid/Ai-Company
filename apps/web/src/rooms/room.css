@@ -63,3 +63,15 @@
 .login-check button,.login-check code{background:var(--paper);border:1px solid var(--line);color:var(--accent)}
 .login-check code{padding:5px 8px;border-radius:6px;white-space:pre-wrap}
 .login-check[data-state=signed-in] strong{color:var(--accent)}
+
+.task-launch{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--mint)}
+.task-launch>div{display:grid;flex:1 1 210px;gap:4px}
+.task-launch strong{color:var(--accent)}
+.task-launch span{font-size:.9rem;line-height:1.5}
+.task-launch button{flex:0 0 auto}
+
+dialog.repair-plan[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(650px,94vw);max-height:90dvh;overflow:hidden;padding:16px;gap:12px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:18px;margin:auto}
+.repair-plan::backdrop{background:#09212f99}
+.repair-body{display:grid;grid-auto-rows:max-content;overflow:auto;gap:12px;padding:4px}
+.repair-body article{display:grid;gap:6px;background:var(--soft);border-radius:12px;padding:12px;overflow-wrap:anywhere}
+.repair-body article strong{color:var(--accent)}

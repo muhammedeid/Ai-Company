@@ -75,6 +75,9 @@ test('durable task rooms, explicit previews and stale provider replies', async t
   assert.equal((await post({ target:'unknown' })).statusCode,403)
   assert.equal((await post({ text:token })).statusCode,400)
   assert.equal((await post({ text:'x'.repeat(1501) })).statusCode,400)
+  const start={kind:'start',target:task.owner,provider:'sonnet',text:'Start requirements analysis'}
+  assert.equal((await post({...start,consent:true})).statusCode,403)
+  assert.equal((await post({...start,target},true)).statusCode,403)
   const original = room.revision
   await commit({})
   assert.equal((await post({ revision:original })).statusCode,412)
@@ -140,6 +143,20 @@ test('durable task rooms, explicit previews and stale provider replies', async t
   assert.equal((await post({ ...stale, consent:true })).statusCode,412)
   assert.deepEqual((await get()).events,room.events)
   assert.equal((await get('/v1/board')).tasks[0].status,'todo')
+  room=await get()
+  response='  '
+  await post(start,true)
+  assert.equal((await post({...start,consent:true})).statusCode,502)
+  room=await get()
+  assert.equal(room.start.status,'todo')
+  assert.equal(room.started,undefined)
+  response='What is the required KPI?'
+  await post(start,true)
+  await commit({...start,consent:true})
+  assert.equal(room.start.status,'doing')
+  assert.equal(room.started.actor,task.owner)
+  assert.equal(room.events.at(-1).text,response)
+  assert.equal((await post(start,true)).statusCode,409)
   project.archived = true
   save()
   room = await get()

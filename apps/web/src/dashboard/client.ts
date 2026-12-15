@@ -20,7 +20,9 @@ export type PlanTask={
  acceptance:string; reason:string; after:number[]
 }
 export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
+export type RevisionPlan={changes:{task:Task;previous:Task|null}[];revision:string}
 export interface Client {
+ reviewPlan?(id:string,approval:string,tag:string):Promise<RevisionPlan>
  rooms?:RoomService
  memberships?():Promise<Membership[]>
  manage?(id:string,body:Record<string,string>,tag:string):Promise<{id:string}>
@@ -55,6 +57,7 @@ export async function connect(code:string):Promise<Client>{
    async send(id,body){return (await request<Awaited<ReturnType<RoomService['send']>>>('/v1/rooms/'+encodeURIComponent(id),token,'POST',body)).data}
  },
  async memberships(){return (await request<{rooms:Membership[]}>('/v1/rooms',token)).data.rooms},
+ async reviewPlan(id,approval,tag){return (await request<RevisionPlan>('/v1/workspace/'+encodeURIComponent(id)+'/review',token,'POST',{approval},tag)).data},
  async manage(id,body,tag){return (await request<{id:string}>('/v1/workspace/'+encodeURIComponent(id),token,'POST',body,tag)).data},
  runs:{
    async info(id){

@@ -6,10 +6,12 @@ import {Conference,Attendee} from './Conference'
 import './room.css'
 
 type RoomState={
+  started?:{actor:string;provider:string;at:number}
+  start:{reason:'ready'|'answered'|'paused'|'inactive'|'capacity'|'dependencies';blocked:string[];status:string}
   revision:string; participants:string[]; lead:string; providers:string[]; remaining:number
   events:{actor:string;text:string;kind:string;at:number}[]
 }
-type Kind='note'|'invite'|'handoff'|'manual'|'ask'|'review'
+type Kind='start'|'note'|'invite'|'handoff'|'manual'|'ask'|'review'
 type Message={
   revision:string; kind:Kind; target:string; text:string
   provider:string; consent:boolean; reference:string
@@ -21,7 +23,7 @@ export interface RoomService {
   preview(id:string,body:Message):Promise<RoomPreview>
   send(id:string,body:Message):Promise<RoomState>
 }
-type Props={task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string}
+type Props={task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string;refresh:()=>Promise<void>}
 
 // Format inline emphasis as text nodes. Never inject model-provided HTML.
 function Reply({text}:{text:string}) {
@@ -33,7 +35,7 @@ export function Room(props:Props){
   return <Meeting key={props.task.id} {...props}/>
 }
 
-function Meeting({task,t,data,service,reference}:Props){
+function Meeting({task,t,data,service,reference,refresh}:Props){
   const [room,setRoom]=useState<RoomState>()
   const [busy,wait]=useState(true)
   const [error,fail]=useState('')
@@ -74,8 +76,7 @@ function Meeting({task,t,data,service,reference}:Props){
     service.info(task.id).then(result=>{
       if(active){
         setRoom(result)
-        const preferred=task.route==='instinct'?'instinct':task.modelId|| (task.route==='claude-opus'?'opus':'sonnet')
-        if(result.providers.includes(preferred))route(preferred)
+        route('')
       }
     },()=>{if(active)fail('load')}).finally(()=>{if(active)wait(false)})
     return ()=>{active=false}
@@ -91,22 +92,32 @@ function Meeting({task,t,data,service,reference}:Props){
     handoff:t('تسليم قيادة الغرفة','Hand off room lead'),manual:t('رد منسوخ','Pasted reply'),
     ask:t('اسأل موظف','Ask employee'),review:t('طلب مراجعة','Request review')
   }
-  const events:Record<string,string>={...labels,assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
+  const events:Record<string,string>={...labels,start:t('بدء المهمة','Start task'),assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
   const name=(id:string)=>id==='Owner'?t('المالك','Owner'):data.employees.find(e=>e.id===id)?.role??id
   const people=room?.participants??[]
   const [first,turn]=useState(0)
   const page=Math.min(first,Math.max(0,Math.floor((people.length-1)/3)))
   const seats=people.slice(page*3,page*3+3)
-  const choices=kind==='invite'?data.employees.map(e=>e.id).filter(id=>!people.includes(id)):
+  const starting=kind==='start'
+  const choices=starting?[task.owner]:kind==='invite'?data.employees.map(e=>e.id).filter(id=>!people.includes(id)):
     people.filter(id=>kind!=='handoff'||id!==room?.lead)
   const recipient=kind==='note'?'':choices.includes(target)?target:
     choices.find(id=>id===room?.lead)??choices[0]??''
-  const external=kind==='ask'||kind==='review'
-  const source=external?(room?.providers.includes(provider)?provider:room?.providers[0]??''):''
+  const external=starting||kind==='ask'||kind==='review'
+  const planned=task.modelId||({instinct:'instinct','claude-standard':'sonnet','claude-opus':'opus'} as Record<string,string>)[task.route??'']||''
+  const preferred=recipient===task.owner?planned:''
+  const selection=provider||preferred
+  const source=external&&room?.providers.includes(selection)?selection:''
+  const kickoff=task.owner==='business-analyst'
+    ?t('ابدأ تحليل المتطلبات. اسألني بحد أقصى ٧ أسئلة ضرورية لم يحسمها الوصف، وحدد المخاطر والافتراضات. لو المعلومات كافية اكتب مسودة SRS بالإنجليزي مع معايير قبول قابلة للقياس. تواصل معايا بالمصري ولا تفترض موافقتي.',
+       'Start requirements analysis. Ask up to seven essential questions not answered in the brief. Identify assumptions and risks. If sufficient, draft the SRS with measurable acceptance criteria. Do not assume approval.')
+    :t('ابدأ في التكليف حسب تخصصك. قدّم مسودة فعلية للمخرج المطلوب وخطوات التحقق. وضّح أي معلومات ناقصة وإيه اللي محتاج موافقة. لا تدّعي تنفيذ أو نشر أي حاجة.',
+       'Begin the assignment as the designated specialist. Produce a first deliverable and verification steps. Identify blockers and required approvals. Do not claim execution or deployment.')
+  const message=starting?kickoff:text
   const optional=kind==='handoff'||kind==='invite'
-  const blocked=(!optional&&!text.trim())||(kind!=='note'&&!recipient)||
+  const blocked=(starting&&room?.start.reason!=='ready')||(!optional&&!message.trim())||(kind!=='note'&&!recipient)||
     (external&&(!source||!room?.remaining||reference.length>2000))
-  const body:Message={revision:room?.revision??'',kind,target:recipient,text,
+  const body:Message={revision:room?.revision??'',kind,target:recipient,text:message,
     provider:source,consent:false,reference:external?reference:''}
   const key=JSON.stringify(body)
   const prompt=preview?.key===key?preview.prompt:''
@@ -129,8 +140,11 @@ function Meeting({task,t,data,service,reference}:Props){
         setRoom(result)
         if(recipient)turn(Math.floor(result.participants.indexOf(recipient)/3))
         animate({id:recipient,from:room?.lead??"",kind,revision:result.revision})
-        write('')
-        if(optional){choose('ask');pick(recipient)}
+        if(starting){
+          choose('ask');pick(task.owner)
+          await refresh().catch(()=>fail('refresh'))
+        }else write('')
+        if(optional){choose('ask');pick(recipient);route('')}
       }
     }catch(e){
       if(action==='send')await service.info(task.id).then(setRoom,()=>{})
@@ -144,6 +158,25 @@ function Meeting({task,t,data,service,reference}:Props){
       <button type="button" data-testid="room-refresh" disabled={busy} onClick={()=>act('refresh')}>{t('تحديث','Refresh')}</button>
     </div>
     {room&&<>
+      <div className="task-launch" data-testid="task-launch">
+        <div aria-live="polite">
+          <strong><bdi>{name(task.owner)}</bdi> · <bdi>{planned||task.route||t('اختيار يدوي','Manual selection')}</bdi></strong>
+          {room.started?<span data-testid="start-evidence">{t('وصل رد بدء المهمة','Kickoff reply received')} · <bdi>{room.started.provider}</bdi> · {new Date(room.started.at).toLocaleString()}
+            {room.start.status==='todo'&&t(' · الرد محفوظ والحالة لسه للتنفيذ. راجع اللوحة.',' · Reply saved, board still to do. Check status.')}</span>:
+            <span>{({
+              ready:room.start.status==='doing'?t('قيد التنفيذ على اللوحة. لسه مفيش رد بدء مسجّل.','In progress on the board. No kickoff reply yet.'):t('جاهزة. الحالة هتتغير بعد وصول الرد.','Ready. Status changes after a reply.'),
+              paused:t('المهمة مكتملة أو متوقفة.','Completed or paused.'),
+              dependencies:t('مستنية انتهاء','Waiting for')+' '+room.start.blocked.join(', '),
+              inactive:t('الموظف غير نشط.','Employee inactive.'),
+              capacity:t('حد المهام المتزامنة مكتمل. خلّص أو وقّف مهمة شغالة.','Capacity reached. Finish or pause another task.'),
+              answered:''
+            })[room.start.reason]}</span>}
+        </div>
+        {room.start.reason==='ready'&&<button type="button" className="primary" data-testid="task-start" disabled={busy} onClick={()=>{
+          reset();fail('');choose('start');pick(task.owner);route('')
+          requestAnimationFrame(()=>log.current?.nextElementSibling?.scrollIntoView({block:'center'}))
+        }}>{t('بدء المهمة','Start task')}</button>}
+      </div>
       <div className="meeting-floor">
         <div className="meeting-caption"><strong data-testid="room-lead">{t('قائد الغرفة','Room lead')} · <bdi>{name(room.lead)}</bdi></strong>
           {people.length>3?<div className="meeting-bar">
@@ -158,7 +191,7 @@ function Meeting({task,t,data,service,reference}:Props){
           <svg className="meeting-sheet" ref={sheet} aria-hidden="true" viewBox="0 0 28 32"><path fill="#fff6d9" d="M3 1h15l7 7v23H3z"/><path fill="#f5be5a" d="M18 1v7h7z"/><path d="M7 13h14M7 18h14M7 23h8" stroke="#17665e" strokeWidth="2"/></svg>
           {seats.map((id,i)=><button style={{left:(50+(i-(seats.length-1)/2)*24)+"%"}} type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
             aria-label={labels[kind==='review'?'review':'ask']+' · '+name(id)}
-            onClick={()=>{reset();choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id} data-active={pending===id} aria-pressed={external&&recipient===id} title={name(id)}>
+            onClick={()=>{reset();route('');choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id} data-active={pending===id} aria-pressed={external&&recipient===id} title={name(id)}>
             <div className="meeting-face" data-motion={motion.id===id?motion.kind:''} key={motion.id===id?motion.revision:id}>
               <Attendee id={id} index={data.employees.findIndex(e=>e.id===id)}/>
             </div>
@@ -179,35 +212,38 @@ function Meeting({task,t,data,service,reference}:Props){
       <fieldset disabled={busy} onChange={e=>{if(e.target instanceof HTMLInputElement&&e.target.type==='checkbox')return;reset()}}>
         <div className="meeting-fields">
           <label>{t('الإجراء','Action')}
-            <select data-testid="room-kind" value={kind} onChange={e=>{choose(e.target.value as Kind);pick('')}}>
+            <select data-testid="room-kind" value={kind} onChange={e=>{choose(e.target.value as Kind);pick('');route('')}}>
+              {starting&&<option value="start">{events.start}</option>}
               {Object.entries(labels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
             </select>
           </label>
           {kind!=='note'&&<label>{t('الموظف','Employee')}
-            <select data-testid="room-target" disabled={!choices.length} value={recipient} onChange={e=>{pick(e.target.value);const i=people.indexOf(e.target.value);if(i>=0)turn(Math.floor(i/3))}}>
+            <select data-testid="room-target" disabled={starting||!choices.length} value={recipient} onChange={e=>{route('');pick(e.target.value);const i=people.indexOf(e.target.value);if(i>=0)turn(Math.floor(i/3))}}>
               {choices.map(id=><option key={id} value={id}>{name(id)}</option>)}
               {!choices.length&&<option value="">{t('مفيش موظف متاح','No eligible employee')}</option>}
             </select>
           </label>}
           {external&&<label>{t('المزوّد','Provider')}
-            <select data-testid="room-provider" disabled={!source} value={source} onChange={e=>route(e.target.value)}>
-              {!source&&<option value="">{t('غير متصل','Unavailable')}</option>}
+            <select data-testid="room-provider" disabled={!room.providers.length} value={source} onChange={e=>route(e.target.value)}>
+              {!source&&<option disabled value="">{room.providers.length?t('اختار الموديل','Choose model'):t('غير متصل','Unavailable')}</option>}
               {room.providers.map(id=><option key={id}>{id}</option>)}
             </select>
           </label>}
         </div>
-        {external&&<p>{!source?t('مفيش مزوّد متاح. الصق رد يدوي أو احفظ ملاحظة محلية.','No provider available. Paste a reply or save a local note.'):
+        {external&&!source&&room.providers.length>0&&<p role="status" data-testid="model-required">{preferred||task.route?t('اختار موديل متاح بنفسك. مفيش تحويل تلقائي.','Choose an available model. No automatic fallback.'):t('اختار الموديل للطلب ده.','Choose a model for this request.')}</p>}
+        {external&&source&&preferred&&source!==preferred&&<p>{t('بديل للطلب ده فقط','Override for this request only')} · {source}</p>}
+        {external&&(source||!room.providers.length)&&<p>{!source?t('مفيش مزوّد متاح. الصق رد يدوي أو احفظ ملاحظة محلية.','No provider available. Paste a reply or save a local note.'):
           !room.remaining?t('خلص عدد الطلبات. تقدر تلصق رد يدوي.','No requests left. You can paste a reply.'):
           t('طلبات متبقية لكل الغرف','Requests left across rooms')+' · '+room.remaining}</p>}
         {external&&source==='instinct'&&<p className="alert">{t('بوت Telegram مشترك. متبعتش كود خاص أو بيانات حساسة.','Shared Telegram bot. Never send private code or sensitive data.')}</p>}
         {external&&source!=='instinct'&&<LoginCheck t={t} check={service.checkLogin} disabled={busy} failed={error==='502'}/>}
         {external&&reference.length>2000&&<p role="alert">{t('اختصر المرجع لـ ٢٠٠٠ حرف.','Shorten the reference to 2,000 characters.')}</p>}
-        {external&&!text&&<button type="button" data-testid="room-starter" onClick={()=>write(kind==='review'?
+        {external&&!starting&&!text&&<button type="button" data-testid="room-starter" onClick={()=>write(kind==='review'?
           t('راجع آخر تسليم وحدد المخاطر والاختبارات المطلوبة.','Review the last handoff and list risks and required tests.'):
           t('راجع التكليف واقترح خطوات التنفيذ والتحقق، وحدد أي معلومات ناقصة.','Review the assignment. Suggest implementation and verification steps and flag missing details.'))}>
           {kind==='review'?t('جهّز طلب مراجعة','Draft a review request'):t('ابدأ من التكليف','Draft from assignment')}</button>}
         <label>{kind==='manual'?t('الصق الرد هنا','Paste the reply here'):optional?t('رسالة اختيارية','Optional message'):t('رسالة','Message')}
-          <textarea data-testid="room-text" dir="auto" maxLength={1500} rows={3} value={text} onChange={e=>write(e.target.value)}/>
+          <textarea data-testid="room-text" dir="auto" maxLength={1500} rows={3} readOnly={starting} value={message} onChange={e=>write(e.target.value)}/>
         </label>
         {external&&!prompt?<button type="button" className="primary" data-testid="room-preview" disabled={!!blocked}
           onClick={()=>act('preview')}>{t('عاين قبل الإرسال','Preview before sending')}</button>:<>
@@ -222,7 +258,7 @@ function Meeting({task,t,data,service,reference}:Props){
               onChange={e=>approve(e.target.checked)}/>{t('موافق أبعث النص ده مرة واحدة إلى','Send this exact text once to')+' '+source}</label>
           </>}
           <button type="button" className="primary" data-testid="room-send" disabled={!!blocked||(external&&!consent)}
-            onClick={()=>act('send')}>{external?t('إرسال','Send'):optional?labels[kind]:t('حفظ محلي','Save locally')}</button>
+            onClick={()=>act('send')}>{starting?t('تشغيل مرة واحدة','Run once'):external?t('إرسال','Send'):optional?labels[kind]:t('حفظ محلي','Save locally')}</button>
         </>}
       </fieldset>
     </>}

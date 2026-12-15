@@ -7,7 +7,7 @@ import './planner.css'
 
 type Props={
   t:Translate; client:Client; busy:boolean; wait:(value:boolean)=>void
-  saved:(id:string)=>void; board:()=>void
+  saved:(id:string)=>void; board:()=>void;first:(id:string)=>void
 }
 type Draft=Omit<PlanRequest,'lang'>
 type Review=PlanPreview & {request:PlanRequest; directory:Directory}
@@ -44,7 +44,7 @@ function Skyline() {
   </svg>
 }
 
-export function Planner({client,t,busy,wait,saved,board}:Props) {
+export function Planner({client,t,busy,wait,saved,board,first}:Props) {
   const [draft,write]=useState(initial)
   const [review,show]=useState<Review>()
   const [approved,approve]=useState(false)
@@ -132,7 +132,8 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
     {done?<article className="plan-actions" data-testid="planner-success" role="status">
       <strong><bdi>{done}</bdi></strong>
       <button onClick={()=>{finish('');show(undefined);write(initial)}}>{t('خطة جديدة','Plan another project')}</button>
-      <button className="primary" disabled={busy} data-testid="planner-board" onClick={board}><Icon name="board"/>{t('فتح اللوحة','Open board')}</button>
+      <button className="primary" disabled={busy} data-testid="planner-first" onClick={()=>first(done)}>{t('فتح أول مهمة جاهزة','Open first ready task')}</button>
+      <button disabled={busy} data-testid="planner-board" onClick={board}><Icon name="board"/>{t('فتح اللوحة','Open board')}</button>
     </article>:<form autoComplete="off" onSubmit={e=>{e.preventDefault();void submit()}}>
       <fieldset disabled={busy||working}>
         {!review?<article className="plan-form">
@@ -193,7 +194,7 @@ export function Planner({client,t,busy,wait,saved,board}:Props) {
           {review.tasks.map((task,index)=><TaskEditor key={index} {...{task,index,t,locked}} defaults={draft.strategy==='custom'} directory={review.directory}
             tasks={review.tasks} remove={()=>remove(index)}
             edit={patch=>revise(review.tasks.map((row,i)=>index===i?{...row,...patch}:row))}/>)}
-          {!locked&&review.tasks.length<10&&<button data-testid="planner-add" type="button" onClick={()=>revise([...review.tasks,
+          {!locked&&review.tasks.length<16&&<button data-testid="planner-add" type="button" onClick={()=>revise([...review.tasks,
             {title:'',owner:'',route:'',modelId:'',reason:'',acceptance:'',after:[]}])}><Icon name="plus"/>{t('إضافة مهمة','Add task')}</button>}
           <article className="plan-form">
             <label className="plan-check"><input type="checkbox" checked={approved} disabled={!complete} data-testid="planner-approve" onChange={e=>approve(e.target.checked)}/>

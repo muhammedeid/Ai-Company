@@ -155,6 +155,10 @@ export function commitPlan(project, brief, review) {
   }, { before() {}, after() {} })
 }
 
+export function reviseTasks(review,hooks) {
+  return edit(review,hooks)
+}
+
 // All project edits use the same lock and revision as the task board.
 export function manageProject(id,action,details,hooks,check) {
   return edit(data=>{
