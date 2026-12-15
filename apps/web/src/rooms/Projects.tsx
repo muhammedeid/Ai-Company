@@ -16,6 +16,8 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
  const [busy,wait]=useState(false)
  const [error,fail]=useState('')
  const [library,files]=useState(false)
+ const lastRoom=useRef(new Map<string,string>())
+ const list=useRef<HTMLDivElement>(null)
  const locate=useRef(!!initialPerson&&!initialRoom)
  const [clip,setClip]=useState({id:'',value:''})
  const active=data.projects.filter(p=>!p.archived)
@@ -29,7 +31,24 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
  const staff=data.employees.find(e=>e.id===person)
  const archived=data.projects.filter(p=>p.archived)
  function view(next:Mode){locate.current=false;fail('');setMode(next);files(false)}
- function changeProject(id:string){select(id);enter('');attach('');view('rooms')}
+ function changeProject(id:string){
+   if(task)lastRoom.current.set(task.project,task.id)
+   select(id);enter(lastRoom.current.get(id)??'');attach('');view('rooms')
+ }
+ useEffect(()=>{
+   const box=list.current
+   const selected=box?.querySelector('button[aria-pressed=true]')
+   if(!box||!selected)return
+   const reveal=()=>{
+     const a=box.getBoundingClientRect(),b=selected.getBoundingClientRect()
+     if(b.top<a.top||b.bottom>a.bottom)box.scrollTop+=b.top-a.top+(b.height-a.height)/2
+     if(b.left<a.left||b.right>a.right)box.scrollLeft+=b.left-a.left+(b.width-a.width)/2
+   }
+   const resize=new ResizeObserver(reveal)
+   resize.observe(box)
+   reveal()
+   return ()=>resize.disconnect()
+ },[task?.id,tasks.length,mode,person])
  useEffect(()=>{
    let current=true
    client.memberships?.().then(rows=>{if(!current)return
@@ -118,7 +137,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
              {data.employees.map(e=><option value={e.id} key={e.id}>{e.role} · {e.id}</option>)}
            </select>
          </label>
-         <div>{tasks.map(row=><button key={row.id} data-testid={'join-'+row.id} aria-pressed={task?.id===row.id}
+         <div ref={list}>{tasks.map(row=><button key={row.id} data-testid={'join-'+row.id} aria-pressed={task?.id===row.id}
            onClick={()=>{locate.current=false;enter(row.id);attach('')}}><small><bdi dir="ltr">{row.id}</bdi><span data-state={row.status}>{({todo:t('للتنفيذ','To do'),doing:t('قيد التنفيذ','In progress'),done:t('تمت','Done'),waiting:t('انتظار','Waiting')} as Record<string,string>)[row.status]??row.status}</span></small><bdi title={row.title}>{row.title}</bdi></button>)}</div>
        </section>
        {task&&client.rooms?<section className="hub-room">
