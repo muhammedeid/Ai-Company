@@ -550,7 +550,8 @@
       "owner": "frontend-developer",
       "title": "Style scrollbars across the office and verify actual overflow in both directions.",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49501616893 verified visible custom scrollbars and actual scroll travel in English light and Arabic dark employee editors."
     }
   ]
 }
