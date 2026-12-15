@@ -7,7 +7,7 @@ import './worker.css'
 type Config={focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;provider:string;owner:string}
-type State={actor?:string;issues?:{id:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
+type State={actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
@@ -78,6 +78,10 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     rework:t('مطلوب تعديل. فعّل التصحيح أو راجع حد المحاولات','Changes required. Enable revision or check the retry limit'),
     unchanged:t('الموظف رجّع نفس الملفات. النسخة القديمة محفوظة','No file changes. Previous delivery retained.'),
     capacity:t('وصلنا لحد المهام اللي شغالة مع بعض','Concurrent task limit reached'),
+    'review-format':t('رد المراجع مفيهوش قرار بالصيغة المطلوبة. المراجعة لسه معلّقة.','No valid decision. Review remains pending.'),
+    'review-ambiguous':t('الرد فيه قرارات متعارضة أو حقول زيادة. مفيش اعتماد.','Conflicting decisions or extra fields. No vote saved.'),
+    'review-missing':t('المراجع ما كتبش سبب القرار.','Missing review rationale.'),
+    'review-length':t('تعليق المراجع تجاوز ٢٠٠٠ حرف.','Review exceeds 2,000 characters.'),
     format:t('صيغة الرد غير صالحة','Invalid response format'),
     'file-count':t('الرد لازم يحتوي من ملف لستة','Expected one to six files'),
     summary:t('ملخص التسليم ناقص أو طويل','Invalid delivery summary'),
@@ -103,9 +107,9 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
       {active&&<button disabled={busy||state?.state==='stopping'} data-testid="worker-stop" onClick={()=>run(async()=>update(await service.action(id,'stop',{run:state?.run})))}>{t('إيقاف','Stop')}</button>}
       <button data-testid="worker-toggle" aria-expanded={expanded} onClick={()=>toggle(!expanded)}>{expanded?t('طي','Collapse'):t('إدارة التشغيل والملفات','Manage runs & files')}</button>
     </div>
-    {state?.error&&state.error!=='stopped'&&<p role="alert">{state.current} · {why[state.error]??state.error}</p>}
+    {state?.error&&state.error!=='stopped'&&<p role="alert">{state.current} · {state.actor&&<bdi>{name(state.actor)} · </bdi>}{why[state.error]??state.error}</p>}
     {!!state?.issues?.length&&<div role="alert" className="worker-list">
-      {state.issues.map(issue=><span key={issue.id}>{issue.id} · {why[issue.reason]}</span>)}
+      {state.issues.map((issue,i)=><span key={i}>{issue.id} · {issue.role&&<bdi>{name(issue.role)} · </bdi>}{why[issue.reason]}</span>)}
       <small>{t('عاين الباقي قبل إعادة التشغيل. التسليمات المحفوظة مش هتتكرر.','Preview again to retry remaining work. Saved deliveries will be skipped.')}</small>
     </div>}
     {error&&<p className="alert" role="alert">{t('تعذّر تأكيد العملية. حدّث اللوحة وراجع الملفات قبل إعادة المحاولة.','Cannot confirm. Refresh the board and check files before retrying.')} {error}</p>}

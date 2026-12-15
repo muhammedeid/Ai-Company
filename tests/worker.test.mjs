@@ -361,3 +361,50 @@ test('focused contract rework reserves only the author and fresh reviewers withi
   assert.equal(result.items[1].votes.length,0)
   assert.equal(calls.length,7)
 })
+
+test('review decisions accept explicit labels and legacy JSON but reject ambiguous replies',async()=>{
+  const {verdict}=await import('../apps/api/src/reviews.mjs')
+  const parse=s=>verdict(s,()=>false)
+  assert.equal(parse('**Approved**\r\nThe schema matches.').verdict,'approve')
+  assert.equal(parse('CHANGES_REQUESTED\nFix field names.').verdict,'changes')
+  assert.equal(parse('```json\n{"verdict":"changes requested","reason":"Clarify roles."}\n```').verdict,'changes')
+  assert.equal(parse('{"verdict":"approved","finding":"'+ 'a'.repeat(650)+'"}').finding.length,650)
+  assert.throws(()=>parse('I could approve this.'),/review-format/)
+  assert.throws(()=>parse('APPROVE'),/review-missing/)
+  assert.throws(()=>parse('APPROVE\nDetails\nCHANGES_REQUESTED'),/review-ambiguous/)
+  assert.throws(()=>parse('{"verdict":"changes","verdict":"approve","finding":"ok"}'),/review-ambiguous/)
+  assert.throws(()=>parse('APPROVE\n'+ 'x'.repeat(2001)),/review-length/)
+  assert.throws(()=>parse('APPROVE\npassword = example'),/unsafe/)
+})
+
+test('failed frontend review stays pending without repeating backend, triggering rework or spending extra calls',async t=>{
+  const {flow,behavior,preview,start,finish,post,calls,reopen}=await fixture(t)
+  flow.reviseTasks(data=>{
+    data.tasks[0].owner='software-architect'
+    data.tasks[0].title='Shared API contract'
+    data.tasks[0].status='todo'
+  },{before(){},after(){}})
+  behavior.respond=async()=> '# Contract\nGET /builds'
+  await start((await preview({limit:1,reuse:false})).ticket)
+  const first=(await finish()).items[0]
+  const review=async (cap,rework)=>(await post('/preview',{model:'review',focus:'T001',claudeLimit:cap,rework})).json()
+  behavior.respond=async input=>input.startsWith('Role: backend-developer')?'APPROVE\nGET matches the controller.':'No clear decision.'
+  await start((await review(3,true)).ticket)
+  const partial=await finish()
+  assert.equal(partial.state,'partial',partial.error)
+  assert.equal(partial.calls,2)
+  assert.deepEqual(partial.issues,[{id:'T001',role:'frontend-developer',reason:'review-format'}])
+  assert.equal(partial.items[0].votes.length,1)
+  assert.equal((await post('/accept',{task:first.id,folder:first.folder,approved:true})).statusCode,409)
+  await reopen()
+  const p=await review(1,false)
+  assert.deepEqual(p.queue.map(r=>r.owner),['frontend-developer'])
+  behavior.respond=async()=>({verdict:'Approved',finding:'All response fields match. '.repeat(24)})
+  await start(p.ticket)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  assert.equal(result.calls,1)
+  assert.equal(calls.length,4)
+  assert.equal(result.items[0].folder,first.folder)
+  assert.deepEqual(result.items[0].votes.map(v=>v.role),['backend-developer','frontend-developer'])
+})

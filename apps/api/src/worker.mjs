@@ -308,7 +308,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       for(const item of queue){
         ensure(!job.cancelled,'stopped')
         if(item.review){
-          await reviewStep(job,item)
+          try{
+            await reviewStep(job,item)
+          }catch(error){
+            if(job.cancelled||item.fix||!['review-format','review-ambiguous','review-missing','review-length'].includes(error.message))throw error
+            state.issues.push({id:item.id,role:item.owner,reason:error.message})
+          }
           state.current=''
           state.actor=''
           state.queue.shift()

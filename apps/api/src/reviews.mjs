@@ -59,18 +59,44 @@ export function reviewPrompt(row,task,entry,body,parents,votes){
   const scope=contract(task)?'Check role scope, write safeguards, KPI definitions and mock examples. Distinguish forbidden actions from hidden resources. Do not require extra error codes or OpenAPI without a requirement. ':''
   const instructions=row.fix?
     'Revise the entire delivery in response to the findings. Resolve actual conflicts and omit obsolete approval checklists. Preserve filenames. Stay under 5200 characters. Return JSON only {"summary":"revision summary","files":[{"path":"example.md","content":"full revised text"}]}. Include every file. For a single Markdown file you may return Markdown starting with # instead.':
-    'Perform an independent technical review for your role. Compare the whole delivery against acceptance and available parent decisions. Flag missing evidence, inconsistent permissions, status codes, KPIs and rollback gaps. Do not request rework solely because a separate human test is pending. Use verdict approve or changes. Return JSON only {"verdict":"changes","finding":"specific reason with file evidence and actionable next step, max 500 characters"}.'
+    'Perform an independent technical review for your role. Compare the whole delivery against acceptance and available parent decisions. Flag missing evidence, inconsistent permissions, status codes, KPIs and rollback gaps. Do not request rework solely because a separate human test is pending. Reply in plain text. First line exactly APPROVE or CHANGES_REQUESTED. Second line a specific reason with file evidence and next step in under 400 characters. No intro, bullets or code fences.'
   const extra=row.fix&&contract(task)?' If needed, one optional additional file docs/openapi.yaml is allowed.':''
-  const core=common+policy+scope+instructions+extra+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes:undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
+  const core=common+policy+scope+instructions+extra+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
   ensure(core.length+parents.length*180<=8000,'limit')
   const size=Math.floor((8000-core.length)/Math.max(1,parents.length))
   return core+parents.map(p=>excerpt(p,size-2)).join('\n')
 }
 
+const decision=/^(?:verdict\s*:\s*)?(approve(?:d)?|changes(?:[ _-]requested)?|request[ _-]changes)$/i
+
+function label(s){
+  return s.trim().replace(/^\*\*(.+)\*\*$/,'$1').trim()
+}
+
 export function verdict(raw,sensitive){
-  let data
-  try{data=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{ensure(false,'format')}
-  ensure(['approve','changes'].includes(data?.verdict)&&typeof data.finding==='string'&&data.finding.trim()&&data.finding.length<=500,'format')
-  ensure(clean(data.finding,sensitive),'unsafe')
-  return {verdict:data.verdict,finding:data.finding.trim()}
+  ensure(clean(raw,sensitive),'unsafe')
+  const source=raw.trim()
+  const fenced=source.match(/^```(?:json|text|plaintext)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i)
+  const text=(fenced?.[1]??source).trim()
+  let value,finding
+  if(text.startsWith('{')){
+    let data
+    try{data=JSON.parse(text)}catch{ensure(false,'review-format')}
+    // Count serialized keys too. JSON.parse alone discards duplicate verdicts.
+    const keys=text.match(/"(?:[^"\\]|\\.)*"\s*:/g)??[]
+    ensure(keys.length===2&&Object.keys(data).length===2,'review-ambiguous')
+    value=data.verdict
+    finding=data.finding??data.reason
+  }else{
+    const lines=text.split(/\r?\n/)
+    value=label(lines.shift()??'')
+    finding=lines.join('\n').trim().replace(/^finding:\s*/i,'')
+  }
+  ensure(typeof value==='string'&&decision.test(value.trim()),'review-format')
+  ensure(typeof finding==='string'&&finding.trim(),'review-missing')
+  ensure(clean(finding,sensitive),'unsafe')
+  ensure(finding.trim().length<=2000,'review-length')
+  ensure(!finding.split(/\r?\n/).some(line=>decision.test(label(line)))&&
+    !/"verdict"\s*:|^verdict\s*:/im.test(finding),'review-ambiguous')
+  return {verdict:/approve/i.test(value)?'approve':'changes',finding:finding.trim()}
 }

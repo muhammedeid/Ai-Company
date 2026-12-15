@@ -34,6 +34,8 @@ The private journal lives in `office/memory/private/worker-<project>.json`. Keep
 
 ## Review existing deliveries
 
+Reviewers give an explicit decision on the first line and evidence below. Legacy JSON votes are supported. A malformed vote leaves only that reviewer pending, without an automatic retry. The batch reports the role and reason. Select the delivery and preview pending reviews before spending another call. Findings longer than 550 characters may be excerpted for revision prompts.
+
 Open Projects & rooms → Manage runs & files → Team review → Preview reviews. Assignments include existing deliveries awaiting review once their prerequisites are complete. The owner reviews business requirements directly.
 
 - A shared API contract goes to backend and frontend. Schema work goes to architecture and backend. Each reviewer gets one Sonnet request with current files, acceptance criteria and prerequisite context. They use distinct role prompts on the same model.
