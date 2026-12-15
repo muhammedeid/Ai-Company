@@ -56,3 +56,10 @@
  @keyframes review-nod{50%{transform:translateY(4px) rotate(4deg)}}
  @keyframes conference-writing{to{box-shadow:0 0 0 4px #84f1ce}}
 }
+
+.login-check{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 14px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
+.login-check [role=status]{display:grid;justify-items:start;gap:3px;flex:1 1 220px;font-size:.91rem}
+.login-check span{color:var(--muted)}
+.login-check button,.login-check code{background:var(--paper);border:1px solid var(--line);color:var(--accent)}
+.login-check code{padding:5px 8px;border-radius:6px;white-space:pre-wrap}
+.login-check[data-state=signed-in] strong{color:var(--accent)}

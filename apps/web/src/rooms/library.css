@@ -22,3 +22,7 @@
 .library-paths button small{flex:none}
 .library-paths button[aria-pressed=true]{color:var(--accent);background:var(--mint)}
 .library-paths button:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+
+.library-match{flex:1;min-width:0;display:grid;gap:4px}
+.library-match small{line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.library-match mark{background:#ffe6a2;color:#492f15;border-radius:3px}

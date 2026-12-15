@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import type {Task,Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
+import {LoginCheck,type LoginStatus} from './LoginCheck'
 import {Conference,Attendee} from './Conference'
 import './room.css'
 
@@ -14,6 +15,7 @@ type Message={
   provider:string; consent:boolean; reference:string
 }
 export interface RoomService {
+  checkLogin():Promise<LoginStatus>
   info(id:string):Promise<RoomState>
   preview(id:string,body:Message):Promise<{prompt:string}>
   send(id:string,body:Message):Promise<RoomState>
@@ -181,6 +183,7 @@ function Meeting({task,t,data,service,reference}:Props){
           </label>}
           {external&&<label>{t('المزوّد','Provider')}
             <select data-testid="room-provider" disabled={!source} value={source} onChange={e=>route(e.target.value)}>
+              {!source&&<option value="">{t('غير متصل','Unavailable')}</option>}
               {room.providers.map(id=><option key={id}>{id}</option>)}
             </select>
           </label>}
@@ -189,7 +192,7 @@ function Meeting({task,t,data,service,reference}:Props){
           !room.remaining?t('خلص عدد الطلبات. تقدر تلصق رد يدوي.','No requests left. You can paste a reply.'):
           t('طلبات متبقية لكل الغرف','Requests left across rooms')+' · '+room.remaining}</p>}
         {external&&source==='instinct'&&<p className="alert">{t('بوت Telegram مشترك. متبعتش كود خاص أو بيانات حساسة.','Shared Telegram bot. Never send private code or sensitive data.')}</p>}
-        {external&&!source&&<small>{t('لتفعيل Claude من CMD بعد تسجيل الدخول، شغّل','After signing in to Claude, start the office from CMD with')} <code>npm run start:claude</code></small>}
+        {external&&source!=='instinct'&&<LoginCheck t={t} check={service.checkLogin} disabled={busy} failed={error==='502'}/>}
         {external&&reference.length>2000&&<p role="alert">{t('اختصر المرجع لـ ٢٠٠٠ حرف.','Shorten the reference to 2,000 characters.')}</p>}
         {external&&!text&&<button type="button" data-testid="room-starter" onClick={()=>write(kind==='review'?
           t('راجع آخر تسليم وحدد المخاطر والاختبارات المطلوبة.','Review the last handoff and list risks and required tests.'):
@@ -201,6 +204,7 @@ function Meeting({task,t,data,service,reference}:Props){
         {external&&!prompt?<button type="button" className="primary" data-testid="room-preview" disabled={!!blocked}
           onClick={()=>act('preview')}>{t('عاين قبل الإرسال','Preview before sending')}</button>:<>
           {external&&<>
+            <small>{t('حجم النص المرسل بالحروف','Characters to send')} · <bdi dir="ltr">{prompt.length} / 8000</bdi></small>
             <div className="meeting-prompt" data-testid="room-prompt" dir="auto" tabIndex={0}>{prompt}</div>
             <label className="meeting-check"><input type="checkbox" data-testid="room-consent" checked={consent}
               onChange={e=>approve(e.target.checked)}/>{t('موافق أبعث النص ده مرة واحدة إلى','Send this exact text once to')+' '+source}</label>

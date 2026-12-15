@@ -49,6 +49,7 @@ export async function connect(code:string):Promise<Client>{
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  return {
  rooms:{
+   async checkLogin(){return (await request<{status:Awaited<ReturnType<RoomService['checkLogin']>>}>('/v1/providers/claude/check',token,'POST',{})).data.status},
    async info(id){return (await request<Awaited<ReturnType<RoomService['info']>>>('/v1/rooms/'+encodeURIComponent(id),token)).data},
    async preview(id,body){return (await request<{prompt:string}>('/v1/rooms/'+encodeURIComponent(id)+'/preview',token,'POST',body)).data},
    async send(id,body){return (await request<Awaited<ReturnType<RoomService['send']>>>('/v1/rooms/'+encodeURIComponent(id),token,'POST',body)).data}

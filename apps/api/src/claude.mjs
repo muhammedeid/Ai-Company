@@ -23,12 +23,48 @@ export function claudeModel(a) {
 function run(file, args, options, input) {
   return new Promise((resolve, reject) => {
     const child = execFile(file, args, options, (err, stdout) => {
-      if (err) return reject(new Error('Claude unavailable'))
+      if (err) {
+        if (args[0] === 'auth' && err.code === 1 && !err.killed) {
+          try { if (JSON.parse(stdout)?.loggedIn === false) return resolve({ loggedIn:false }) } catch {}
+        }
+        return reject(new Error('Claude unavailable'))
+      }
       try { resolve(JSON.parse(stdout)) } catch { reject(new Error('Invalid Claude output')) }
     })
     child.stdin?.on('error', () => child.kill('SIGKILL'))
     child.stdin?.end(input)
   })
+}
+
+async function inWorkspace(action) {
+  const cwd = mkdtempSync(join(tmpdir(),'office-claude-'))
+  const env = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1', CLAUDE_CODE_SKIP_PROMPT_HISTORY:'1' }
+  for (const key of ['HOME','USERPROFILE','SystemRoot','LOCALAPPDATA','APPDATA','TMP','TEMP','LANG']) {
+    if (process.env[key]) env[key] = process.env[key]
+  }
+  const opts = { cwd, env, shell:false, windowsHide:true, timeout:10000, killSignal:'SIGKILL',
+    encoding:'utf8', maxBuffer:65536 }
+  try { return await action(opts) }
+  finally {
+    // Only remove our empty directory. Never recursively delete CLI-created files.
+    try { rmdirSync(cwd) } catch {}
+  }
+}
+
+async function login(file, opts, execute) {
+  const auth = await execute(file,['auth','status','--safe-mode','--restricted'],opts,'')
+  if (auth?.loggedIn === false) return 'signed-out'
+  if (auth?.loggedIn !== true || typeof auth.authMethod !== 'string') return 'unavailable'
+  return auth.authMethod === 'claude.ai' ? 'signed-in' : 'other-auth'
+}
+
+// An explicit local check only. No account fields, model calls or project data.
+export async function checkClaudeLogin(execute = run) {
+  if (process.env.AI_COMPANY_ENABLE_CLAUDE !== '1') return 'disabled'
+  const file = executable()
+  if (!file) return 'missing'
+  try { return await inWorkspace(opts => login(file,opts,execute)) }
+  catch { return 'unavailable' }
 }
 
 // The native CLI owns authentication. Never forward the office environment,
@@ -39,16 +75,8 @@ export async function completeClaude({ modelId, prompt, consent, preserveWhitesp
       typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000 || prompt.includes('\0')) {
     throw Error('Claude request unavailable')
   }
-  const cwd = mkdtempSync(join(tmpdir(),'office-claude-'))
-  const env = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1', CLAUDE_CODE_SKIP_PROMPT_HISTORY:'1' }
-  for (const key of ['HOME','USERPROFILE','SystemRoot','LOCALAPPDATA','APPDATA','TMP','TEMP','LANG']) {
-    if (process.env[key]) env[key] = process.env[key]
-  }
-  const opts = { cwd, env, shell:false, windowsHide:true, timeout:10000, killSignal:'SIGKILL',
-    encoding:'utf8', maxBuffer:65536 }
-  try {
-    const auth = await execute(file,['auth','status','--safe-mode','--restricted'],opts,'')
-    if (auth?.loggedIn !== true || auth.authMethod !== 'claude.ai') throw Error()
+  return inWorkspace(async opts => {
+    if (await login(file,opts,execute) !== 'signed-in') throw Error()
     recheck()
     const result = await execute(file,[
       '-p','--safe-mode','--restricted','--model',modelId,'--output-format','json',
@@ -61,10 +89,5 @@ export async function completeClaude({ modelId, prompt, consent, preserveWhitesp
     if (result?.type !== 'result' || result.subtype !== 'success' || result.is_error !== false ||
         typeof result.result !== 'string' || !result.result.trim() || result.result.length > 8000) throw Error()
     return preserveWhitespace ? result.result : result.result.trim()
-  } catch {
-    throw Error('Claude unavailable')
-  } finally {
-    // Only remove our empty directory. Never recursively delete CLI-created files.
-    try { rmdirSync(cwd) } catch {}
-  }
+  }).catch(() => { throw Error('Claude unavailable') })
 }

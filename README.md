@@ -14,6 +14,10 @@ Search by task ID, title or owner and filter by state. On phones, use the bottom
 
 ## Try a task with your team
 
+[Hands-on test checklist](docs/ROOM-TRIAL.md) · [Sample release requirements](docs/sample-release.md)
+
+Use **Check sign-in** inside the task room for a status-only Claude CLI check. Search project files by path or text, then choose **Use matching passage** to replace the draft excerpt with nearby lines. Review the excerpt before attaching it. Image and PDF contents are not searched.
+
 ![Task room with a DevOps engineer and a designer in a disposable test project](docs/screens/rooms.jpg)
 
 [Desktop meeting](docs/screens/roomswide.jpg) · [Phone meeting](docs/screens/roomsphone.jpg)

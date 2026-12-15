@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useState,useMemo,useDeferredValue} from 'react'
 import type {Translate} from '../dashboard/Projects'
 import './library.css'
 
@@ -76,7 +76,12 @@ function Collection({project,t,attach}:Props){
     return ()=>{live=false}
   },[project,version])
   const files=shelf?.files??[]
-  const visible=files.filter(item=>item.path.toLowerCase().includes(query.trim().toLowerCase()))
+  const needle=useDeferredValue(query.trim().toLowerCase())
+  const results=useMemo(()=>files.map(item=>{
+    const hit=needle&&item.text?item.text.toLowerCase().indexOf(needle):-1
+    return {item,hit}
+  }).filter(({item,hit})=>hit>=0||item.path.toLowerCase().includes(needle)),[files,needle])
+  const visible=results.map(row=>row.item)
   const current=visible.find(item=>item.path===selected)
   async function prepare(input:HTMLInputElement){
     const batch=input.files
@@ -140,15 +145,19 @@ function Collection({project,t,attach}:Props){
           <button type="button" onClick={()=>{review([]);skip(0)}}>{t('إلغاء','Cancel')}</button>
         </div>
       </div>:files.length>0&&<>
-        <input type="search" data-testid="library-search" aria-label={t('بحث بالمسار','Search paths')}
-          placeholder={t('بحث بالمسار…','Search paths…')} value={query} onChange={e=>{filter(e.target.value);confirm(false)}}/>
+        <input type="search" maxLength={160} data-testid="library-search" aria-label={t('بحث في المسار والمحتوى','Search paths and text')}
+          placeholder={t('ابحث في المسار أو محتوى الملفات النصية…','Search paths or file contents…')} value={query} onChange={e=>{filter(e.target.value);confirm(false)}}/>
+        {needle&&<small role="status">{t('ملفات مطابقة في المشروع','Matching project files')} · {visible.length}</small>}
         <div className="library-paths">
-          {visible.map(item=><button type="button" key={item.path} data-testid="library-item" aria-pressed={current===item}
-            onClick={()=>{select(item.path);confirm(false)}}><bdi dir="ltr">{item.path}</bdi><small>{size(item.file.size)}</small></button>)}
+          {results.map(({item,hit})=><button type="button" key={item.path} data-testid="library-item" aria-pressed={current===item}
+            onClick={()=>{select(item.path);confirm(false)}}><span className="library-match"><bdi dir="ltr">{item.path}</bdi>
+              {hit>=0&&item.text&&<small data-testid="library-match" dir="auto">
+                {item.text.slice(Math.max(0,hit-36),hit)}<mark>{item.text.slice(hit,hit+needle.length)}</mark>{item.text.slice(hit+needle.length,hit+needle.length+60)}
+              </small>}</span><small>{size(item.file.size)}</small></button>)}
           {!visible.length&&<p>{t('مفيش نتائج','No matches')}</p>}
         </div>
         {current&&<>
-          <Preview key={current.path} item={current} t={t} attach={attach}/>
+          <Preview key={current.path} needle={needle} item={current} t={t} attach={attach}/>
           {remove?<div className="library-row">
             <span>{t('تمسح النسخة المحلية دي؟','Remove this local snapshot?')}</span>
             <button type="button" data-testid="library-delete" onClick={()=>save(files.filter(x=>x!==current))}>{t('تأكيد الحذف','Confirm removal')}</button>
@@ -161,11 +170,17 @@ function Collection({project,t,attach}:Props){
   </section>
 }
 
-function Preview({item,t,attach}:{item:Entry}&Pick<Props,'t'|'attach'>){
+function Preview({item,t,attach,needle}:{item:Entry;needle:string}&Pick<Props,'t'|'attach'>){
   const prefix=item.path+'\n'
   const limit=2000-prefix.length
   const clip=(s:string)=>s.slice(0,limit).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g,'')
   const [excerpt,edit]=useState(()=>clip(item.text??''))
+  const [cursor,move]=useState({needle:'',pos:-1})
+  const body=item.text??''
+  const lower=useMemo(()=>body.toLowerCase(),[body])
+  const start=cursor.needle===needle?cursor.pos+1:0
+  const next=needle?lower.indexOf(needle,start):-1
+  const match=next<0&&needle?lower.indexOf(needle):next
   const [url,setURL]=useState('')
   const image=item.file.type.startsWith('image/')
   useEffect(()=>{
@@ -186,6 +201,11 @@ function Preview({item,t,attach}:{item:Entry}&Pick<Props,'t'|'attach'>){
           if(el.selectionEnd>el.selectionStart)edit(clip(el.value.slice(el.selectionStart,el.selectionEnd)))
         }}/>
     </label>:<small>{t('اكتب وصف للغرفة. الملف نفسه مش هيترفق.','Describe the file for the room. The file itself stays local.')}</small>}
+    {match>=0&&<button type="button" data-testid="library-use-match" onClick={()=>{
+      const from=Math.max(0,match-260)
+      edit(clip(body.slice(from,match+needle.length+420)))
+      move({needle,pos:match})
+    }}>{t('استخدم الجزء المطابق','Use matching passage')} · {t('سطر','Line')} {body.slice(0,match).split('\n').length}</button>}
     <label>{t('المقتطف مع المسار','Excerpt including path')} · {prefix.length+excerpt.length}/2000
       <textarea data-testid="library-excerpt" dir="auto" rows={4} maxLength={limit} value={excerpt}
         onChange={e=>edit(clip(e.target.value))}/>

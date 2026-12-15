@@ -3,7 +3,7 @@ import { change, json, path } from '../../../scripts/common.mjs'
 import { board, validate } from '../../../scripts/workflow.mjs'
 import { team, profile } from '../../../scripts/team.mjs'
 import { ask, credentials } from './chat.mjs'
-import { claudeModel, completeClaude } from './claude.mjs'
+import { checkClaudeLogin, claudeModel, completeClaude } from './claude.mjs'
 
 const directory = 'office/memory/private'
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\p{Cs}]/u
@@ -42,6 +42,15 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
   let remaining = 6
   const clean = s => typeof s === 'string' && !controls.test(s) && !sensitive(s) &&
     !credentials.test(s) && !secrets.test(s)
+
+  let checking = false
+  app.post('/v1/providers/claude/check', { bodyLimit:32 }, async req => {
+    check(req.body && typeof req.body === 'object' && !Array.isArray(req.body) && !Object.keys(req.body).length)
+    check(!checking && !busy,409)
+    checking = true
+    try { return { status:await checkClaudeLogin(executeClaude) } }
+    finally { checking = false }
+  })
 
   const filename = task => directory + '/room-' + task.project + '-' + task.id + '.json'
   app.get('/v1/rooms', () => {
@@ -117,7 +126,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
         if (previews.size > 32) previews.delete(previews.values().next().value)
         return { prompt:full }
       }
-      check(!busy,409)
+      check(!busy && !checking,409)
       check(remaining > 0,429)
       check(previews.delete(ticket),403)
       busy = true

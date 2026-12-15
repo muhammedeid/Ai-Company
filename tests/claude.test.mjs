@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claudeModel, completeClaude } from '../apps/api/src/claude.mjs'
+import { checkClaudeLogin, claudeModel, completeClaude } from '../apps/api/src/claude.mjs'
 
 test('Claude requires opt-in, subscription, valid alias and per-message consent', async t => {
   const root = mkdtempSync(join(tmpdir(),'office-fake-'))
@@ -29,12 +29,29 @@ test('Claude requires opt-in, subscription, valid alias and per-message consent'
     return { type:'result', subtype:'success', is_error:false, result:' Mock answer ' }
   }
   delete process.env.AI_COMPANY_ENABLE_CLAUDE
+  assert.equal(await checkClaudeLogin(fake),'disabled')
   assert.equal(claudeModel(a),null)
   await assert.rejects(completeClaude(input,fake))
   process.env.AI_COMPANY_ENABLE_CLAUDE = '1'
   process.env.AI_COMPANY_CLAUDE_PATH = 'claude'
   await assert.rejects(completeClaude(input,fake))
+  assert.equal(await checkClaudeLogin(fake),'missing')
   process.env.AI_COMPANY_CLAUDE_PATH = file
+  for(const [auth,status] of [
+    [{loggedIn:false},'signed-out'],[{loggedIn:true,authMethod:'api_key'},'other-auth'],
+    [{loggedIn:true,authMethod:'claude.ai',email:'ignored'},'signed-in'],[{},'unavailable']
+  ]) {
+    const checks=[]
+    assert.equal(await checkClaudeLogin(async (_,args,opts,stdin)=>{
+      checks.push({args,stdin,cwd:opts.cwd})
+      return auth
+    }),status)
+    assert.equal(checks.length,1)
+    assert.deepEqual(checks[0].args,['auth','status','--safe-mode','--restricted'])
+    assert.equal(checks[0].stdin,'')
+    assert.equal(existsSync(checks[0].cwd),false)
+  }
+  assert.equal(await checkClaudeLogin(async()=>{throw Error('do not expose')}),'unavailable')
   assert.equal(claudeModel(a),'sonnet')
   assert.equal(claudeModel({ ...a, route:'claude-opus' }),'opus')
   assert.equal(claudeModel({ ...a, modelId:'haiku' }),'haiku')

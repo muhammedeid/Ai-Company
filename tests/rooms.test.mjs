@@ -50,6 +50,12 @@ test('durable task rooms, explicit previews and stale provider replies', async t
   const headers = { host:'127.0.0.1:4317', authorization:'Bearer ' + token }
   const get = async (route = url) => (await api.inject({ method:'GET', url:route, headers })).json()
   let room = await get()
+  const probe = { method:'POST', url:'/v1/providers/claude/check', headers, payload:{} }
+  assert.equal((await api.inject({...probe,headers:{host:headers.host}})).statusCode,401)
+  assert.equal((await api.inject({...probe,payload:{text:'no prompts'}})).statusCode,400)
+  assert.deepEqual((await api.inject(probe)).json(),{status:'signed-in'})
+  assert.deepEqual(await get(),room)
+  assert.deepEqual(prompts,[])
   const target = 'code-reviewer'
   const post = (changes, preview = false) => api.inject({
     method:'POST', url:url + (preview ? '/preview' : ''), headers,
