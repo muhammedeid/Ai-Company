@@ -131,7 +131,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
        <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('+ تكليف','+ Assign task')}</button></div>
      </div>
-     {project.id!=='company'&&client.worker&&<Worker key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
+     {project.id!=='company'&&client.worker&&<Worker library={library} key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
      {library&&<Library key={project.id} project={project.id} t={t} attach={value=>{attach(value);files(false)}}/>}
      <div className="hub-layout">
        <section className="hub-list">

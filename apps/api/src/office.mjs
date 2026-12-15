@@ -10,7 +10,7 @@ import { buildApi } from './server.mjs'
 const host = '127.0.0.1:4317'
 const origin = 'http://' + host
 const web = fileURLToPath(new URL('../../web/dist/', import.meta.url))
-const policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
 // Snapshot the build once. No request value ever becomes a filesystem path.
 function loadBuild(dist) {
@@ -99,6 +99,11 @@ export function buildOffice({ dist = web, token, showCode, now = Date.now } = {}
     }
     const asset = req.method === 'GET' && files.get(raw.url)
     if (!asset) return fail(reply, 404, 'missing')
+    if(asset.type==='text/html'){
+      const nonce=randomBytes(18).toString('base64')
+      reply.header('Content-Security-Policy',policy.replace("style-src 'self'", "style-src 'self' 'nonce-"+nonce+"'"))
+      return reply.type('text/html; charset=utf-8').send(asset.body.toString().replace('<head>','<head><meta name="preview-style" content="'+nonce+'">'))
+    }
     return reply.type(asset.type + '; charset=utf-8').send(asset.body)
   })
   app.removeAllContentTypeParsers()

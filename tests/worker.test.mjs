@@ -209,3 +209,36 @@ test('smart preview requires explicit shared route opt-in and rechecks it at sta
   assert.equal((await start(plan.ticket)).statusCode,412)
   assert.equal(calls.length,0)
 })
+ 
+test('malformed reply releases the claim, holds descendants and continues an independent task',async t=>{
+  const {flow,behavior,preview,start,calls,finish}=await fixture(t)
+  flow.reviseTasks(data=>{
+    data.tasks[0].status='todo'
+    data.tasks[2].after=[]
+  },{before(){},after(){}})
+  const original=behavior.respond
+  behavior.respond=async input=>{
+    if(input.includes('Role: business-analyst')){
+      assert.equal(flow.board().tasks[0].status,'doing')
+      return {broken:true}
+    }
+    return original(input)
+  }
+  await start((await preview({reuse:false})).ticket)
+  const result=await finish()
+  assert.equal(result.state,'partial',result.error)
+  assert.deepEqual(result.issues,[{id:'T001',reason:'file-count'},{id:'T002',reason:'dependencies'}])
+  assert.deepEqual(result.items.map(x=>x.id),['T003'])
+  assert.deepEqual(flow.board().tasks.map(x=>x.status),['todo','todo','waiting'])
+  assert.equal(calls.length,2)
+  assert.deepEqual((await preview()).queue.map(x=>x.id),['T001','T002'])
+})
+
+test('recognize Markdown and a fenced file envelope while enforcing safe paths',()=>{
+  const parse=s=>parseFiles(s,true,()=>false)
+  assert.equal(parse('# API contract\nGET /builds').files[0].path,'deliverable.md')
+  const raw=JSON.stringify({files:[{path:'docs/ui.html',content:'<main>Dashboard</main>'}]})
+  assert.equal(parse('Draft\n```json\n'+raw+'\n```').files[0].path,'docs/ui.html')
+  assert.throws(()=>parse('incomplete {'),/format/)
+  assert.throws(()=>parse(raw.replace('docs','..')),/path/)
+})

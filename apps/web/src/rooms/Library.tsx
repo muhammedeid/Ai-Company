@@ -1,3 +1,4 @@
+import {Tree,DocumentView} from './Documents'
 import {useEffect,useState,useMemo,useDeferredValue} from 'react'
 import type {Translate} from '../dashboard/Projects'
 import './library.css'
@@ -36,7 +37,7 @@ function access(project:string,next?:Shelf):Promise<Shelf>{
 }
 
 const excluded=/^(?:\.|node_modules$|vendor$|__pycache__$|dist$|build$|target$|coverage$|venv$|env$|bower_components$|id_(?:rsa|dsa|ecdsa|ed25519)|kubeconfig|.*(?:credential|passw(?:or)?d|passphrase|secret|token|private[-_]?key|api[-_]?key|\.pem\b|\.key\b|\.env\b))/i
-const textual=/\.(?:txt|md|mdx|rst|csv|tsv|jsonc?|ya?ml|toml|xml|html?|css|scss|less|[cm]?[jt]sx?|vue|svelte|py|java|go|rs|rb|php|sql|sh|bash|ps1|bat|cmd|cs|cpp|c|h|kt|swift|dart|gradle|graphql)$/i
+const textual=/\.(?:txt|md|markdown|mdx|rst|csv|tsv|jsonc?|ya?ml|toml|xml|html?|css|scss|less|[cm]?[jt]sx?|vue|svelte|py|java|go|rs|rb|php|sql|sh|bash|ps1|bat|cmd|cs|cpp|c|h|kt|swift|dart|gradle|graphql)$/i
 async function inspect(file:File,path:string):Promise<Entry|undefined>{
   if(path.length>360||path.split('/').some(part=>!part||excluded.test(part.normalize("NFKC").trim()))||
     /[\\:\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(path)||file.size>5*MB)return
@@ -149,11 +150,11 @@ function Collection({project,t,attach}:Props){
           placeholder={t('ابحث في المسار أو محتوى الملفات النصية…','Search paths or file contents…')} value={query} onChange={e=>{filter(e.target.value);confirm(false)}}/>
         {needle&&<small role="status">{t('ملفات مطابقة في المشروع','Matching project files')} · {visible.length}</small>}
         <div className="library-paths">
-          {results.map(({item,hit})=><button type="button" key={item.path} data-testid="library-item" aria-pressed={current===item}
-            onClick={()=>{select(item.path);confirm(false)}}><span className="library-match"><bdi dir="ltr">{item.path}</bdi>
+          <Tree paths={visible.map(item=>item.path)} leaf={(name,i)=>{const {item,hit}=results[i];return <button type="button" key={item.path} data-testid="library-item" aria-pressed={current===item}
+            onClick={()=>{select(item.path);confirm(false)}}><span className="library-match"><bdi dir="ltr">{name}</bdi>
               {hit>=0&&item.text&&<small data-testid="library-match" dir="auto">
                 {item.text.slice(Math.max(0,hit-36),hit)}<mark>{item.text.slice(hit,hit+needle.length)}</mark>{item.text.slice(hit+needle.length,hit+needle.length+60)}
-              </small>}</span><small>{size(item.file.size)}</small></button>)}
+              </small>}</span><small>{size(item.file.size)}</small></button>}}/>
           {!visible.length&&<p>{t('مفيش نتائج','No matches')}</p>}
         </div>
         {current&&<>
@@ -194,13 +195,14 @@ function Preview({item,t,attach,needle}:{item:Entry;needle:string}&Pick<Props,'t
       {url&&<a href={url} download={item.path.split('/').at(-1)} data-testid="library-download">{t('تنزيل','Download')}</a>}
     </div>
     {image&&url&&<img src={url} alt={item.path} decoding="async"/>}
-    {item.text!==undefined?<label>{t('حدّد جزء من النص لتعديل المقتطف','Select text to replace the excerpt')}
+    {item.text!==undefined&&<DocumentView name={item.path} text={item.text} t={t}/>}
+    {item.text!==undefined?<details><summary>{t('اختيار مقتطف من المصدر','Select excerpt from source')}</summary><label>{t('حدّد جزء من النص لتعديل المقتطف','Select text to replace the excerpt')}
       <textarea readOnly rows={7} dir="auto" spellCheck={false} value={item.text}
         onSelect={e=>{
           const el=e.currentTarget
           if(el.selectionEnd>el.selectionStart)edit(clip(el.value.slice(el.selectionStart,el.selectionEnd)))
         }}/>
-    </label>:<small>{t('اكتب وصف للغرفة. الملف نفسه مش هيترفق.','Describe the file for the room. The file itself stays local.')}</small>}
+    </label></details>:<small>{t('اكتب وصف للغرفة. الملف نفسه مش هيترفق.','Describe the file for the room. The file itself stays local.')}</small>}
     {match>=0&&<button type="button" data-testid="library-use-match" onClick={()=>{
       const from=Math.max(0,match-260)
       edit(clip(body.slice(from,match+needle.length+420)))

@@ -5,7 +5,7 @@ import { root } from '../../../scripts/common.mjs'
 import { credentials } from './chat.mjs'
 
 const device=/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
-const ext=/\.(md|txt|json|js|mjs|ts|tsx|jsx|css|html|cs|csproj|sql|ps1|py|yml|yaml|xml|sh|scss|http|csv|vue|tsproj)$/i
+const ext=/\.(md|markdown|txt|json|js|mjs|ts|tsx|jsx|css|html?|cs|csproj|sql|ps1|py|yml|yaml|xml|sh|scss|http|csv|vue|tsproj)$/i
 export function ensure(ok,reason='invalid-output'){
   if(!ok)throw new Error(reason)
 }
@@ -24,17 +24,29 @@ function safeName(name){
 
 export function parseFiles(raw,canWrite,sensitive){
   ensure(clean(raw,sensitive),'unsafe')
+  const text=raw.trim()
+  const fence=text.match(/^```(?:json)?\s*\n([\s\S]+?)\n```$/im)
   let obj
-  try{obj=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{ensure(false)}
-  ensure(typeof obj?.summary==='string' && obj.summary.trim() && obj.summary.length<=420)
-  ensure(Array.isArray(obj.files)&&obj.files.length>0&&obj.files.length<=6)
+  try{obj=JSON.parse(text)}catch{
+    try{obj=JSON.parse(fence?.[1]??'')}catch{
+      // A single, explicitly named Markdown document needs no JSON escaping.
+      if(/^# [^\n]+\n[\s\S]*\S/.test(text)&&!text.includes('"files"')){
+        obj={summary:'Markdown draft. Verify against the acceptance criteria.',files:[{path:'deliverable.md',content:text}]}
+      }else ensure(false,'format')
+    }
+  }
+  ensure(obj&&typeof obj==='object'&&!Array.isArray(obj),'format')
+  ensure(Array.isArray(obj.files)&&obj.files.length>0&&obj.files.length<=6,'file-count')
+  if(obj.summary==null||obj.summary==='')obj.summary='Draft files ready for review.'
+  ensure(typeof obj.summary==='string' && obj.summary.trim() && obj.summary.length<=420,'summary')
   const names=new Set()
   for(const item of obj.files){
-    ensure(item && safeName(item.path) && (canWrite||/\.(md|txt)$/i.test(item.path)))
-    ensure(typeof item.content==='string' && item.content.trim() && item.content.length<=8000)
+    ensure(item && safeName(item.path),'path')
+    ensure(canWrite||/\.(md|markdown|txt)$/i.test(item.path),'readonly')
+    ensure(typeof item.content==='string' && item.content.trim() && item.content.length<=8000,'content')
     ensure(clean(item.content,sensitive)&&clean(item.path,sensitive)&&clean(obj.summary,sensitive),'unsafe')
     const key=item.path.toLowerCase()
-    ensure(![...names].some(n=>key===n||key.startsWith(n+'/')||n.startsWith(key+'/')))
+    ensure(![...names].some(n=>key===n||key.startsWith(n+'/')||n.startsWith(key+'/')),'duplicate')
     names.add(key)
   }
   return obj
