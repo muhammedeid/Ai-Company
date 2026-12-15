@@ -6,11 +6,36 @@ Use Node.js 22.13 or later from this folder. The board and simulation work witho
 
 [Mobile board](docs/screens/mobile.jpg) · [Tablet board](docs/screens/tablet.jpg)
 
-Search by task ID, title or owner and filter by state. On phones, use the bottom navigation to move between the board, CEO Office, employees, approvals and settings. Theme and language persist on this browser. Pairing is still local to the computer running the office.
+Search by task ID, title or owner and filter by state. On phones, use the bottom navigation to move between the board, CEO Office, employees, rooms, approvals and settings. Theme and language persist on this browser. Pairing is still local to the computer running the office.
 
 ![Shared office on a desktop](docs/screens/office.jpg)
 
 [Phone layout](docs/screens/phone.jpg) · Screenshots use a disposable test project.
+
+## Try a task with your team
+
+![Task room with a DevOps engineer and a designer in a disposable test project](docs/screens/rooms.jpg)
+
+For a live answer on Windows, use the signed-in native Claude Code executable described below. Check plan limits and disable extra usage first. Stop an existing office with Ctrl+C. From this checkout in CMD run
+
+```bat
+claude auth status
+npm run start:claude
+```
+
+This looks for `%USERPROFILE%\.local\bin\claude.exe` or the trusted absolute path in `AI_COMPANY_CLAUDE_PATH`. Login is checked on a request. Pair at [the office](http://127.0.0.1:4317). For local-only work use `npm start` with provider flags off.
+
+1. In **Office**, choose DevOps and open the task shortcut. In **Projects & rooms**, create a project with a short ID, brief and optional repository link. Assign “Plan an IIS staging release” to DevOps. For an existing CEO Office assignment, open **Task board → task details → Open task room**.
+2. Choose **Ask employee**, select Sonnet if available and draft a question. Try “How can I check the deployment and roll back if the health check fails?” Preview the exact context, approve once and send. Read the reply in the room. Follow up there to retain context. The desk conversation is separate.
+3. Invite a colleague, then hand off room leadership or request a review. Click a portrait to address a participant. The receiving employee can reopen the shared thread from their card. Use Refresh for changes from another view. Handoffs leave the board owner and status intact. Avatars react to room actions. No background employee, command execution or deployment starts from the room.
+4. Edit project details or move an eligible project to Trash. Restore it to recover its rooms. The company project and projects with work in progress are protected.
+
+### What persists and what leaves the office
+
+- The room retains its initial assignment and 100 recent events on this computer. Each question is a fresh, tool-free request with bounded context, independent of provider session history. The preview includes the specialist, brief, task, up to two completed results from this project, an optional excerpt and up to eight recent events. Local notes are excluded. Pasted replies can be included. The rendered request is limited to 8,000 characters. Six provider attempts are shared across rooms per server run. A failed attempt can count.
+- **Project files** imports snapshots from files or a folder into this browser profile and origin. A repository link opens the repository. It does not clone, sync or update files. Keep originals backed up. Clearing site data removes snapshots. Import up to 60 eligible files at once, 150 files and 20 MB per project. Text is limited to 512 KB per file, PNG, JPEG, WebP and PDF to 5 MB. Attach a selected excerpt or description including its path (2,000 characters total). Only the reviewed text is sent. Inspect it for secrets. Do not put confidential data in a shared Telegram bot.
+- On first office start the current `office/board/tasks.json` seeds `office/memory/private/board.json`. Later starts and board commands use that private copy, so upstream seed changes are not merged into it. Before first startup the CLI uses the tracked board. Back up the ignored private folder securely with the server stopped. Room files and board data are local plaintext. Browser files need separate backups.
+
 
 ## Open the workspace
 
@@ -34,7 +59,7 @@ Open **CEO Office** to plan a project. Choose a short ID such as `iis-release`, 
 - Review questions, dependencies, owners, models and acceptance criteria. Revise the brief for a new preview if needed. Save only when ready. A changed board or team requires a new preview.
 - Open a saved task to see the route and acceptance criteria. A plan does not change chat profiles, run tasks, send messages, deploy code or create tickets in GitHub or Azure DevOps.
 
-The active board lives in a tracked file. Keep private project details out of commits.
+Keep private data out of commits. See the private board and backup details above.
 
 ### Try a one-file task
 
@@ -44,7 +69,7 @@ The active board lives in a tracked file. Keep private project details out of co
 4. Inspect the changes. An optional second request asks the code reviewer for feedback. It requires separate consent and can use the same underlying model. Instinct forwards to a shared Telegram bot, so never use it for confidential code.
 5. Approve the exact proposal and download a separate copy. Compare it locally and run your project tests before adopting it. Nothing is executed, merged, pushed or marked done automatically. Closing the form loses the draft.
 
-Only the selected text, filename, task title, acceptance criteria, role and fixed request instructions are needed for generation. Review also sends the proposed text. The office keeps no file archive. The board shows recent request outcomes for the current unlocked tab. The six-call allowance covers draft and review requests per server session, not chat, planning, tokens or provider billing. Restarting the server resets it.
+Only the selected text, filename, task title, acceptance criteria, role and fixed request instructions are needed for generation. Review also sends the proposed text. The draft tool keeps no file archive. The board shows recent request outcomes for the current unlocked tab. The six-call allowance covers draft and review requests per server session, not chat, planning, tokens or provider billing. Restarting the server resets it.
 
 ### Employee overrides
 
