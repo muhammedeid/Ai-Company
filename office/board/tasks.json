@@ -541,7 +541,8 @@
       "owner": "frontend-developer",
       "title": "Replace the scrolling employee editor with compact panels and fixed actions.",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "CI 49497622518 passed 150 tests per OS. Chrome verified three panels without scroll at 1918x853, fixed actions at short heights and edits retained across tabs."
     }
   ]
 }
