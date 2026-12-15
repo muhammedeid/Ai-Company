@@ -26,14 +26,13 @@ export function parseFiles(raw,canWrite,sensitive){
   ensure(clean(raw,sensitive),'unsafe')
   const text=raw.trim()
   const fence=text.match(/^```(?:json)?\s*\n([\s\S]+?)\n```$/im)
+  // A contract can contain JSON examples. Preserve the enclosing document.
+  if(/^# [^\n]+\n[\s\S]*\S/.test(text)&&text.length<=8000){
+    return {summary:'Markdown draft. Verify against the acceptance criteria.',files:[{path:'deliverable.md',content:text}]}
+  }
   let obj
   try{obj=JSON.parse(text)}catch{
-    try{obj=JSON.parse(fence?.[1]??'')}catch{
-      // A single, explicitly named Markdown document needs no JSON escaping.
-      if(/^# [^\n]+\n[\s\S]*\S/.test(text)&&!text.includes('"files"')){
-        obj={summary:'Markdown draft. Verify against the acceptance criteria.',files:[{path:'deliverable.md',content:text}]}
-      }else ensure(false,'format')
-    }
+    try{obj=JSON.parse(fence?.[1]??'')}catch{ensure(false,'format')}
   }
   ensure(obj&&typeof obj==='object'&&!Array.isArray(obj),'format')
   ensure(Array.isArray(obj.files)&&obj.files.length>0&&obj.files.length<=6,'file-count')

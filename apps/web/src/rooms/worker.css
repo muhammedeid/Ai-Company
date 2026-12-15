@@ -20,3 +20,5 @@
 .route-counts bdi{padding:4px 10px;border-radius:12px;background:var(--paper);color:var(--accent);font-weight:600}
 .worker-list summary{cursor:pointer;line-height:1.6}
 .worker-list summary small{display:block;margin-inline-start:1rem}
+.queue-row{border-inline-start:3px solid var(--line);padding:8px 12px}
+.queue-row[aria-current=step]{border-color:var(--accent);background:var(--paper);border-radius:8px}

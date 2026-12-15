@@ -52,7 +52,8 @@ async function fixture(t){
   const executeClaude=async (_,args,opts,input)=>{
     if(args[0]==='auth')return {loggedIn:true,authMethod:'claude.ai'}
     calls.push(input)
-    return {type:'result',subtype:'success',is_error:false,result:JSON.stringify(await behavior.respond(input))}
+    const response=await behavior.respond(input)
+    return {type:'result',subtype:'success',is_error:false,result:typeof response==='string'?response:JSON.stringify(response)}
   }
   const {buildApi}=await load('apps/api/src/server.mjs')
   const open=()=>buildApi({token,executeClaude})
@@ -241,4 +242,21 @@ test('recognize Markdown and a fenced file envelope while enforcing safe paths',
   assert.equal(parse('Draft\n```json\n'+raw+'\n```').files[0].path,'docs/ui.html')
   assert.throws(()=>parse('incomplete {'),/format/)
   assert.throws(()=>parse(raw.replace('docs','..')),/path/)
+})
+
+test('architecture draft keeps embedded API examples and passes the whole document downstream',async t=>{
+  const {flow,behavior,preview,start,finish,calls,get}=await fixture(t)
+  const spec='# API contract\n\nGET /builds\n```json\n{"builds":[]}\n```\n\nVerify permissions.'
+  flow.reviseTasks(data=>{
+    data.tasks[0].owner='software-architect'
+    data.tasks[0].status='todo'
+  },{before(){},after(){}})
+  const original=behavior.respond
+  behavior.respond=async input=>input.includes('Role: software-architect')?spec:original(input)
+  await start((await preview({limit:2,reuse:false})).ticket)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  assert.equal(result.items[0].files[0],'T001-spec.md')
+  assert.equal((await get('/files/T001/0')).content,spec)
+  assert.match(calls[1],/Verify permissions/)
 })

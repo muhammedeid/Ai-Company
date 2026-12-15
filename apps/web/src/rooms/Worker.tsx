@@ -106,7 +106,7 @@ export function Worker({library,id,data,t,service,refresh}:Props){
     {expanded&&<>
       <p>{t('سيب سيرفر المكتب شغّال. تقدر تقفل التبويب. الملفات بتتحفظ في مجلد جديد لكل مهمة من غير تنفيذ أو نشر.','Keep the office server running. You can close the tab. Each delivery creates a new folder. Files are never run or deployed.')}</p>
       <code dir="ltr">projects/{id}/generated/</code>
-      {active?<div className="worker-list">{state?.queue.map(row=><div key={row.id}><bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
+      {active?<div className="worker-list">{state?.queue.map(row=><div key={row.id} className="queue-row" aria-current={state?.current===row.id?'step':undefined}><strong>{state?.current===row.id?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
         <fieldset disabled={busy||!!state?.occupied}>
           <div className="worker-fields">
             <label>{t('موديل الدفعة','Batch model')}<select data-testid="worker-model" value={config.model} onChange={e=>edit({model:e.target.value})}>
@@ -160,7 +160,7 @@ export function Worker({library,id,data,t,service,refresh}:Props){
         const task=tasks.find(row=>row.id===entry.id)
         const ready=task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
-          <details open className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
+          <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
           {entry.tier&&<small>{tiers[entry.tier]}</small>}
           <div dir="auto">{entry.summary}</div><details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}

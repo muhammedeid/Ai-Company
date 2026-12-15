@@ -539,6 +539,15 @@ async function check(child, { code, board, sample, set, add }) {
   await click('library-confirm')
   await wait('snapshot stored','!!el("library-item") && !el("library-item").matches(":disabled")')
   await wait('rendered Markdown','el("library").querySelector(".doc-body h2")?.textContent==="Requirements"')
+  await viewport(360,500)
+  for(const dir of ['ltr','rtl']){
+    await wait('document overflow '+dir,`(() => {
+      const body=el("library").querySelector(".doc-body")
+      body.dir="${dir}"
+      body.scrollTop=body.scrollHeight
+      return body.scrollTop>0 && body.scrollWidth<=body.clientWidth+1
+    })()`)
+  }
   await evaluate('el("library").querySelector(".doc-dir button").click()')
   await wait('static HTML preview',`(() => {
     const frame=el("library").querySelector("iframe")
