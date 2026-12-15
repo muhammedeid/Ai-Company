@@ -172,7 +172,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
         const reviewed=!entry.changes&&entry.required.every(role=>entry.votes.some(v=>v.role===role&&v.verdict==='approve'))
         const ready=reviewed&&task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
-          <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
+          <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
           {entry.tier&&<small>{tiers[entry.tier]}</small>}
           <div dir="auto">{entry.summary}</div>
           {!!entry.required.length&&task?.status==='waiting'&&<div className="smart-policy">
@@ -183,7 +183,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
                 {vote&&<p dir="auto">{vote.finding}</p>}</div>
             })}
             <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):t('شغّل معاينة المراجعات من إدارة التشغيل.','Use Preview reviews in Manage runs & files.')}</small>
-          </div><details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
+          </div>}<details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>
           {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}/>}
