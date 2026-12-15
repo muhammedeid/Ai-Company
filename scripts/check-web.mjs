@@ -135,7 +135,7 @@ async function check(child, { code, board, sample }) {
     })`)
   }
   const shot = async (name, safe) => {
-    if (process.env.VISUAL_CHECK !== '1') return
+    if (process.env.VISUAL_CHECK !== '1' || !name.startsWith('profile')) return
     await wait('safe screenshot', safe)
     const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
     for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))
@@ -238,13 +238,50 @@ async function check(child, { code, board, sample }) {
   await click('floor-prev')
   await wait('previous room','!!el("floor-business-analyst")')
   await click('view-cards')
+  const profileFits = async (full=false) => {
+    await wait('profile scroll containment',`(() => {
+      const dialog=document.querySelector("dialog[open]")
+      const body=dialog?.querySelector(".profile-body")
+      const save=dialog?.querySelector("footer .primary")?.getBoundingClientRect()
+      const close=dialog?.querySelector("header button")?.getBoundingClientRect()
+      return body && body.clientHeight>64 && dialog.scrollHeight<=dialog.clientHeight+1 &&
+        body.scrollWidth<=body.clientWidth+1 && close?.top>=0 && save?.bottom<=innerHeight &&
+        save.top>=body.getBoundingClientRect().bottom-1 && (!${full} || body.scrollHeight<=body.clientHeight+1)
+    })()`)
+  }
+  await click('theme')
+  await click('edit-code-reviewer')
+  await viewport(1918,853)
+  await shot('profile','!!el("profile-name") && !el("code")')
+  await profileFits(true)
+  await click('profile-tab-work')
+  await shot('profilework','!!el("profile-modelId") && !el("code")')
+  await profileFits(true)
+  await click('profile-tab-access')
+  await shot('profileaccess','!!el("profile-active") && !el("code")')
+  await profileFits(true)
+  await viewport(390,844)
+  await profileFits()
+  await shot('profilephone','!!el("profile-active") && !el("code")')
+  await viewport(820,390)
+  await profileFits()
+  await dismiss()
+  await click('theme')
   await click('edit-qa-engineer')
   await viewport(320,640)
+  await profileFits()
+  await viewport(390,844)
+  await shot('profiledark','!!el("profile-name") && !el("code")')
   await viewport(1360)
   await fill('profile-name', 'Sample Reviewer')
+  await click('profile-tab-access')
+  await click('profile-tab-identity')
+  await wait('preserved profile draft','el("profile-name").value==="Sample Reviewer"')
+  await click('profile-tab-work')
   await fill('profile-modelId', 'review-demo-v1')
   await click('profile-preview')
   await wait('profile preview', '!!el("profile-plan")')
+  await profileFits()
   await click('profile-save')
   await wait('profile saved', '!document.querySelector("dialog[open]") && el("edit-qa-engineer")?.closest("article").textContent.includes("Sample Reviewer")')
   async function dismiss() {
@@ -254,6 +291,7 @@ async function check(child, { code, board, sample }) {
     await wait('close office dialog', '!document.querySelector("dialog[open]")')
   }
   await click('edit-qa-engineer')
+  await click('profile-tab-work')
   await wait('model retained', 'el("profile-modelId")?.value === "review-demo-v1"')
   await dismiss()
   await fill('office-search', 'Sample Reviewer')

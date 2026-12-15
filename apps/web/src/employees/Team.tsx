@@ -156,14 +156,32 @@ function Editor({t, original, directory, service, busy, wait, saved, reset}: Edi
   const [draft, set] = useState(original)
   const [review, show] = useState<Review>()
   const [error, fail] = useState('')
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [review, error])
+  const sections = {
+    identity:t('البيانات','Identity'), work:t('العمل','Work'), access:t('الصلاحيات','Access')
+  }
+  const [section, selectSection] = useState<keyof typeof sections>('identity')
+  const body = useRef<HTMLDivElement>(null)
+  const reviewTitle = useRef<HTMLHeadingElement>(null)
+  const activeSection = useRef<HTMLButtonElement>(null)
+  const alert = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0
+    reviewTitle.current?.focus()
+  }, [section, review])
+  useEffect(() => {
+    if (error) alert.current?.focus()
+  }, [error])
   function change(patch: Partial<Profile>) {
     set({...draft, ...patch})
     fail('')
   }
   async function submit() {
     if (busy || error === '412') return
+    if (!review && (!draft.name.trim() || !draft.avatar.trim() || !draft.persona.trim())) {
+      selectSection('identity')
+      fail('required')
+      return
+    }
     wait(true)
     fail('')
     try {
@@ -196,60 +214,86 @@ function Editor({t, original, directory, service, busy, wait, saved, reset}: Edi
     if (typeof value === 'boolean') return value ? t('نعم','Yes') : t('لا','No')
     return String(value)
   }
+  const changes = review ? (Object.keys(fields) as (keyof typeof fields)[]).filter(key =>
+    JSON.stringify(original[key]) !== JSON.stringify(review.profile[key])
+  ) : []
+  const name = draft.name.trim() || original.name
   return <form className="profile-editor" onSubmit={e => {e.preventDefault(); void submit()}}>
-    <h3 ref={heading} tabIndex={-1}>{review ? t('راجع التغييرات','Review changes') : t('تعديل','Edit')} · <bdi>{draft.id}</bdi></h3>
-    {review ? <dl data-testid="profile-plan">
-      {(Object.keys(fields) as (keyof typeof fields)[]).map(key => {
-        const before = format(original[key])
-        const after = format(review.profile[key])
-        return <div key={key} className="span">
+    <div className="profile-heading">
+      <span className="profile-mark" aria-hidden="true" dir="auto">{Array.from(name)[0]}</span>
+      <div><h3><bdi>{name}</bdi></h3><small>{role(draft.id,t)}</small></div>
+    </div>
+    <div className="profile-tabs" role="group" aria-label={t('أقسام الملف','Profile sections')}>
+      {review ? <h3 ref={reviewTitle} tabIndex={-1}>{t('راجع التغييرات','Review changes')}</h3> :
+        (Object.keys(sections) as (keyof typeof sections)[]).map(key =>
+          <button key={key} type="button" disabled={busy} data-testid={'profile-tab-'+key}
+            ref={section===key ? activeSection : undefined} aria-pressed={section===key}
+            onClick={()=>selectSection(key)}>{sections[key]}</button>
+        )}
+    </div>
+    <div className="profile-body" ref={body}>
+      {error && <div ref={alert} tabIndex={-1} role="alert" className="alert" data-testid="error">
+        {error==='required' ? t('كمّل الاسم ورمز الصورة ووصف الشخصية.','Enter a name, avatar text and persona.') :
+          error==='412' ? t('الملف اتغيّر. حمّل النسخة الجديدة وراجعها.','The profile changed. Reload and review the latest version.') :
+          error==='400'||error==='409' ? t('راجع البيانات وتسلسل الإدارة والصلاحيات.','Check profile fields, reporting lines and permissions.') :
+          t('تعذّر تأكيد العملية. حدّث قبل إعادة المحاولة.','Could not confirm the operation. Refresh before retrying.')}
+        {error!=='required' && <button type="button" onClick={reset}>{t('تجاهل التعديلات وتحديث','Discard edits and refresh')}</button>}
+      </div>}
+      {review ? <dl data-testid="profile-plan">
+        {!changes.length && <div className="span"><dt>{t('مفيش تغييرات','No changes')}</dt><dd/></div>}
+        {changes.map(key => <div key={key} className="span">
           <dt>{fields[key]}</dt>
-          <dd>{before !== after && <><del><bdi>{before}</bdi></del><br/></>}<bdi>{after}</bdi></dd>
-        </div>
-      })}
-    </dl> : <fieldset className="fields" disabled={busy}>
-      {(['name','avatar','persona'] as const).map(key => <label key={key} className={key==='persona'?'span':''}>
-        {fields[key]}
-        <input required data-testid={'profile-'+key} dir="auto" maxLength={{name:80,avatar:12,persona:600}[key]}
-          value={draft[key]} onChange={e=>change({[key]:e.target.value})}/>
-      </label>)}
-      {(['manager','skill','route'] as const).map(key => <label key={key}>
-        {fields[key]}
-        <select dir="ltr" data-testid={'profile-'+key} value={draft[key]} onChange={e=>change({[key]:e.target.value})}>
-          {options[key].map(value=><option key={value} value={value}>{value}</option>)}
-        </select>
-      </label>)}
-      <label>{fields.modelId}
-        <input dir="ltr" list="route-models" data-testid="profile-modelId" maxLength={100} value={draft.modelId}
-          placeholder={models[draft.route]||'Default'} onChange={e=>change({modelId:e.target.value})}/>
-      </label>
-      <small className="span">{t('سيبه فاضي للنموذج الافتراضي. اختيار النموذج مش بيفعّل اتصال خارجي.','Leave blank for the default. Selecting a model does not enable external chat.')}</small>
-      <datalist id="route-models">{models[draft.route]&&<option value={models[draft.route]}/>}</datalist>
-      <label>{fields.budget}<input type="number" readOnly value={draft.budget} data-testid="profile-budget"/></label>
-      <fieldset className="permissions span">
-        <legend>{fields.permissions}</legend>
-        {!original.allowed.length && t('بدون','None')}
-        {original.allowed.map(permission=><label className="check" key={permission}>
-          <input type="checkbox" checked={draft.permissions.includes(permission)}
-            onChange={e=>change({permissions:e.target.checked ?
-              [...draft.permissions,permission] : draft.permissions.filter(p=>p!==permission)})}/>
-          <bdi>{permission}</bdi>
-        </label>)}
-      </fieldset>
-      <label className="check span">
-        <input type="checkbox" data-testid="profile-active" checked={draft.active} onChange={e=>change({active:e.target.checked})}/>
-        {fields.active}
-      </label>
-      {!draft.active && <small className="span">{t('مش هيتسند له شغل جديد.','No new work will be assigned.')}</small>}
-    </fieldset>}
-    {error && <div role="alert" className="alert" data-testid="error">
-      {error==='412' ? t('الملف اتغيّر. حمّل النسخة الجديدة وراجعها.','The profile changed. Reload and review the latest version.') :
-        error==='400'||error==='409' ? t('راجع البيانات وتسلسل الإدارة والصلاحيات.','Check profile fields, reporting lines and permissions.') :
-        t('تعذّر تأكيد العملية. حدّث قبل إعادة المحاولة.','Could not confirm the operation. Refresh before retrying.')}
-      <button type="button" onClick={reset}>{t('تجاهل التعديلات وتحديث','Discard edits and refresh')}</button>
-    </div>}
+          <dd><del><bdi>{format(original[key]) || '—'}</bdi></del><br/>
+            <bdi>{format(review.profile[key]) || '—'}</bdi></dd>
+        </div>)}
+      </dl> : <fieldset className="fields" disabled={busy} aria-label={sections[section]}>
+        {section==='identity' && <>
+          {(['name','avatar'] as const).map(key => <label key={key}>
+            {fields[key]}
+            <input required data-testid={'profile-'+key} dir="auto" maxLength={{name:80,avatar:12}[key]}
+              value={draft[key]} onChange={e=>change({[key]:e.target.value})}/>
+          </label>)}
+          <label className="span">{fields.persona}
+            <textarea required data-testid="profile-persona" dir="auto" rows={4} maxLength={600}
+              value={draft.persona} onChange={e=>change({persona:e.target.value.replace(/[\r\n]+/g,' ')})}/>
+          </label>
+        </>}
+        {section==='work' && <>
+          {(['manager','skill','route'] as const).map(key => <label key={key}>
+            {fields[key]}
+            <select dir="ltr" data-testid={'profile-'+key} value={draft[key]} onChange={e=>change({[key]:e.target.value})}>
+              {options[key].map(value=><option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>)}
+          <label>{fields.modelId}
+            <input dir="ltr" list="route-models" data-testid="profile-modelId" maxLength={100} value={draft.modelId}
+              placeholder={models[draft.route]||'Default'} onChange={e=>change({modelId:e.target.value})}/>
+          </label>
+          <small className="span">{t('سيبه فاضي للنموذج الافتراضي. اختيار النموذج مش بيفعّل اتصال خارجي.','Leave blank for the default. Selecting a model does not enable external chat.')}</small>
+          <datalist id="route-models">{models[draft.route]&&<option value={models[draft.route]}/>}</datalist>
+        </>}
+        {section==='access' && <>
+          <label>{fields.budget}<input type="number" readOnly value={draft.budget} data-testid="profile-budget"/></label>
+          <fieldset className="permissions span">
+            <legend>{fields.permissions}</legend>
+            {!original.allowed.length && t('بدون','None')}
+            {original.allowed.map(permission=><label className="check" key={permission}>
+              <input type="checkbox" checked={draft.permissions.includes(permission)}
+                onChange={e=>change({permissions:e.target.checked ?
+                  [...draft.permissions,permission] : draft.permissions.filter(p=>p!==permission)})}/>
+              <bdi>{permission}</bdi>
+            </label>)}
+          </fieldset>
+          <label className="check span">
+            <input type="checkbox" data-testid="profile-active" checked={draft.active} onChange={e=>change({active:e.target.checked})}/>
+            {fields.active}
+          </label>
+          {!draft.active && <small className="span">{t('مش هيتسند له شغل جديد.','No new work will be assigned.')}</small>}
+        </>}
+      </fieldset>}
+    </div>
     <footer>
-      {review && <button type="button" disabled={busy} onClick={()=>{show(undefined);fail('')}}>{t('رجوع','Back')}</button>}
+      {review && <button type="button" disabled={busy} onClick={()=>{show(undefined);fail('');requestAnimationFrame(()=>activeSection.current?.focus())}}>{t('رجوع','Back')}</button>}
       <button type="submit" className="primary" disabled={busy||error==='412'} data-testid={review?'profile-save':'profile-preview'}>
         {busy ? t('لحظة…','Working…') : review ? t('حفظ التغييرات','Save changes') : t('معاينة','Preview changes')}
       </button>

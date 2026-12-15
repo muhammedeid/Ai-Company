@@ -534,6 +534,14 @@
       "after": [],
       "status": "done",
       "result": "CI 49406397060 verified mobile navigation, office focus return, dialog widths and display preferences. Reviewed synthetic desktop, tablet and mobile screenshots."
+    },
+    {
+      "id": "T017",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Replace the scrolling employee editor with compact panels and fixed actions.",
+      "after": [],
+      "status": "doing"
     }
   ]
 }

@@ -1,22 +1,82 @@
-.profile-editor {display:grid;gap:14px}
-.profile-editor .fields {grid-template-columns:1fr 1fr;gap:12px}
-.profile-editor .span {grid-column:1/-1}
-.profile-editor .check {display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
-.profile-editor input[type=checkbox] {width:20px;height:20px;min-height:20px;accent-color:var(--accent)}
-.profile-editor .permissions {display:flex;gap:4px 16px;flex-wrap:wrap}
-.profile-editor legend {font-weight:600}
-.profile-editor dl {margin:0;display:grid;grid-template-columns:1fr 2fr;gap:12px;overflow-wrap:anywhere}
-.profile-editor dd {margin:0;font-weight:600}
-.profile-editor dt,.profile-editor del {color:var(--muted)}
-.profile-editor footer {display:flex;gap:8px}
-.profile-editor .alert {margin:0}
-.profile-editor input,.profile-editor select {scroll-margin-bottom:90px}
 .team .person {font-size:1rem;gap:9px}
 .team .profile-action {background:var(--mint);color:var(--accent);margin-top:8px}
 .team .profile-action:hover {outline:1px solid var(--accent)}
 .team .initials {display:grid;place-items:center;border-radius:10px;padding:5px 10px;background:var(--mint);color:var(--accent);overflow-wrap:anywhere}
-@media(max-width:520px){
- .profile-editor .fields {grid-template-columns:minmax(0,1fr)}
- .profile-editor footer {flex-wrap:wrap}
- .profile-editor input,.profile-editor select {scroll-margin-bottom:140px}
+
+/* Keep the title and actions outside the only scrolling region. */
+.shell dialog[open]:has(> .profile-editor) {
+ --pad:clamp(16px,3vw,28px);
+ display:grid;grid-template-rows:auto minmax(0,1fr);padding:0;
+ width:min(680px,94vw);height:min(610px,calc(100dvh - 40px));max-height:none;
+ overflow:hidden;border-radius:24px;background:var(--paper)
+}
+.shell dialog:has(> .profile-editor) > header:first-child {padding:14px var(--pad) 10px;margin:0;border:0}
+.shell dialog:has(> .profile-editor) > header:first-child button {width:44px;border-radius:50%}
+.shell dialog:has(> .profile-editor) h2 {font-size:1.12rem}
+.profile-editor {display:flex;flex-direction:column;min-height:0;gap:0}
+.profile-heading {
+ display:flex;align-items:center;gap:14px;margin:0 var(--pad);padding:14px 16px;
+ background:linear-gradient(115deg,#0d2f3d,#125954);border-radius:16px;color:#fff
+}
+.shell .profile-heading :is(h3,small,bdi) {
+ display:block;margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%
+}
+.profile-heading small {font-size:.88rem;color:#c4e8e6}
+.profile-mark {
+ flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:17px;
+ font-size:1.25rem;font-weight:750;background:#91f5db;color:#103c40
+}
+.profile-tabs {display:flex;border-bottom:1px solid var(--line);gap:6px;margin:10px var(--pad) 0}
+.profile-tabs,.profile-heading {flex:none}
+.profile-tabs button {flex:1;padding:8px 4px;color:var(--muted);font-size:.94rem;border-radius:10px 10px 0 0}
+.profile-tabs button[aria-pressed=true] {color:var(--accent);background:var(--mint);box-shadow:inset 0 -3px var(--accent)}
+.shell .profile-editor .profile-tabs h3 {margin:0;padding:8px 0 12px;outline:none}
+.profile-body {
+ min-height:0;flex:1 1 auto;overflow:auto;overscroll-behavior:contain;
+ margin:6px 8px;padding:14px calc(var(--pad) - 8px);
+ scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent
+}
+.profile-body::-webkit-scrollbar {width:6px}
+.profile-body::-webkit-scrollbar-thumb {background:var(--line);border-radius:6px}
+.profile-body::-webkit-scrollbar-button {display:none}
+.profile-editor .fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+.profile-editor .span {grid-column:1/-1}
+.profile-editor .fields label {font-size:.92rem}
+.profile-editor :is(input,select,textarea) {font-weight:400;font-size:1rem}
+.profile-editor textarea {
+ background:var(--bg);color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+ font:inherit;font-weight:400;font-size:1rem;resize:vertical;min-height:88px;width:100%
+}
+.profile-editor .check {display:flex;align-items:center;gap:9px;min-height:42px;cursor:pointer}
+.profile-editor input[type=checkbox] {width:18px;height:18px;min-height:18px;accent-color:var(--accent);flex:none}
+.profile-editor .permissions {display:flex;gap:6px;flex-wrap:wrap}
+.profile-editor legend {font-weight:600;margin-bottom:6px}
+.profile-editor .permissions label {padding:6px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.profile-editor .permissions label:has(:checked) {background:var(--mint);color:var(--accent);border-color:transparent}
+.profile-editor dl {margin:0;display:grid;gap:10px}
+.profile-editor dl > div {display:grid;grid-template-columns:1fr 2fr;gap:8px;padding:12px;background:var(--bg);border-radius:12px}
+.profile-editor dd {margin:0;font-weight:600;overflow-wrap:anywhere}
+.profile-editor dt,.profile-editor del {color:var(--muted)}
+.shell .profile-editor footer {flex:none;display:flex;gap:10px;justify-content:flex-end;padding:14px var(--pad);border-top:1px solid var(--line)}
+.shell .profile-editor footer button {width:auto;min-width:128px}
+@media(max-width:600px) {
+ .shell dialog[open]:has(> .profile-editor) {width:100%;height:100dvh;border-radius:0;padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}
+ .profile-editor .fields {grid-template-columns:minmax(0,1fr);gap:10px}
+ .profile-editor .permissions label {padding:6px 9px}
+ .profile-tabs button {font-size:.84rem}
+ .shell .profile-editor footer button {flex:1;min-width:0;padding-inline:6px}
+ .profile-editor dl > div {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-height:720px) {
+ .profile-heading {padding:8px 12px;gap:10px}
+ .profile-mark {width:38px;height:38px;border-radius:12px}
+ .shell dialog:has(> .profile-editor) > header:first-child {padding-block:5px}
+ .profile-body {padding-block:6px}
+ .shell .profile-editor footer {padding-block:8px}
+ .profile-tabs {margin-top:5px}
+}
+@media(max-height:500px) {
+ .profile-heading {display:none}
+ .shell dialog[open]:has(> .profile-editor) {height:100dvh}
+ .profile-tabs {margin-top:0}
 }
