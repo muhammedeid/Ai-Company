@@ -146,7 +146,7 @@ async function check(child, { code, board, sample, add }) {
     })`)
   }
   const shot = async (name, safe) => {
-    if (process.env.VISUAL_CHECK !== '1' || !name.startsWith('rooms')) return
+    if (process.env.VISUAL_CHECK !== '1') return
     await wait('safe screenshot', safe)
     const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
     for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))

@@ -16,6 +16,10 @@ Search by task ID, title or owner and filter by state. On phones, use the bottom
 
 ![Task room with a DevOps engineer and a designer in a disposable test project](docs/screens/rooms.jpg)
 
+[Desktop meeting](docs/screens/roomswide.jpg) · [Phone meeting](docs/screens/roomsphone.jpg)
+
+The meeting reuses Office floor characters and their local photos. Three seats are shown at a time. Use Previous and Next for larger groups. A diamond marks the lead and an arrow points to the question recipient. The scene is animated for illustration. Only the writing indicator signals a pending provider request.
+
 For a live answer on Windows, use the signed-in native Claude Code executable described below. Check plan limits and disable extra usage first. Stop an existing office with Ctrl+C. From this checkout in CMD run
 
 ```bat
