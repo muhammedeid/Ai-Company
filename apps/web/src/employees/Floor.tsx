@@ -28,7 +28,7 @@ type Props = {
 
 export function Floor({desks,t,service,locked,talk,models,launch,visit}:Props) {
   const [page, turn] = useState(0)
-  const [focus, visit] = useState('')
+  const [focus, setFocus] = useState('')
   const total=Math.ceil(desks.length/6)
   const currentPage=Math.max(0,Math.min(page,total-1))
   const room=desks.slice(currentPage*6,currentPage*6+6)
@@ -36,7 +36,7 @@ export function Floor({desks,t,service,locked,talk,models,launch,visit}:Props) {
   if (!picked) return null
   const person=picked.p
   function pick(id:string) {
-    visit(id)
+    setFocus(id)
     if (window.matchMedia('(max-width: 1120px)').matches)
       requestAnimationFrame(()=>{
         const chat=document.getElementById('office-conversation')
