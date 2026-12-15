@@ -44,7 +44,7 @@ fi
 [ "$1" = -p ]
 case "$(/bin/cat)" in
   'Role: ui-ux-designer'*) result='The mockup is ready for frontend review.' ;;
-  *devops-engineer*) result='Prepare a staging pipeline and verify health.' ;;
+  *devops-engineer*) result='**Windows Server 2022** ${'مراجعة النشر '.repeat(51)}Prepare a staging pipeline and verify health.' ;;
   *ui-ux-designer*) result='The mockup is ready for frontend review.' ;;
   *offline-test*) exit 1 ;;
   *code-reviewer*) result="Review fixture confirms the return value." ;;
@@ -517,6 +517,7 @@ async function check(child, { code, board, sample, add }) {
   await click('room-consent')
   await click('room-send')
   await wait('DevOps answer','el("room-log")?.textContent.includes("staging pipeline")')
+  await wait('formatted reply','el("room-log")?.querySelector("strong")?.textContent==="Windows Server 2022"')
   await fill('room-kind','invite')
   await fill('room-target','ui-ux-designer')
   await click('room-send')
@@ -536,7 +537,7 @@ async function check(child, { code, board, sample, add }) {
   await fill('room-provider','sonnet')
   await click('room-starter')
   await click('room-preview')
-  await wait('context follows handoff','el("room-prompt")?.textContent.includes("staging pipeline")')
+  await wait('context follows handoff','el("room-prompt")?.textContent.includes("staging pipeline") && el("room-prompt").textContent.includes("Windows Server 2022")')
   await click('room-consent')
   await click('room-send')
   await wait('designer review','el("room-log")?.textContent.includes("mockup is ready")')

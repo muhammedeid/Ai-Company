@@ -19,10 +19,12 @@ test('durable task rooms, explicit previews and stale provider replies', async t
     cpSync(path(file),join(root,file),{ recursive:true })
   }
   mkdirSync(join(root,'office/board'))
+  mkdirSync(join(root,'docs/tasks'),{recursive:true})
+  cpSync(path('docs/tasks/P32.md'),join(root,'docs/tasks/P32.md'))
   const task = { id:'T013', project:'company', title:'Fix parser', owner:'backend-developer', status:'todo', after:[] }
   const project = { id:'company', brief:'Private brief' }
   const save = () => writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({
-    version:1, projects:[project], tasks:[task,{ ...task, id:'T014', title:'Other topic' }]
+    version:1, projects:[project], tasks:[task,{ ...task, id:'T014', title:'Other topic' },{...task,id:'P32',title:'Prepare local packaging and recovery'}]
   }))
   save()
   const file = join(root,process.platform === 'win32' ? 'claude.exe' : 'claude')
@@ -37,11 +39,12 @@ test('durable task rooms, explicit previews and stale provider replies', async t
     prompts.push(JSON.parse(opts.body).messages[0].content)
     return Response.json({ choices:[{ message:{ role:'assistant', content:'```js\nreturn 1\n```' } }] })
   }
+  let response = 'Check edge cases'
   const executeClaude = async (_,args,opts,input) => {
     if (args[0] === 'auth') return { loggedIn:true, authMethod:'claude.ai' }
     prompts.push(input)
     if (input.includes('stale-test')) { task.title = 'Changed'; save() }
-    return { type:'result', subtype:'success', is_error:false, result:'Check edge cases' }
+    return { type:'result', subtype:'success', is_error:false, result:response }
   }
   const token = randomBytes(32).toString('hex')
   const { buildApi } = await import(pathToFileURL(join(root,'apps/api/src/server.mjs')).href)
@@ -106,6 +109,32 @@ test('durable task rooms, explicit previews and stale provider replies', async t
   await commit({ ...ask, consent:true })
   assert.equal(prompts[1],preview.prompt)
   assert.ok(!preview.prompt.includes(question.reference))
+  const packaging = await get('/v1/rooms/P32')
+  const packagingPreview = await api.inject({
+    method:'POST',url:'/v1/rooms/P32/preview',headers,
+    payload:{...question,revision:packaging.revision,target:task.owner,consent:false}
+  })
+  assert.match(packagingPreview.json().prompt,/restore a synthetic database/)
+  assert.ok(!prompt.includes('restore a synthetic database'))
+
+  const long = 'الهدف Windows Server 2022. '+ 'اختبار الاسترجاع 🧪 '.repeat(65) + 'النهاية'
+  await commit({kind:'manual',target:task.owner,text:long})
+  const follow = (await post(question,true)).json()
+  const context = JSON.parse(follow.prompt.split('\\n').at(-1))
+  assert.equal(context.recent.at(-1).text,long)
+  assert.equal(follow.latestReplyMissing,false)
+  assert.ok(follow.prompt.length<=8000)
+  assert.ok(!follow.prompt.includes('Include empty input'))
+  response = 'م'.repeat(7900)
+  await commit({...question,consent:true})
+  assert.equal(prompts.at(-1),follow.prompt)
+  const overflow = (await post(question,true)).json()
+  assert.equal(overflow.latestReplyMissing,true)
+  assert.ok(overflow.omitted>0)
+  assert.ok(overflow.prompt.length<=8000)
+  assert.ok(!overflow.prompt.includes('م'.repeat(20)))
+  assert.equal(room.events.at(-1).text,response)
+  response = 'Check edge cases'
   const stale = { ...question, text:'stale-test' }
   assert.equal((await post(stale,true)).statusCode,200)
   assert.equal((await post({ ...stale, consent:true })).statusCode,412)

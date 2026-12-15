@@ -14,13 +14,20 @@ type Message={
   revision:string; kind:Kind; target:string; text:string
   provider:string; consent:boolean; reference:string
 }
+export type RoomPreview={prompt:string;omitted:number;latestReplyMissing:boolean}
 export interface RoomService {
   checkLogin():Promise<LoginStatus>
   info(id:string):Promise<RoomState>
-  preview(id:string,body:Message):Promise<{prompt:string}>
+  preview(id:string,body:Message):Promise<RoomPreview>
   send(id:string,body:Message):Promise<RoomState>
 }
 type Props={task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string}
+
+// Format inline emphasis as text nodes. Never inject model-provided HTML.
+function Reply({text}:{text:string}) {
+  return <>{text.split(/(\*\*[^*\n]+\*\*)/g).map((part,i)=>
+    i%2?<strong key={i}>{part.slice(2,-2)}</strong>:part)}</>
+}
 
 export function Room(props:Props){
   return <Meeting key={props.task.id} {...props}/>
@@ -34,7 +41,7 @@ function Meeting({task,t,data,service,reference}:Props){
   const [target,pick]=useState('')
   const [text,write]=useState('')
   const [provider,route]=useState('')
-  const [preview,show]=useState<{prompt:string;key:string}>()
+  const [preview,show]=useState<RoomPreview & {key:string}>()
   const [consent,approve]=useState(false)
   const [motion,animate]=useState({id:'',from:'',kind:'',revision:''})
   const [pending,sending]=useState('')
@@ -104,6 +111,7 @@ function Meeting({task,t,data,service,reference}:Props){
   const key=JSON.stringify(body)
   const prompt=preview?.key===key?preview.prompt:''
 
+  const notice=prompt&&preview?.omitted?preview:undefined
   async function act(action:'refresh'|'preview'|'send'){
     if(busy)return
     wait(true)
@@ -113,7 +121,7 @@ function Meeting({task,t,data,service,reference}:Props){
       if(action==='refresh')setRoom(await service.info(task.id))
       else if(action==='preview'){
         const result=await service.preview(task.id,body)
-        show({prompt:result.prompt,key})
+        show({...result,key})
       }else{
         if(blocked||(external&&(!prompt||!consent)))return
         if(external)sending(recipient)
@@ -165,7 +173,7 @@ function Meeting({task,t,data,service,reference}:Props){
             <small>{events[event.kind]??event.kind}</small>
             {!!event.at&&<small>{new Date(event.at).toLocaleString(t('ar-EG','en'),{dateStyle:'short',timeStyle:'short'})}</small>}
           </div>
-          <div dir="auto">{event.text}</div>
+          <div dir="auto">{event.kind==='reply'?<Reply text={event.text}/>:event.text}</div>
         </div>)}
       </div>
       <fieldset disabled={busy} onChange={e=>{if(e.target instanceof HTMLInputElement&&e.target.type==='checkbox')return;reset()}}>
@@ -205,6 +213,10 @@ function Meeting({task,t,data,service,reference}:Props){
           onClick={()=>act('preview')}>{t('عاين قبل الإرسال','Preview before sending')}</button>:<>
           {external&&<>
             <small>{t('حجم النص المرسل بالحروف','Characters to send')} · <bdi dir="ltr">{prompt.length} / 8000</bdi></small>
+            {notice&&<div role="status" data-testid="history-notice">
+              <small>{t('عدد الرسائل الأقدم خارج المعاينة','Older events excluded from preview')} · {notice.omitted}</small>
+              {notice.latestReplyMissing&&<p className="alert">{t('آخر رد مش موجود في المعاينة. اختصر المرجع أو انسخ الجزء المطلوب في سؤالك قبل المراجعة.','Latest reply excluded. Shorten the reference or paste the relevant passage into your question before review.')}</p>}
+            </div>}
             <div className="meeting-prompt" data-testid="room-prompt" dir="auto" tabIndex={0}>{prompt}</div>
             <label className="meeting-check"><input type="checkbox" data-testid="room-consent" checked={consent}
               onChange={e=>approve(e.target.checked)}/>{t('موافق أبعث النص ده مرة واحدة إلى','Send this exact text once to')+' '+source}</label>

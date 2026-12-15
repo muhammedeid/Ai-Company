@@ -1,4 +1,4 @@
-import type {RoomService} from '../rooms/Room'
+import type {RoomService,RoomPreview} from '../rooms/Room'
 export type Project={id:string;brief:string;name?:string;repo?:string;archived?:boolean}
 export type Membership={id:string;participants:string[];lead:string}
 import type {RunService} from '../work/Run'
@@ -51,7 +51,7 @@ export async function connect(code:string):Promise<Client>{
  rooms:{
    async checkLogin(){return (await request<{status:Awaited<ReturnType<RoomService['checkLogin']>>}>('/v1/providers/claude/check',token,'POST',{})).data.status},
    async info(id){return (await request<Awaited<ReturnType<RoomService['info']>>>('/v1/rooms/'+encodeURIComponent(id),token)).data},
-   async preview(id,body){return (await request<{prompt:string}>('/v1/rooms/'+encodeURIComponent(id)+'/preview',token,'POST',body)).data},
+   async preview(id,body){return (await request<RoomPreview>('/v1/rooms/'+encodeURIComponent(id)+'/preview',token,'POST',body)).data},
    async send(id,body){return (await request<Awaited<ReturnType<RoomService['send']>>>('/v1/rooms/'+encodeURIComponent(id),token,'POST',body)).data}
  },
  async memberships(){return (await request<{rooms:Membership[]}>('/v1/rooms',token)).data.rooms},
