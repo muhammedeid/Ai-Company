@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
 import {lstatSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
@@ -8,6 +9,7 @@ import {clean,directory,projectId,readOutput} from '../apps/api/src/artifacts.mj
 import {reviewState} from '../apps/api/src/reviews.mjs'
 import {digest,fingerprint,journal,migration,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
 
+const blobId=text=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0').update(text).digest('hex')
 const workflow='.github/workflows/database-check.yml'
 const tag=value=>'"'+digest(JSON.stringify(value))+'"'
 const safe=text=>clean(text,()=>false)
@@ -51,12 +53,14 @@ export function snapshot(id,task,baseline){
     check(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=200000,'Check the approved baseline file.')
     const sql=readFileSync(file,'utf8')
     check(sql.trim()&&safe(sql),'Empty or unsafe baseline.')
+    check(sql.replace(/\r/g,'').trim()!==read('scripts/sql-gate/fixture/db/001.sql').trim(),'Use the project baseline, not the smoke fixture.')
     files['db/001.sql']=sql
   }else files['db/001.sql']=read('scripts/sql-gate/fixture/db/001.sql')
   files['ci/verify.ps1']=read('scripts/sql-gate/verify.ps1')
   files[workflow]=read('scripts/sql-gate/database-check.yml')
   files['ci/delivery.json']=JSON.stringify({task,project:id,digest:fingerprint(entry),
-    baseline:baseline?'owner-provided':'synthetic smoke only'},null,2)+'\n'
+    baseline:baseline?'owner-provided':'synthetic smoke only',
+    blobs:Object.fromEntries(Object.entries(files).map(([name,text])=>[name,blobId(text)]))},null,2)+'\n'
   return {entry,project,files}
 }
 
@@ -77,6 +81,12 @@ export function publish(api,owner,id,files){
   if(marker){
     const old=JSON.parse(Buffer.from(api('GET',base+'/git/blobs/'+marker.sha).content,'base64').toString())
     check(old.project===id&&old.task===JSON.parse(files['ci/delivery.json']).task,'Different project or task already linked.')
+    for(const name of Object.keys(files)){
+      if(name==='ci/delivery.json')continue
+      const item=previous.tree.find(e=>e.path===name)
+      check(item?.mode==='100644'&&item.sha===old.blobs?.[name],'Remote file changed. Reconcile '+name+' before publishing.')
+    }
+    check(!(old.baseline==='owner-provided'&&JSON.parse(files['ci/delivery.json']).baseline!=='owner-provided'),'Use --baseline to preserve the real migration.')
   }else check(previous.tree.every(e=>e.path==='README.md'),'Refusing to replace files in an unrelated repository.')
   const tree=api('POST',base+'/git/trees',{base_tree:parent.tree.sha,
     tree:Object.entries(files).map(([path,content])=>({path,mode:'100644',type:'blob',content}))})

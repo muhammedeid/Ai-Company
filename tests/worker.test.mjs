@@ -481,6 +481,12 @@ test('reviewed SQL files require passing evidence for this exact revision and a 
   assert.equal(await accept(),409)
   const {entry,files}=snapshot('monitor','T001',false)
   assert.equal(Object.keys(files).length,8)
+  const baselineDir=join(root,'projects/monitor/db')
+  mkdirSync(baselineDir)
+  writeFileSync(join(baselineDir,'001.sql'),files['db/001.sql'])
+  assert.throws(()=>snapshot('monitor','T001',true),/project baseline/)
+  writeFileSync(join(baselineDir,'001.sql'),'CREATE TABLE dbo.Project (Id INT PRIMARY KEY, Name nvarchar(80));')
+  assert.match(snapshot('monitor','T001',true).files['db/001.sql'],/nvarchar/)
   assert.ok(!Object.keys(files).some(p=>p.includes('private')))
   const write=(baseline,digest)=>writeFileSync(join(root,journal('monitor',entry)),JSON.stringify({
     repo,sha:'d'.repeat(40),digest,run:123,result:'success',baseline}))

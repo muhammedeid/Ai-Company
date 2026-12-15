@@ -35,3 +35,16 @@ test('a green run requires the right repository, commit, job and executed step',
   run.head_sha='b'.repeat(40)
   assert.equal(outcome(api,target).result,'pending')
 })
+
+test('do not overwrite remote migration edits even with a matching marker',()=>{
+  const marker={project:'monitor',task:'T001',blobs:{'db/test.sql':'original'}}
+  const api=(method,url)=>{
+    if(url==='repos/owner/monitor')return {full_name:'owner/monitor',private:true,default_branch:'main'}
+    if(url.endsWith('/heads/main'))return {object:{sha:'head'}}
+    if(url.endsWith('/commits/head'))return {tree:{sha:'base'}}
+    if(url.endsWith('recursive=1'))return {tree:[{path:'ci/delivery.json',sha:'manifest'},{mode:'100644',path:'db/test.sql',sha:'manual'}]}
+    if(url.endsWith('/blobs/manifest'))return {content:Buffer.from(JSON.stringify(marker)).toString('base64')}
+    throw Error('Unexpected write')
+  }
+  assert.throws(()=>publish(api,'owner','monitor',{'db/test.sql':'changed','ci/delivery.json':JSON.stringify(marker)}),/Remote file changed/)
+})
