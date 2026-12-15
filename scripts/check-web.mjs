@@ -43,6 +43,7 @@ if [ "$1" = auth ]; then
 fi
 [ "$1" = -p ]
 case "$(/bin/cat)" in
+  'Role: ui-ux-designer'*) result='The mockup is ready for frontend review.' ;;
   *devops-engineer*) result='Prepare a staging pipeline and verify health.' ;;
   *ui-ux-designer*) result='The mockup is ready for frontend review.' ;;
   *offline-test*) exit 1 ;;
@@ -512,6 +513,19 @@ async function check(child, { code, board, sample }) {
   await click('room-send')
   await wait('handoff','el("room-log")?.textContent.includes("Lead changed to ui-ux-designer")')
   await viewport(1440,1000)
+  await click('team')
+  await click('view-cards')
+  await click('assign-ui-ux-designer')
+  await wait('designer sees handoff','el("room-log")?.textContent.includes("Lead changed to ui-ux-designer")')
+  await fill('room-kind','review')
+  await fill('room-target','ui-ux-designer')
+  await fill('room-provider','sonnet')
+  await click('room-starter')
+  await click('room-preview')
+  await wait('context follows handoff','el("room-prompt")?.textContent.includes("staging pipeline")')
+  await click('room-consent')
+  await click('room-send')
+  await wait('designer review','el("room-log")?.textContent.includes("mockup is ready")')
   await shot('rooms','!!el("room-lead") && !el("code")')
   await viewport(360)
   await viewport(1360)

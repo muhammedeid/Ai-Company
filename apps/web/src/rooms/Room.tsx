@@ -34,7 +34,30 @@ function Meeting({task,t,data,service,reference}:Props){
   const [provider,route]=useState('')
   const [preview,show]=useState<{prompt:string;key:string}>()
   const [consent,approve]=useState(false)
-  const [motion,animate]=useState({id:'',kind:'',revision:''})
+  const [motion,animate]=useState({id:'',from:'',kind:'',revision:''})
+  const [pending,sending]=useState('')
+  const sheet=useRef<SVGSVGElement>(null)
+  useEffect(()=>{
+    const paper=sheet.current
+    const table=paper?.parentElement
+    if(!paper||!table||!['review','handoff'].includes(motion.kind)||motion.from===motion.id||
+       window.matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    const seats=Array.from(table.querySelectorAll<HTMLElement>('[data-seat]'))
+    const from=seats.find(el=>el.dataset.seat===motion.from)?.getBoundingClientRect()
+    const to=seats.find(el=>el.dataset.seat===motion.id)?.getBoundingClientRect()
+    if(!from||!to)return
+    const base=table.getBoundingClientRect()
+    const at=(x:number,y:number,angle:number)=>'translate('+(x-base.left-14)+'px,'+(y-base.top-16)+'px) rotate('+angle+'deg)'
+    const x=from.left+from.width/2,y=from.top+30,u=to.left+to.width/2,v=to.top+30
+    const flight=paper.animate([
+      {transform:at(x,y,12),opacity:0},
+      {transform:at(x,y,12),opacity:1,offset:.15},
+      {transform:at((x+u)/2,(y+v)/2-32,-8),opacity:1},
+      {transform:at(u,v,6),opacity:1,offset:.85},
+      {transform:at(u,v,0),opacity:0}
+    ],{duration:950,easing:'ease-in-out'})
+    return ()=>flight.cancel()
+  },[motion])
   const log=useRef<HTMLDivElement>(null)
 
   useEffect(()=>{
@@ -88,9 +111,10 @@ function Meeting({task,t,data,service,reference}:Props){
         show({prompt:result.prompt,key})
       }else{
         if(blocked||(external&&(!prompt||!consent)))return
+        if(external)sending(recipient)
         const result=await service.send(task.id,{...body,consent:external&&consent})
         setRoom(result)
-        animate({id:recipient,kind,revision:result.revision})
+        animate({id:recipient,from:room?.lead??"",kind,revision:result.revision})
         write('')
         if(optional){choose('ask');pick(recipient)}
       }
@@ -98,7 +122,7 @@ function Meeting({task,t,data,service,reference}:Props){
       if(action==='send')await service.info(task.id).then(setRoom,()=>{})
       fail(e instanceof Error?e.message||'failed':'failed')
     }
-    finally{wait(false)}
+    finally{wait(false);sending('')}
   }
   return <section className="meeting" data-testid="room" aria-busy={busy}>
     <div className="meeting-bar">
@@ -109,12 +133,15 @@ function Meeting({task,t,data,service,reference}:Props){
       <div className="meeting-floor">
         <strong data-testid="room-lead">{t('قائد الغرفة','Room lead')} · <bdi>{name(room.lead)}</bdi></strong>
         <div className="meeting-table">
-          {people.map(id=><div key={id} className="meeting-seat" data-lead={room.lead===id}>
+          <svg className="meeting-sheet" ref={sheet} aria-hidden="true" viewBox="0 0 28 32"><path fill="#fff6d9" d="M3 1h15l7 7v23H3z"/><path fill="#f5be5a" d="M18 1v7h7z"/><path d="M7 13h14M7 18h14M7 23h8" stroke="#17665e" strokeWidth="2"/></svg>
+          {people.map(id=><button type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
+            aria-label={labels[kind==='review'?'review':'ask']+' · '+name(id)}
+            onClick={()=>{reset();choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id}>
             <div className="meeting-face" data-motion={motion.id===id?motion.kind:''} key={motion.id===id?motion.revision:id}>
               <Portrait id={id}/>
             </div>
-            <bdi>{name(id)}</bdi>
-          </div>)}
+            <bdi>{pending===id?t("بيكتب…","Writing…"):name(id)}</bdi>
+          </button>)}
         </div>
       </div>
       <div className="meeting-log" data-testid="room-log" ref={log} role="log" tabIndex={0} aria-label={t('سجل الغرفة','Room history')}>
@@ -152,6 +179,10 @@ function Meeting({task,t,data,service,reference}:Props){
         {external&&source==='instinct'&&<p className="alert">{t('بوت Telegram مشترك. متبعتش كود خاص أو بيانات حساسة.','Shared Telegram bot. Never send private code or sensitive data.')}</p>}
         {external&&!source&&<small>{t('لتفعيل Claude من CMD بعد تسجيل الدخول، شغّل','After signing in to Claude, start the office from CMD with')} <code>npm run start:claude</code></small>}
         {external&&reference.length>2000&&<p role="alert">{t('اختصر المرجع لـ ٢٠٠٠ حرف.','Shorten the reference to 2,000 characters.')}</p>}
+        {external&&!text&&<button type="button" data-testid="room-starter" onClick={()=>write(kind==='review'?
+          t('راجع آخر تسليم وحدد المخاطر والاختبارات المطلوبة.','Review the last handoff and list risks and required tests.'):
+          t('راجع التكليف واقترح خطوات التنفيذ والتحقق، وحدد أي معلومات ناقصة.','Review the assignment. Suggest implementation and verification steps and flag missing details.'))}>
+          {kind==='review'?t('جهّز طلب مراجعة','Draft a review request'):t('ابدأ من التكليف','Draft from assignment')}</button>}
         <label>{kind==='manual'?t('الصق الرد هنا','Paste the reply here'):optional?t('رسالة اختيارية','Optional message'):t('رسالة','Message')}
           <textarea data-testid="room-text" dir="auto" maxLength={1500} rows={3} value={text} onChange={e=>write(e.target.value)}/>
         </label>

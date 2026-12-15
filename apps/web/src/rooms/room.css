@@ -41,3 +41,10 @@
  @keyframes review-nod{50%{transform:translateY(4px) rotate(7deg)}}
 }
 @media(prefers-reduced-motion:reduce){.meeting-face *{animation:none!important}}
+
+.meeting-sheet{position:absolute;left:0;top:0;opacity:0;width:28px;height:32px;z-index:2;pointer-events:none;filter:drop-shadow(0 3px 5px #001c2788)}
+.meeting-table button.meeting-seat{display:grid;justify-items:center;gap:0;color:white;background:none;border:0;padding:0;min-width:0;overflow-wrap:anywhere}
+.meeting-table button.meeting-seat[data-lead=true]{color:#ffe1a3}
+.meeting-table button.meeting-seat:disabled{opacity:1}
+.meeting-table button.meeting-seat:is(:hover,:focus-visible) .meeting-face{border-color:#aefbe1}
+.meeting-table .meeting-face{width:62px}

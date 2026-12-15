@@ -107,7 +107,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const visible={...data,projects:active,tasks:data.tasks.filter(row=>active.some(p=>p.id===row.project))}
  function visit(owner:string,id=''){
    const match=visible.tasks.find(row=>row.id===id)??visible.tasks.filter(row=>row.owner===owner&&row.status!=='done').reverse().sort((a,b)=>Number(b.status==='doing')-Number(a.status==='doing'))[0]
-   pickPerson(owner);pickRoom(match?.id??'')
+   pickPerson(owner);pickRoom(id)
    if(match)select(match.project)
    show('');go('projects');clear();announce(false)
  }
@@ -166,7 +166,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {page==='board'&&<Board {...editor} data={visible} selected={selected} select={select}/>}
  {page==='planner'&&<Planner t={t} client={client} busy={busy||planning} wait={planBusy}
    saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
- {page==='projects'&&<Projects data={data} client={client} t={t} initialPerson={person} initialRoom={room}
+ {page==='projects'&&<Projects key={person+'-'+room} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
    selected={selected} select={select} refresh={refresh} open={open}/>}
  {page==='team'&&<Team data={visible} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 

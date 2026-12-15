@@ -1,4 +1,4 @@
-import {useState,useEffect} from 'react'
+import {useState,useEffect,useRef} from 'react'
 import type {Client,Snapshot,Membership,Project} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {Room} from './Room'
@@ -16,20 +16,31 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
  const [busy,wait]=useState(false)
  const [error,fail]=useState('')
  const [library,files]=useState(false)
- const [snippet,attach]=useState('')
+ const locate=useRef(!!initialPerson&&!initialRoom)
+ const [clip,setClip]=useState({id:'',value:''})
  const active=data.projects.filter(p=>!p.archived)
  const project=active.find(p=>p.id===selected)??active[0]
  const has=(id:string)=>links.find(r=>r.id===id)?.participants.includes(person)
  const mine=data.tasks.filter(row=>!person||row.owner===person||has(row.id)).reverse()
  const tasks=mine.filter(row=>row.project===project?.id)
  const task=tasks.find(row=>row.id===roomId)??tasks.find(row=>row.status==='doing')??tasks.find(row=>row.status!=='done')??tasks[0]
+ const snippet=clip.id===task?.id?clip.value:''
+ function attach(value:string){setClip({id:task?.id??'',value})}
  const staff=data.employees.find(e=>e.id===person)
  const archived=data.projects.filter(p=>p.archived)
- function view(next:Mode){fail('');setMode(next);files(false)}
+ function view(next:Mode){locate.current=false;fail('');setMode(next);files(false)}
  function changeProject(id:string){select(id);enter('');attach('');view('rooms')}
  useEffect(()=>{
    let current=true
-   client.memberships?.().then(rows=>{if(current)index(rows)},()=>{if(current)fail('index')})
+   client.memberships?.().then(rows=>{if(!current)return
+     index(rows)
+     if(!locate.current||person!==initialPerson||mode!=='rooms')return
+     locate.current=false
+     const related=data.tasks.filter(row=>row.status!=='done'&&active.some(p=>p.id===row.project)&&
+       (row.owner===person||rows.some(r=>r.id===row.id&&r.participants.includes(person)))).reverse()
+     const best=related.find(row=>rows.some(r=>r.id===row.id&&r.lead===person))??
+       related.find(row=>row.status==='doing')??related[0]
+     if(best){select(best.project);enter(best.id)}},()=>{if(current)fail('index')})
    return ()=>{current=false}
  },[client,data,mode,roomId])
  async function update(id:string,body:Record<string,string>){
@@ -53,7 +64,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        </select>
      </label>
      <div className="hub-tools">
-       <button className="primary" disabled={busy} data-testid="workspace-new" onClick={()=>view('create')}>{t('＋ مشروع','＋ Project')}</button>
+       <button className="primary" disabled={busy} data-testid="workspace-new" onClick={()=>view('create')}>{t('+ مشروع','+ Project')}</button>
        {project&&<button disabled={busy} data-testid="workspace-edit" onClick={()=>view('edit')}>{t('تعديل','Edit')}</button>}
        {!!archived.length&&<button data-testid="workspace-trash" disabled={busy} onClick={()=>view('trash')}>{t('المحذوفات','Trash')} ({archived.length})</button>}
      </div>
@@ -96,19 +107,19 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        <div><h2 dir="auto">{label(project)}</h2><p dir="auto">{project.brief}</p>
          {project.repo&&/^https?:\/\//i.test(project.repo)&&<a href={project.repo} target="_blank" rel="noopener noreferrer" dir="ltr">{project.repo}</a>}</div>
        <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
-       <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('＋ تكليف','＋ Assign task')}</button></div>
+       <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('+ تكليف','+ Assign task')}</button></div>
      </div>
      {library&&<Library key={project.id} project={project.id} t={t} attach={value=>{attach(value);files(false)}}/>}
      <div className="hub-layout">
        <section className="hub-list">
          <label>{t('غرف المهام','Task rooms')} · {tasks.length}
-           <select data-testid="workspace-staff" value={person} onChange={e=>{pick(e.target.value);enter('');attach('')}}>
+           <select data-testid="workspace-staff" value={person} onChange={e=>{locate.current=false;pick(e.target.value);enter('');attach('')}}>
              <option value="">{t('كل الموظفين','Everyone')}</option>
              {data.employees.map(e=><option value={e.id} key={e.id}>{e.role} · {e.id}</option>)}
            </select>
          </label>
          <div>{tasks.map(row=><button key={row.id} data-testid={'join-'+row.id} aria-pressed={task?.id===row.id}
-           onClick={()=>{enter(row.id);attach('')}}><small>{row.id} · {row.status}</small><bdi>{row.title}</bdi></button>)}</div>
+           onClick={()=>{locate.current=false;enter(row.id);attach('')}}><small>{row.id} · {row.status}</small><bdi>{row.title}</bdi></button>)}</div>
        </section>
        {task&&client.rooms?<section className="hub-room">
          <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
