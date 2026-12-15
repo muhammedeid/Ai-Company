@@ -4,8 +4,8 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
-type Row={review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
+type Config={focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Row={recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;provider:string;owner:string}
 type State={actor?:string;issues?:{id:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
@@ -71,6 +71,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     routine:t('مهمة محددة زي التوثيق أو الاختبارات','Routine documentation or testing'),
     fixed:t('حسب الخطة أو اختيارك','Planned or selected model')
   }
+  const [focus,selectFocus]=useState('')
   const [rework,repair]=useState(false)
   const name=(role:string)=>data.employees.find(e=>e.id===role)?.role??role
   const why:Record<string,string>={
@@ -139,9 +140,14 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           {state?.items.some(e=>e.required.length>0&&tasks.some(task=>task.id===e.id&&task.status==='waiting'))&&<div className="smart-policy">
             <strong>{t('مراجعة الفريق','Team review')} · Sonnet</strong>
             <small>{t('الحد للمراجعة والتصحيح مع بعض. هيتم إرسال الملفات كاملة وسياق من المتطلبات السابقة.','Shared cap for reviews and revisions. Sends full delivery files and prerequisite context.')}</small>
+            <label>{t('نطاق المراجعة','Review scope')}<select data-testid="review-focus" value={focus} onChange={e=>{selectFocus(e.target.value);edit({})}}>
+              <option value="">{t('كل التسليمات','All deliveries')}</option>
+              {state.items.filter(e=>e.required.length&&tasks.some(task=>task.id===e.id&&task.status==='waiting')).map(e=><option key={e.id} value={e.id}>{e.id}</option>)}
+            </select></label>
+            {focus&&<small>{t('لو المراجعين طلبوا تعديل، ممكن تحجز طلب للتصحيح وطلب لكل مراجع للنسخة الجديدة ضمن الحد.','After changes are requested, reserve one revision call plus one per reviewer within the cap.')}</small>}
             <label>{t('أقصى عدد طلبات للمراجعة','Review call limit')}<select data-testid="review-cap" value={config.claudeLimit} onChange={e=>edit({claudeLimit:Number(e.target.value)})}>{Array.from({length:17},(_,i)=><option key={i}>{i}</option>)}</select></label>
             <label className="worker-choice"><input type="checkbox" checked={rework} onChange={e=>{repair(e.target.checked);edit({})}}/>{t('اسمح لصاحب المهمة بالتعديل عند طلب تغييرات، بحد أقصى نسختين جديدتين','Allow the author to revise on request, up to two new versions')}</label>
-            <button data-testid="review-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,{model:'review',rework,claudeLimit:config.claudeLimit}))})}>{t('معاينة المراجعات','Preview reviews')}</button>
+            <button data-testid="review-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,{model:'review',rework,claudeLimit:config.claudeLimit,...(focus?{focus}:{})}))})}>{t('معاينة المراجعات','Preview reviews')}</button>
           </div>}
         </fieldset>
         {state?.occupied&&<p>{t('في مشروع تاني شغّال.','Another project is running.')}</p>}
@@ -149,7 +155,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           <strong data-testid="worker-count">{t('مهام','Tasks')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
           <div className="route-counts">{counts.map(c=><bdi key={c.name}>{c.name} × {c.count}</bdi>)}</div>
           {plan.queue.map((row,i)=><details key={i}>
-            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small></summary>
+            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small></summary>
             <small>{row.provider==='saved'?t('حفظ الرد الحالي','Save existing reply'):JSON.parse(row.payload).acceptance}</small>
             <details><summary>{t('تفاصيل الطلب','Request details')}</summary><pre dir="auto">{row.payload}</pre></details>
             <small>{t('الاعتماديات','Dependencies')} · {row.after.join(', ')||'—'}</small>

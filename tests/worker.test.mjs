@@ -320,3 +320,44 @@ test('database reviews use independent roles and preserve accepted parent contex
   assert.equal((await finish()).state,'complete')
   assert.match(calls[1],/المتطلبات/)
 })
+
+test('focused contract rework reserves only the author and fresh reviewers within the cap',async t=>{
+  const {flow,behavior,preview,start,finish,post,calls}=await fixture(t)
+  flow.reviseTasks(data=>{
+    data.tasks[0].owner='software-architect'
+    data.tasks[0].title='Define shared API contract'
+    data.tasks[0].status='todo'
+    data.tasks[1].after=[]
+    data.tasks[1].owner='database-engineer'
+  },{before(){},after(){}})
+  behavior.respond=async()=> '# Contract\nGET /builds'
+  await start((await preview({limit:2,reuse:false})).ticket)
+  const initial=await finish()
+  assert.equal(initial.items.length,2)
+  const scope=async (cap,rework)=>(await post('/preview',{model:'review',focus:'T001',claudeLimit:cap,rework})).json()
+  behavior.respond=async()=>({verdict:'changes',finding:'Resolve the PM scope. Sign off both developers.'})
+  await start((await scope(2,false)).ticket)
+  assert.equal((await finish()).items[0].votes.length,2)
+  assert.equal((await scope(1,true)).queue.length,1)
+  const p=await scope(3,true)
+  assert.deepEqual(p.queue.map(r=>r.owner),['software-architect','backend-developer','frontend-developer'])
+  assert.ok(p.queue.every(r=>r.id==='T001'))
+  behavior.respond=async input=>{
+    assert.match(input,/Never fabricate votes/)
+    if(input.startsWith('Role: software-architect'))return {summary:'Scope revised',files:[
+      {path:'T001-spec.md',content:'# API v2\nPM may read project builds.'},
+      {path:'docs/openapi.yaml',content:'openapi: 3.0.3'}
+    ]}
+    assert.match(input,/PM may read project builds/)
+    assert.match(input,/docs\/openapi.yaml/)
+    return {verdict:'approve',finding:'PM scope clarified.'}
+  }
+  await start(p.ticket)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  assert.equal(result.calls,3)
+  assert.equal(result.items[0].votes.length,2)
+  assert.equal(result.items[0].changes,false)
+  assert.equal(result.items[1].votes.length,0)
+  assert.equal(calls.length,7)
+})

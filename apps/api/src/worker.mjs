@@ -1,4 +1,4 @@
-import { reviewers, reviewState, materials, excerpt, reviewPrompt, verdict } from './reviews.mjs'
+import { contract, reviewers, reviewState, materials, excerpt, reviewPrompt, verdict } from './reviews.mjs'
 import { decide } from './routing.mjs'
 import { existsSync,lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -73,7 +73,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const record=load(id)
     const queue=[],blocked=[]
     const tasks=validate(board()).tasks.filter(t=>t.project===id)
+    if(options.focus!==undefined)check(typeof options.focus==='string'&&record.items.some(e=>e.id===options.focus))
     for(const entry of record.items){
+      if(options.focus&&entry.id!==options.focus)continue
       const t=tasks.find(t=>t.id===entry.id)
       if(t?.status!=='waiting'||t.reason!=='Review '+entry.folder)continue
       const ctx=context(t.id)
@@ -83,6 +85,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(options.rework&&(changes||pending.length)&&(entry.revisions??0)<2)roles.push(t.owner)
       if(!roles.length){blocked.push({id:t.id,reason:'rework'});continue}
       const parents=t.after.map(dep=>tasks.find(t=>t.id===dep))
+      if(contract(t)){
+        const requirements=tasks.find(s=>s.owner==='business-analyst'&&s.status==='done'&&parents.some(p=>p.after.includes(s.id)))
+        if(requirements&&!parents.includes(requirements))parents.push(requirements)
+      }
+      const follow=options.focus&&changes&&!pending.length&&roles.includes(t.owner)
+      if(follow)roles.push(...required)
       const reason=parents.some(p=>p?.status!=='done')?'dependencies':
         !ctx.info.providers.includes('sonnet')?'provider':
         required.some(role=>!ctx.staff.get(role)?.active)||!ctx.staff.get(t.owner)?.active?'inactive':''
@@ -90,9 +98,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       for(const role of roles){
         if(queue.length>=options.claudeLimit){blocked.push({id:t.id,reason:'budget',provider:'sonnet',tier:'sensitive'});break}
         const fix=role===t.owner
-        queue.push({id:t.id,owner:role,provider:'sonnet',tier:'sensitive',review:true,fix,
-          title:t.title,after:t.after,payload:JSON.stringify({acceptance:ctx.acceptance,files:entry.files.map(f=>f.path)}),
-          fingerprint:tag([t,parents,ctx.staff.get(role),ctx.brief,ctx.acceptance])})
+        queue.push({id:t.id,owner:role,provider:'sonnet',tier:'sensitive',review:true,fix,recheck:!!follow&&!fix,
+          title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
+          fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance])})
       }
     }
     return {queue,blocked,revision:tag([id,options,queue,record.items,record.run,record.state,tasks])}
@@ -108,7 +116,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const tasks=board().tasks
       const parents=row.after.map(dep=>tasks.find(t=>t.id===dep&&t.project===id))
       ensure(!next.archived&&next.info.providers.includes('sonnet')&&
-        tag([next.task,parents,next.staff.get(row.owner),next.brief,next.acceptance])===row.fingerprint,'changed')
+        next.task.reason==='Review '+entry.folder&&tag([{...next.task,reason:undefined},parents,next.staff.get(row.owner),next.brief,next.acceptance])===row.fingerprint,'changed')
       if(existsSync(path(next.file)))localFile(next.file)
       const body=materials(id,entry,sensitive)
       const refs=parents.map(p=>{
@@ -152,7 +160,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const staff=ctx.staff.get(row.owner)
     const output=parseFiles(raw,staff.tools.includes('Write')||staff.tools.includes('Edit'),sensitive)
     if(output.files.length===1&&entry.files.length===1&&output.files[0].path==='deliverable.md'&&/\.md$/i.test(entry.files[0].path))output.files[0].path=entry.files[0].path
-    ensure(output.files.length===entry.files.length&&output.files.every(f=>entry.files.some(old=>old.path===f.path)),'file-count')
+    const added=output.files.filter(f=>!entry.files.some(old=>old.path===f.path))
+    ensure(entry.files.every(old=>output.files.some(file=>old.path===file.path))&&
+      (!added.length||(contract(ctx.task)&&added.length===1&&added[0].path==='docs/openapi.yaml')),'file-count')
     ensure(output.files.some(file=>entry.files.every((old,i)=>old.path!==file.path||readOutput(id,entry,i)!==file.content)),'unchanged')
     const saved=saveFiles(id,row.id,output.files)
     reviseTasks(data=>{
@@ -225,7 +235,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const id=scope(req)
     check(!active,409)
     const options=req.body
-    check(options&&Object.keys(options).sort().join()===(options.model==='review'?'claudeLimit,model,rework':options.model==='smart'?
+    check(options&&Object.keys(options).sort().join()===(options.model==='review'?(Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
       'claudeLimit,drafts,limit,model,opus,reuse,shared':'drafts,limit,model,reuse'))
     const {queue,blocked,revision}=plan(id,options)
     const ticket=randomUUID()

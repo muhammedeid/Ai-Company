@@ -39,6 +39,7 @@ Open Projects & rooms → Manage runs & files → Team review → Preview review
 - A shared API contract goes to backend and frontend. Schema work goes to architecture and backend. Each reviewer gets one Sonnet request with current files, acceptance criteria and prerequisite context. They use distinct role prompts on the same model.
 - The cap defaults to two calls. Approve the preview to start. Votes survive restart. Room participants and findings update as reviews run.
 - Enable revision to reserve a conditional call after the reviewers. It runs only for requested changes within the preview. Each revision creates a separate folder and requires fresh reviews. At most two revisions are generated. Previous versions remain on disk.
+- Select one delivery under Review scope to isolate a correction. Once both reviewers have voted and changes are requested, enabling revision with a cap of three can include the author and both new reviews in one preview. Sign-off lives in the office. An API contract revision may add docs/openapi.yaml while retaining all existing files.
 - Preview remaining work after reaching the cap. The complete delivery must fit the request. Long prerequisite excerpts are marked partial. Board status is provided separately from old draft labels.
 - Acceptance requires recorded approvals on this revision, completed prerequisites and unchanged files. Reviewers do not execute code or test migrations. The owner verifies real evidence before finishing.
 
