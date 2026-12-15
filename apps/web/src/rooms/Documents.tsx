@@ -67,22 +67,26 @@ function markdown(text:string){
 function html(text:string){
   const nonce=document.querySelector<HTMLMetaElement>('meta[name="preview-style"]')?.content??''
   const template=document.implementation.createHTMLDocument('').createElement('template')
-  template.innerHTML=text
+  // Chrome checks style attributes at parse time, even on inert templates.
+  // Keep their content as data until the sandbox's nonce stylesheet is built.
+  const attr='data-preview-'+crypto.randomUUID()
+  template.innerHTML=text.replace(/([\t\n\f\r /])style(?=[\t\n\f\r ]*=)/gi,(_,space)=>space+attr)
+  const restore=(s:string)=>s.replaceAll(attr,'style')
   const allowed=new Set('div section main aside article header footer nav h1 h2 h3 h4 h5 h6 span b i em strong small p br hr ul ol li table caption thead tbody tfoot tr th td pre code blockquote button label a figure figcaption details summary time mark progress'.split(' '))
   const styles=['body{font:16px/1.55 system-ui;padding:16px;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px}']
   const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
   let n=0
   function render(node:Node,depth:number):string{
     if(depth>48||++n>12000)return ''
-    if(node.nodeType===3)return escape(node.textContent??'')
+    if(node.nodeType===3)return escape(restore(node.textContent??''))
     if(node.nodeType!==1)return ''
     const el=node as Element
     const tag=el.localName
-    if(tag==='style'){styles.push(el.textContent??'');return ''}
+    if(tag==='style'){styles.push(restore(el.textContent??''));return ''}
     if(!allowed.has(tag))return ''
     const index=n
-    const style=el.getAttribute('style')
-    if(style)styles.push('[data-preview="'+index+'"]{'+style+'}')
+    const style=el.getAttribute(attr)
+    if(style)styles.push('[data-preview="'+index+'"]{'+restore(style)+'}')
     const attrs=['class','id','dir','colspan','rowspan','value','max'].filter(a=>el.hasAttribute(a)).map(a=>' '+a+'="'+escape(el.getAttribute(a)!)+'"').join('')
     return '<'+tag+attrs+' data-preview="'+index+'">'+Array.from(el.childNodes,x=>render(x,depth+1)).join('')+'</'+tag+'>'
   }

@@ -11,7 +11,7 @@ import { clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from
 const base='office/memory/private/'
 const journal=id=>base+'worker-'+id+'.json'
 const recoverable=['format','file-count','summary','readonly','content','duplicate','invalid-output']
-const errors=[...recoverable,'capacity','unsafe','path','invalid-output','provider','modified','changed','storage','limit','stopped']
+const errors=[...recoverable,'unchanged','capacity','unsafe','path','invalid-output','provider','modified','changed','storage','limit','stopped']
 function localFile(file){
   const s=lstatSync(path(file))
   ensure(s.isFile() && !s.isSymbolicLink() && s.nlink===1,'path')
@@ -109,6 +109,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const parents=row.after.map(dep=>tasks.find(t=>t.id===dep&&t.project===id))
       ensure(!next.archived&&next.info.providers.includes('sonnet')&&
         tag([next.task,parents,next.staff.get(row.owner),next.brief,next.acceptance])===row.fingerprint,'changed')
+      if(existsSync(path(next.file)))localFile(next.file)
       const body=materials(id,entry,sensitive)
       const refs=parents.map(p=>{
         const receipt=state.items.find(e=>e.id===p.id)
@@ -152,6 +153,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const output=parseFiles(raw,staff.tools.includes('Write')||staff.tools.includes('Edit'),sensitive)
     if(output.files.length===1&&entry.files.length===1&&output.files[0].path==='deliverable.md'&&/\.md$/i.test(entry.files[0].path))output.files[0].path=entry.files[0].path
     ensure(output.files.length===entry.files.length&&output.files.every(f=>entry.files.some(old=>old.path===f.path)),'file-count')
+    ensure(output.files.some(file=>entry.files.every((old,i)=>old.path!==file.path||readOutput(id,entry,i)!==file.content)),'unchanged')
     const saved=saveFiles(id,row.id,output.files)
     reviseTasks(data=>{
       const task=data.tasks.find(t=>t.id===row.id&&t.project===id)

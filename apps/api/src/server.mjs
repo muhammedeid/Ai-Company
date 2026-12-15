@@ -205,6 +205,8 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
     if (status === 'waiting' || status === 'done') {
       note = text(fields(req.body,'status','note').note,status === 'done' ? 350 : 220)
     } else fields(req.body,'status')
+    const existing=board().tasks.find(t=>t.id===id)
+    check(!(existing?.status==='waiting'&&existing.reason?.startsWith('Review projects/')),409)
     return { task:mutate(req,reply,hooks => setTask(id,status,note,hooks),id) }
   })
   app.get('/v1/approvals', () => ({ available:false, approvals:[] }))

@@ -531,7 +531,7 @@ async function check(child, { code, board, sample, set, add }) {
   await evaluate(`(() => {
     const dt=new DataTransfer()
     dt.items.add(new File(["# Requirements\\n\\nexcluded "+"release plan ".repeat(230)+"Require health checks before promotion"],"SRS.md"))
-    const html=new File(['<style>h1{color:teal}</style><h1 style="margin: 15px" onclick="bad()">Dashboard</h1><script>bad()</script><img src="https://invalid.invalid/"><a href="https://invalid.invalid/">Go</a>'],"mock.html")
+    const html=new File(['<style>h1{color:teal}</style><h1 style="margin: 15px" onclick="bad()">Dashboard</h1><div STYLE = "padding:5px"><p style="color:red">Status</p></div><script>bad()</script><img src="https://invalid.invalid/"><a href="https://invalid.invalid/">Go</a>'],"mock.html")
     Object.defineProperty(html,'webkitRelativePath',{value:'UI/mock.html'})
     dt.items.add(html)
     dt.items.add(new File(["excluded"],".env"))
@@ -554,7 +554,7 @@ async function check(child, { code, board, sample, set, add }) {
   await evaluate('el("library").querySelector(".doc-dir button").click()')
   await wait('static HTML preview',`(() => {
     const frame=el("library").querySelector("iframe")
-    return frame && frame.getAttribute("sandbox")==="" && frame.srcdoc.includes("Dashboard") && !/bad\\(|invalid.invalid|onclick|<script/i.test(frame.srcdoc)
+    return frame && frame.getAttribute("sandbox")==="" && frame.srcdoc.includes("Dashboard") && frame.srcdoc.includes("padding:5px") && frame.srcdoc.includes("color:red") && !/bad\\(|invalid.invalid|onclick|<script/i.test(frame.srcdoc)
   })()`)
   await viewport(360)
   await wait('inline style converted to nonce stylesheet',`el("library").querySelector("iframe").srcdoc.includes("margin: 15px") && !el("library").querySelector("iframe").srcdoc.includes(" style=")`)

@@ -75,6 +75,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const name=(role:string)=>data.employees.find(e=>e.id===role)?.role??role
   const why:Record<string,string>={
     rework:t('مطلوب تعديل. فعّل التصحيح أو راجع حد المحاولات','Changes required. Enable revision or check the retry limit'),
+    unchanged:t('الموظف رجّع نفس الملفات. النسخة القديمة محفوظة','No file changes. Previous delivery retained.'),
     capacity:t('وصلنا لحد المهام اللي شغالة مع بعض','Concurrent task limit reached'),
     format:t('صيغة الرد غير صالحة','Invalid response format'),
     'file-count':t('الرد لازم يحتوي من ملف لستة','Expected one to six files'),

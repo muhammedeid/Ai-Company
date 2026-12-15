@@ -32,6 +32,16 @@ Open **Project files** to inspect team deliveries by task and imported snapshots
 
 The private journal lives in `office/memory/private/worker-<project>.json`. Keep it with the board, rooms and generated folders. Editing delivered files in place invalidates integrity checks. Copy files into your working tree after review. The worker never executes, merges or deploys generated code.
 
+## Review existing deliveries
+
+Open Projects & rooms → Manage runs & files → Team review → Preview reviews. Assignments include existing deliveries awaiting review once their prerequisites are complete. The owner reviews business requirements directly.
+
+- A shared API contract goes to backend and frontend. Schema work goes to architecture and backend. Each reviewer gets one Sonnet request with current files, acceptance criteria and prerequisite context. They use distinct role prompts on the same model.
+- The cap defaults to two calls. Approve the preview to start. Votes survive restart. Room participants and findings update as reviews run.
+- Enable revision to reserve a conditional call after the reviewers. It runs only for requested changes within the preview. Each revision creates a separate folder and requires fresh reviews. At most two revisions are generated. Previous versions remain on disk.
+- Preview remaining work after reaching the cap. The complete delivery must fit the request. Long prerequisite excerpts are marked partial. Board status is provided separately from old draft labels.
+- Acceptance requires recorded approvals on this revision, completed prerequisites and unchanged files. Reviewers do not execute code or test migrations. The owner verifies real evidence before finishing.
+
 ## Starting a saved assignment
 
 - After saving a plan, open the first ready task. For an existing plan use Projects & rooms, choose the project and task, then Start task. A manually claimed task is still eligible. The board status alone is not evidence of a reply.
