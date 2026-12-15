@@ -1,0 +1,153 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
+import {cpSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,symlinkSync} from 'node:fs'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {setTimeout as delay} from 'node:timers/promises'
+import {path} from '../scripts/common.mjs'
+import {parseFiles} from '../apps/api/src/artifacts.mjs'
+
+test('reject unsafe output before any filesystem operation',()=>{
+  for(const name of ['../leak.md','C:/a.js','a\\b.txt','/root.md','NUL.txt','dir/COM1.md','.git/x.md','.env','x.exe','a:b.md','foo//bar.md','x.js.']){
+    assert.throws(()=>parseFiles(JSON.stringify({summary:'ok',files:[{path:name,content:'data'}]}),true,()=>false),name)
+  }
+  const unsafe=content=>JSON.stringify({summary:'ok',files:[{path:'x.ts',content}]})
+  assert.throws(()=>parseFiles(unsafe('npm run test'),false,()=>false))
+  assert.throws(()=>parseFiles(unsafe('password = value'),true,()=>false))
+  assert.throws(()=>parseFiles(unsafe('private'),true,s=>s.includes('private')))
+})
+
+async function fixture(t){
+  const root=mkdtempSync(path('worker-'))
+  const env={...process.env}
+  let api
+  t.after(async()=>{
+    process.env=env
+    try{await api?.close()}finally{rmSync(root,{recursive:true,force:true})}
+  })
+  for(const file of ['apps/api/src','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills']){
+    cpSync(path(file),join(root,file),{recursive:true})
+  }
+  mkdirSync(join(root,'office/board'))
+  const tasks=['business-analyst','backend-developer','qa-engineer'].map((owner,i)=>({
+    id:'T00'+(i+1),project:'monitor',owner,title:'Task '+i,status:i?'todo':'doing',
+    after:i?['T00'+i]:[],route:'claude-standard',modelId:'sonnet',acceptance:'Review draft',rationale:'Testing'
+  }))
+  const seed=join(root,'office/board/tasks.json')
+  writeFileSync(seed,JSON.stringify({version:1,projects:[{id:'monitor',brief:'DevOps status'}],tasks}))
+  const load=file=>import(pathToFileURL(join(root,file)).href)
+  const flow=await load('scripts/workflow.mjs')
+  flow.initializeWorkspace()
+  const cli=join(root,process.platform==='win32'?'claude.exe':'claude')
+  writeFileSync(cli,'fake')
+  process.env.AI_COMPANY_ENABLE_CLAUDE='1'
+  process.env.AI_COMPANY_CLAUDE_PATH=cli
+  const token=randomBytes(32).toString('hex')
+  const headers={host:'127.0.0.1:4317',authorization:'Bearer '+token}
+  const calls=[]
+  const behavior={respond:async input=>input.includes('Role: qa-engineer')?
+    {summary:'Test plan',files:[{path:'check.md',content:'Test health endpoint'}]}:
+    {summary:'Status API',files:[{path:'src/status.ts',content:'export const ready=true'}]}}
+  const executeClaude=async (_,args,opts,input)=>{
+    if(args[0]==='auth')return {loggedIn:true,authMethod:'claude.ai'}
+    calls.push(input)
+    return {type:'result',subtype:'success',is_error:false,result:JSON.stringify(await behavior.respond(input))}
+  }
+  const {buildApi}=await load('apps/api/src/server.mjs')
+  const open=()=>buildApi({token,executeClaude})
+  api=open()
+  const url='/v1/worker/monitor'
+  const get=async(route='')=>(await api.inject({method:'GET',url:url+route,headers})).json()
+  const post=(route,payload)=>api.inject({method:'POST',url:url+route,headers,payload})
+  const preview=async(opts={})=>(await post('/preview',{model:'planned',reuse:true,drafts:true,limit:3,...opts})).json()
+  const start=ticket=>post('/start',{ticket,consent:true})
+  const finish=async()=>{
+    for(let i=0;i<160;i++){const current=await get();if(!current.occupied)return current;await delay(20)}
+    throw Error('Worker did not settle')
+  }
+  const room={lead:'business-analyst',participants:['business-analyst'],events:[
+    {kind:'assignment',actor:'Owner',text:'Requirements',at:0},
+    {kind:'reply',actor:'business-analyst',text:'# SRS · المتطلبات',at:1}
+  ]}
+  writeFileSync(join(root,'office/memory/private/room-monitor-T001.json'),JSON.stringify(room))
+  return {flow,root,calls,get,post,start,finish,seed,preview,behavior,reopen:async()=>{await api.close();api=open()}}
+}
+
+test('approved batch saves an existing SRS, hands it off, writes code and survives restart',async t=>{
+  const {flow,root,calls,get,post,start,finish,seed,preview,reopen}=await fixture(t)
+  assert.equal((await preview({drafts:false})).queue.length,1)
+  const p=await preview()
+  assert.equal(p.queue.length,3)
+  assert.equal(p.queue[0].provider,'saved')
+  assert.equal(calls.length,0)
+  assert.equal((await post('/start',{ticket:p.ticket,consent:false})).statusCode,403)
+  assert.equal((await start(p.ticket)).statusCode,202)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  assert.equal(result.calls,2)
+  assert.equal(calls.length,2)
+  assert.match(calls[0],/المتطلبات/)
+  assert.match(calls[1],/export const ready/)
+  assert.equal((await start(p.ticket)).statusCode,403)
+  const [first,second]=result.items
+  assert.equal(readFileSync(join(root,first.folder,'SRS.md'),'utf8'),'# SRS · المتطلبات')
+  assert.equal(readFileSync(join(root,second.folder,'src/status.ts'),'utf8'),'export const ready=true')
+  assert.ok(flow.board().tasks.every(t=>t.status==='waiting'))
+  assert.equal(JSON.parse(readFileSync(seed,'utf8')).tasks[0].status,'doing')
+  await reopen()
+  assert.equal((await get('/files/T001/0')).content,'# SRS · المتطلبات')
+  assert.equal((await preview()).queue.length,0)
+  const accept=e=>post('/accept',{task:e.id,folder:e.folder,approved:true})
+  assert.equal((await accept(second)).statusCode,409)
+  assert.equal((await accept(first)).statusCode,200)
+  assert.equal(flow.board().tasks[0].status,'done')
+  writeFileSync(join(root,second.folder,'src/status.ts'),'edited')
+  assert.equal((await accept(second)).statusCode,409)
+  assert.equal((await get('/files/T002/0')).content,undefined)
+})
+
+test('stop during a provider request discards its late output, resume skips delivered work',async t=>{
+  const {calls,behavior,preview,start,get,finish,post}=await fixture(t)
+  let release
+  const original=behavior.respond
+  behavior.respond=()=>new Promise(resolve=>{release=resolve})
+  await start((await preview()).ticket)
+  for(let i=0;i<100&&!release;i++)await delay(15)
+  assert.ok(release)
+  const current=await get()
+  assert.equal((await post('/stop',{run:current.run})).statusCode,200)
+  release(await original(''))
+  const result=await finish()
+  assert.equal(result.state,'stopped')
+  assert.equal(result.items.length,1)
+  assert.equal(calls.length,1)
+  behavior.respond=original
+  const resume=await preview({limit:1})
+  assert.equal(resume.queue[0].id,'T002')
+  await start(resume.ticket)
+  assert.equal((await finish()).items.length,2)
+})
+
+test('stale approval and unsafe generated paths never change the board',async t=>{
+  const {root,flow,behavior,preview,start,finish}=await fixture(t)
+  const p=await preview()
+  flow.setTask('T003','waiting','Manual hold')
+  assert.equal((await start(p.ticket)).statusCode,412)
+  behavior.respond=async()=>({summary:'Oops',files:[{path:'../escape.md',content:'bad'}]})
+  await start((await preview({reuse:false})).ticket)
+  assert.equal((await finish()).state,'failed')
+  assert.equal(flow.board().tasks[0].status,'doing')
+  assert.ok(!existsSync(join(root,'projects')))
+})
+
+test('reject linked project folders before writing',async t=>{
+  const {root,preview,start,finish,flow}=await fixture(t)
+  mkdirSync(join(root,'projects'))
+  mkdirSync(join(root,'outside'))
+  symlinkSync(join(root,'outside'),join(root,'projects/monitor'),'junction')
+  await start((await preview()).ticket)
+  assert.equal((await finish()).state,'failed')
+  assert.equal(flow.board().tasks[0].status,'doing')
+  assert.ok(!existsSync(join(root,'outside/generated')))
+})

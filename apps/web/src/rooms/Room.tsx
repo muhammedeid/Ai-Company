@@ -93,7 +93,7 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
     handoff:t('تسليم قيادة الغرفة','Hand off room lead'),manual:t('رد منسوخ','Pasted reply'),
     ask:t('اسأل موظف','Ask employee'),review:t('طلب مراجعة','Request review')
   }
-  const events:Record<string,string>={...labels,start:t('بدء المهمة','Start task'),assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
+  const events:Record<string,string>={...labels,delivery:t('ملفات للمراجعة','Files ready for review'),start:t('بدء المهمة','Start task'),assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
   const name=(id:string)=>id==='Owner'?t('المالك','Owner'):data.employees.find(e=>e.id===id)?.role??id
   const people=room?.participants??[]
   const [first,turn]=useState(0)

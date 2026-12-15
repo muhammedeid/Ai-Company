@@ -1,3 +1,4 @@
+import { registerWorker } from './worker.mjs'
 import { existsSync, mkdirSync, lstatSync } from 'node:fs'
 import { change, company, json, path, read } from '../../../scripts/common.mjs'
 import { board, validate, setTask } from '../../../scripts/workflow.mjs'
@@ -120,6 +121,8 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     return { task, acceptance, brief, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start } }
   }
 
+  const workerBusy=registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied:()=>busy||checking})
+
   async function submit(req, preview) {
     const body = req.body
     check(body && Object.keys(body).length === 7 && Object.hasOwn(body,'consent') &&
@@ -164,7 +167,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
         if (previews.size > 32) previews.delete(previews.values().next().value)
         return { prompt:full, omitted:prepared.omitted, latestReplyMissing:prepared.latestReplyMissing }
       }
-      check(!busy && !checking,409)
+      check(!busy && !checking && !workerBusy(),409)
       check(remaining > 0,429)
       check(previews.delete(ticket),403)
       busy = true

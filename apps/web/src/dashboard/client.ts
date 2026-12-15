@@ -1,3 +1,4 @@
+import type {WorkerService} from '../rooms/Worker'
 import type {RoomService,RoomPreview} from '../rooms/Room'
 export type Project={id:string;brief:string;name?:string;repo?:string;archived?:boolean}
 export type Membership={id:string;participants:string[];lead:string}
@@ -22,6 +23,7 @@ export type PlanTask={
 export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
 export type RevisionPlan={changes:{task:Task;previous:Task|null}[];revision:string}
 export interface Client {
+ worker?:WorkerService
  reviewPlan?(id:string,approval:string,tag:string):Promise<RevisionPlan>
  rooms?:RoomService
  memberships?():Promise<Membership[]>
@@ -49,7 +51,14 @@ async function request<T>(path:string,token:string,method='GET',body?:object,tag
 export async function connect(code:string):Promise<Client>{
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
+ const base=(id:string)=>'/v1/worker/'+encodeURIComponent(id)
  return {
+ worker:{
+   async status(id){return (await request<Awaited<ReturnType<WorkerService['status']>>>(base(id),token)).data},
+   async preview(id,config){return (await request<Awaited<ReturnType<WorkerService['preview']>>>(base(id)+'/preview',token,'POST',config)).data},
+   async action(id,action,body){return (await request<Awaited<ReturnType<WorkerService['status']>>>(base(id)+'/'+action,token,'POST',body)).data},
+   async file(id,task,index){return (await request<{content:string}>(base(id)+'/files/'+encodeURIComponent(task)+'/'+index,token)).data.content}
+ },
  rooms:{
    async checkLogin(){return (await request<{status:Awaited<ReturnType<RoomService['checkLogin']>>}>('/v1/providers/claude/check',token,'POST',{})).data.status},
    async info(id){return (await request<Awaited<ReturnType<RoomService['info']>>>('/v1/rooms/'+encodeURIComponent(id),token)).data},

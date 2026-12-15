@@ -1,0 +1,15 @@
+.worker,.worker fieldset,.worker-item,.worker-list{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;min-width:0}
+.worker,.worker-item{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px}
+.worker-head,.worker-fields{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.worker-fields label{flex:1 1 170px}
+.worker-head>div{display:grid;gap:4px;margin-inline-end:auto}
+.worker-head span,.worker small{color:var(--muted);font-size:.9rem}
+.worker strong{color:var(--accent)}
+.worker button:not(.primary){background:var(--soft);color:var(--accent);border:1px solid var(--line)}
+.worker .worker-choice{display:flex;align-items:center;gap:10px;font-weight:500}
+.worker-choice input[type=checkbox]{flex:0 0 20px;width:20px;min-height:20px;height:20px;accent-color:var(--accent)}
+.worker-list,.worker pre{background:var(--soft);padding:12px;border-radius:12px}
+.worker pre{max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:400 .91rem/1.65 monospace;margin:0}
+.worker code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.87rem}
+.worker-item{border-inline-start:4px solid var(--accent)}
+@media(max-width:520px){.worker,.worker-item{padding:11px}.worker-head button{flex:1 1 auto}}
