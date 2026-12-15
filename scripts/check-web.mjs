@@ -135,7 +135,7 @@ async function check(child, { code, board, sample }) {
     })`)
   }
   const shot = async (name, safe) => {
-    if (process.env.VISUAL_CHECK !== '1') return
+    if (process.env.VISUAL_CHECK !== '1' || !name.startsWith('scroll')) return
     await wait('safe screenshot', safe)
     const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
     for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))
@@ -250,6 +250,24 @@ async function check(child, { code, board, sample }) {
     })()`)
   }
   await click('theme')
+  const checkScroll = async (direction,person) => {
+    await click('edit-'+person)
+    await viewport(960,390)
+    await profileFits()
+    const body = 'document.querySelector(".profile-body")'
+    await wait('real profile overflow '+direction,`${body}.scrollHeight > ${body}.clientHeight + 16 && getComputedStyle(${body}).direction === "${direction}"`)
+    await wait('custom scrollbar '+direction,`getComputedStyle(${body},"::-webkit-scrollbar-button").display==="none" && getComputedStyle(${body},"::-webkit-scrollbar-thumb").borderTopLeftRadius!=="0px" && getComputedStyle(${body}).scrollbarWidth==="auto"`)
+    await evaluate(`${body}.scrollTop=12`)
+    await wait('scroll profile '+direction,`${body}.scrollTop>0 && document.querySelector('dialog[open]').scrollTop===0`)
+    await shot('scroll-'+direction,'!!el("profile-name") && !el("code")')
+    await evaluate(`${body}.scrollTop=${body}.scrollHeight`)
+    await wait('end of profile '+direction,`Math.abs(${body}.scrollHeight-${body}.clientHeight-${body}.scrollTop)<2`)
+    await profileFits()
+    await dismiss()
+  }
+  await click('lang')
+  await checkScroll('ltr','business-analyst')
+  await click('lang')
   await click('edit-code-reviewer')
   await viewport(1918,853)
   await shot('profile','!!el("profile-name") && !el("code")')
@@ -267,6 +285,7 @@ async function check(child, { code, board, sample }) {
   await profileFits()
   await dismiss()
   await click('theme')
+  await checkScroll('rtl','code-reviewer')
   await click('edit-qa-engineer')
   await viewport(320,640)
   await profileFits()

@@ -7,6 +7,8 @@
 - Delegate independent pieces to specialists within the configured concurrency and cost limits. Use a separate reviewer. Use a skill for repeatable work and a script for deterministic work. Never retry indefinitely.
 - When the owner corrects you or says always or never, record the dated lesson in office/learning/LEARNINGS.md and update the relevant rule here, role in office/agents or step in office/skills in the same turn. Run node scripts/sync.mjs after source edits.
 
+- For UI changes involving scrolling, inspect a genuinely overflowing case in both text directions. Keep the scrollbar usable and visually consistent across the office.
+
 ## Board
 
 Only use node scripts/board.mjs to change tasks. Never edit office/board/tasks.json directly. Use list, add ROLE "Title", set ID doing, set ID waiting "Reason", set ID todo or done ID "One-line result and evidence". A coordinator handles updates for read-only agents. Claim before working. Never mark untested work done. Read only the assigned brief, role, skill and necessary files.

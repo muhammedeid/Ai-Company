@@ -12,6 +12,7 @@ import './dashboard/styles.css'
 import './work/work.css'
 import {Team} from './employees/Team'
 import './shell.css'
+import './scrollbars.css'
 
 function useAction(t:Translate){
  const [busy,wait]=useState(false)

@@ -1,0 +1,29 @@
+/* Keep native scrollbars for touch and forced-color users. */
+@media (forced-colors:none) and (not (pointer:coarse)) {
+  :root {--scroll-thumb:#668783; --scroll-hover:#39756e}
+  :root[data-theme=dark] {--scroll-thumb:#709e99; --scroll-hover:#93c8be}
+
+  /* Chrome also supports scrollbar-width and scrollbar-color.
+     Non-auto values would override its custom scrollbar parts. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {scrollbar-width:thin; scrollbar-color:var(--scroll-thumb) transparent}
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar {width:12px; height:12px; background:transparent}
+    ::-webkit-scrollbar-button {display:none; width:0; height:0}
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner {background:transparent}
+    ::-webkit-scrollbar-track:vertical {margin:6px 0}
+    ::-webkit-scrollbar-track:horizontal {margin:0 6px}
+
+    /* The transparent border keeps the full 12px draggable. */
+    ::-webkit-scrollbar-thumb {
+      border:3px solid transparent;
+      border-radius:999px;
+      background-color:var(--scroll-thumb);
+      background-clip:padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {background-color:var(--scroll-hover)}
+    ::-webkit-scrollbar-thumb:active {background-color:var(--accent)}
+  }
+}

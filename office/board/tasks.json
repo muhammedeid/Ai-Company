@@ -543,6 +543,14 @@
       "after": [],
       "status": "done",
       "result": "CI 49497622518 passed 150 tests per OS. Chrome verified three panels without scroll at 1918x853, fixed actions at short heights and edits retained across tabs."
+    },
+    {
+      "id": "T018",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Style scrollbars across the office and verify actual overflow in both directions.",
+      "after": [],
+      "status": "doing"
     }
   ]
 }
