@@ -22,6 +22,20 @@ function safeName(name){
       !device.test(s) && !/^(node_modules|bin|obj|autorun|desktop\.ini|secrets?|credentials|appsettings\.production\.json)$/i.test(s))
 }
 
+// The short summary is display metadata. Validate text before shortening it
+// so a sensitive suffix cannot be hidden beyond the card's character limit.
+function handoff(value,sensitive){
+  const text=typeof value==='string'?value:
+    Array.isArray(value)&&value.every(v=>typeof v==='string')?value.join('\n'):''
+  ensure(clean(text,sensitive),'unsafe')
+  const line=text.replace(/\s+/gu,' ').trim()
+  if(!line)return {summary:'Draft files ready for review. Verify changes and test results.'}
+  ensure(clean(line,sensitive),'unsafe')
+  if(line.length<=420)return {summary:line}
+  const brief=line.slice(0,419).replace(/[\uD800-\uDBFF]$/u,'').trimEnd()+'…'
+  return {summary:brief,summaryDetail:text.trim()}
+}
+
 export function parseFiles(raw,canWrite,sensitive){
   ensure(clean(raw,sensitive),'unsafe')
   const text=raw.trim()
@@ -36,19 +50,18 @@ export function parseFiles(raw,canWrite,sensitive){
   }
   ensure(obj&&typeof obj==='object'&&!Array.isArray(obj),'format')
   ensure(Array.isArray(obj.files)&&obj.files.length>0&&obj.files.length<=6,'file-count')
-  if(obj.summary==null||obj.summary==='')obj.summary='Draft files ready for review.'
-  ensure(typeof obj.summary==='string' && obj.summary.trim() && obj.summary.length<=420,'summary')
+  const notes=handoff(obj.summary,sensitive)
   const names=new Set()
   for(const item of obj.files){
     ensure(item && safeName(item.path),'path')
     ensure(canWrite||/\.(md|markdown|txt)$/i.test(item.path),'readonly')
     ensure(typeof item.content==='string' && item.content.trim() && item.content.length<=8000,'content')
-    ensure(clean(item.content,sensitive)&&clean(item.path,sensitive)&&clean(obj.summary,sensitive),'unsafe')
+    ensure(clean(item.content,sensitive)&&clean(item.path,sensitive),'unsafe')
     const key=item.path.toLowerCase()
     ensure(![...names].some(n=>key===n||key.startsWith(n+'/')||n.startsWith(key+'/')),'duplicate')
     names.add(key)
   }
-  return obj
+  return {...notes,files:obj.files}
 }
 
 // Never accept a directory from the request, follow a link/junction or replace a file.

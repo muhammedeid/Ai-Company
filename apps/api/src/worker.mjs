@@ -170,7 +170,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       ensure(tag(task)===tag(ctx.task),'changed')
       task.reason='Review '+saved.folder
     },{before(){},after(){}})
-    Object.assign(entry,saved,{revisions:(entry.revisions??0)+1,summary:output.summary,provider:'sonnet',at:Date.now(),votes:[],signature:''})
+    Object.assign(entry,saved,{revisions:(entry.revisions??0)+1,summary:output.summary,summaryDetail:output.summaryDetail,provider:'sonnet',at:Date.now(),votes:[],signature:''})
     persist(id,state)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder,row.owner)
   }
@@ -296,7 +296,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       check(t.after.every(x=>data.tasks.some(d=>d.id===x&&d.status==='done')),409)
       for(const [i] of entry.files.entries())try{readOutput(id,entry,i)}catch{check(false,409)}
       t.status='done'
-      t.result='Owner accepted '+entry.folder+' · '+entry.summary.slice(0,150)
+      t.result='Owner accepted '+entry.folder+' · '+entry.summary.replace(/\s+/gu,' ').slice(0,150).replace(/[\uD800-\uDBFF]$/u,'')
       delete t.reason
     },{before(){},after(){}})
     return status(id)
@@ -410,7 +410,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           after(data){
             current()
             const saved=saveFiles(id,item.id,output.files)
-            receipt={...saved,id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,at:Date.now()}
+            receipt={...saved,id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,at:Date.now()}
             data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
             change(ctx.file,room=>{
               for(const role of reviewers(ctx.task))if(!room.participants.includes(role))room.participants.push(role)

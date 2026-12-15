@@ -408,3 +408,52 @@ test('failed frontend review stays pending without repeating backend, triggering
   assert.equal(result.items[0].folder,first.folder)
   assert.deepEqual(result.items[0].votes.map(v=>v.role),['backend-developer','frontend-developer'])
 })
+
+test('delivery notes are optional, unicode-safe, and cannot bypass content checks',()=>{
+  const parse=(summary,path='docs/review.md')=>parseFiles(JSON.stringify({
+    summary,summaryDetail:'untrusted metadata',files:[{path,content:'Draft'}]
+  }),true,()=>false)
+  for(const value of [null,undefined,'   ',{},42,[]]){
+    assert.match(parse(value).summary,/ready for review/)
+    assert.equal(parse(value).summaryDetail,undefined)
+  }
+  assert.equal(parse(['Plan','Review']).summary,'Plan Review')
+  const note='a'.repeat(418)+'🙂 Verify restore before deployment'
+  const result=parse(note)
+  assert.equal(result.summaryDetail,note)
+  assert.equal(result.summary,'a'.repeat(418)+'…')
+  assert.throws(()=>parse(note+' password = value'),/unsafe/)
+  assert.throws(()=>parse(note,'../escape.md'),/path/)
+})
+
+test('database revision preserves four files and long notes in one call across restart',async t=>{
+  const {flow,behavior,preview,start,finish,post,get,reopen,calls}=await fixture(t)
+  flow.reviseTasks(data=>{data.tasks[1].owner='database-engineer'},{before(){},after(){}})
+  await start((await preview({limit:1})).ticket)
+  const first=(await finish()).items[0]
+  await post('/accept',{task:first.id,folder:first.folder,approved:true})
+  const paths=['db/002_notify_rbac_down.sql','db/002_notify_rbac_up.sql','db/test_002.sql','docs/db-migration-notes.md']
+  const files=version=>paths.map(path=>({path,content:'-- mock '+version+' '+path}))
+  behavior.respond=async()=>({files:files('original'),summary:'Draft'})
+  await start((await preview({limit:1})).ticket)
+  const old=(await finish()).items[1]
+  const review=async (cap,rework)=>(await post('/preview',{model:'review',focus:old.id,claudeLimit:cap,rework})).json()
+  behavior.respond=async input=>({verdict:input.startsWith('Role: backend-developer')?'changes':'approve',finding:'Align migration notes.'})
+  await start((await review(2,false)).ticket)
+  assert.equal((await finish()).items[1].changes,true)
+  const summary='Migration 002. '.repeat(36)+'\nNot executed. Verify recovery on disposable data.'
+  behavior.respond=async()=>({summary,files:files('updated')})
+  const before=calls.length
+  await start((await review(1,true)).ticket)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  assert.equal(calls.length-before,1)
+  await reopen()
+  const revised=(await get()).items[1]
+  assert.notEqual(revised.folder,old.folder)
+  assert.deepEqual(revised.files,paths)
+  assert.equal(revised.votes.length,0)
+  assert.ok(revised.summary.length<=420)
+  assert.equal(revised.summaryDetail,summary)
+  for(const [i,path] of paths.entries())assert.equal((await get('/files/T002/'+i)).content,'-- mock updated '+path)
+})

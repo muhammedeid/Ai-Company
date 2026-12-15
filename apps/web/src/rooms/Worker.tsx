@@ -6,7 +6,7 @@ import './worker.css'
 
 type Config={focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;provider:string;owner:string}
+type Delivery={required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
 export type WorkerService={
@@ -84,7 +84,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     'review-length':t('تعليق المراجع تجاوز ٢٠٠٠ حرف.','Review exceeds 2,000 characters.'),
     format:t('صيغة الرد غير صالحة','Invalid response format'),
     'file-count':t('الرد لازم يحتوي من ملف لستة','Expected one to six files'),
-    summary:t('ملخص التسليم ناقص أو طويل','Invalid delivery summary'),
+    summary:t('التشغيل السابق رفض الملخص. النسخة المحفوظة لم تتغيّر.','Previous run rejected the summary. Saved files are unchanged.'),
     content:t('محتوى ملف ناقص أو أكبر من الحد','Empty or oversized file'),
     readonly:t('الموظف مسموح له بتقرير نصي بس','Role restricted to text reports'),
     duplicate:t('أسماء الملفات متعارضة','Conflicting filenames'),
@@ -186,6 +186,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
           {entry.tier&&<small>{tiers[entry.tier]}</small>}
           <div dir="auto">{entry.summary}</div>
+          {entry.summaryDetail&&<details><summary>{t('عرض الملخص كامل','Full delivery summary')}</summary><pre dir="auto">{entry.summaryDetail}</pre></details>}
           {!!entry.required.length&&task?.status==='waiting'&&<div className="smart-policy">
             <strong>{t('المراجعين','Reviewers')}</strong>
             {entry.required.map(role=>{
