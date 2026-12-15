@@ -39,7 +39,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout((path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 120000 : 15000),
+ const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path==='/v1/providers/claude/check'?45000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}

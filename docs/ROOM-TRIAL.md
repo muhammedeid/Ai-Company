@@ -18,6 +18,14 @@ Without a provider, use Pasted reply to supply a synthetic answer for step 6. Pr
 
 ## If sign-in fails
 
+In a second CMD window in the same checkout run `npm run check:claude`. Use the same Windows profile and any executable override used at startup. It prints a numeric version and a status code for the configured native binary. It does not call a model. If you share the result, copy only the line beginning with `Claude Code |`.
+
+- update-required — the detected version predates restricted mode. Update the native CLI, then check again.
+- unsupported-options — the sign-in command rejected both placements of the same safety flags. Check the configured binary. Model requests retain all restrictions.
+- launch-failed or timeout — verify the executable can run as this user and finishes within 20 seconds.
+- cli-error or invalid-response — inspect `claude auth status` locally. Do not post its output.
+
+
 - Disabled — stop the server and use `npm run start:claude`.
 - Missing — use `where claude.exe` in CMD. Set `AI_COMPANY_CLAUDE_PATH` to the absolute trusted native executable before starting. A shell wrapper or a link is not accepted.
 - Signed out — run `claude auth login` under the same Windows profile and recheck.

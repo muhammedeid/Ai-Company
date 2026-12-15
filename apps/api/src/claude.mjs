@@ -1,9 +1,14 @@
 import { execFile } from 'node:child_process'
 import { lstatSync, mkdtempSync, rmdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 
 const aliases = ['sonnet','haiku','opus']
+
+export function enableClaude() {
+  process.env.AI_COMPANY_CLAUDE_PATH ||= join(homedir(),'.local','bin',process.platform==='win32'?'claude.exe':'claude')
+  process.env.AI_COMPANY_ENABLE_CLAUDE='1'
+}
 
 function executable() {
   const file = process.env.AI_COMPANY_CLAUDE_PATH
@@ -20,16 +25,25 @@ export function claudeModel(a) {
   return aliases.includes(model) && executable() ? model : null
 }
 
+class CheckFailure extends Error {}
+
 function run(file, args, options, input) {
   return new Promise((resolve, reject) => {
-    const child = execFile(file, args, options, (err, stdout) => {
+    const child = execFile(file, args, options, (err, stdout, stderr) => {
+      stdout = stdout.trim()
+      if (err?.killed) return reject(new CheckFailure('timeout'))
+      if (err && typeof err.code === 'string') return reject(new CheckFailure('launch-failed'))
       if (err) {
-        if (args[0] === 'auth' && err.code === 1 && !err.killed) {
+        if (args.includes('auth') && err.code === 1) {
           try { if (JSON.parse(stdout)?.loggedIn === false) return resolve({ loggedIn:false }) } catch {}
         }
-        return reject(new Error('Claude unavailable'))
+        if (/unknown option|unrecognized option|unexpected argument|unknown argument/i.test(stderr)) {
+          return reject(new CheckFailure('unsupported-options'))
+        }
+        return reject(new CheckFailure('cli-error'))
       }
-      try { resolve(JSON.parse(stdout)) } catch { reject(new Error('Invalid Claude output')) }
+      if (args[0] === '--version') return resolve(stdout)
+      try { resolve(JSON.parse(stdout)) } catch { reject(new CheckFailure('invalid-response')) }
     })
     child.stdin?.on('error', () => child.kill('SIGKILL'))
     child.stdin?.end(input)
@@ -42,7 +56,7 @@ async function inWorkspace(action) {
   for (const key of ['HOME','USERPROFILE','SystemRoot','LOCALAPPDATA','APPDATA','TMP','TEMP','LANG']) {
     if (process.env[key]) env[key] = process.env[key]
   }
-  const opts = { cwd, env, shell:false, windowsHide:true, timeout:10000, killSignal:'SIGKILL',
+  const opts = { cwd, env, shell:false, windowsHide:true, timeout:20000, killSignal:'SIGKILL',
     encoding:'utf8', maxBuffer:65536 }
   try { return await action(opts) }
   finally {
@@ -52,9 +66,17 @@ async function inWorkspace(action) {
 }
 
 async function login(file, opts, execute) {
-  const auth = await execute(file,['auth','status','--safe-mode','--restricted'],opts,'')
+  const flags = ['--safe-mode','--restricted']
+  let auth
+  try {
+    auth = await execute(file,['auth','status',...flags],opts,'')
+  } catch (err) {
+    // Some command parsers accept global options only before the subcommand.
+    if (!(err instanceof CheckFailure) || err.message !== 'unsupported-options') throw err
+    auth = await execute(file,[...flags,'auth','status'],opts,'')
+  }
   if (auth?.loggedIn === false) return 'signed-out'
-  if (auth?.loggedIn !== true || typeof auth.authMethod !== 'string') return 'unavailable'
+  if (auth?.loggedIn !== true || typeof auth.authMethod !== 'string') return 'invalid-response'
   return auth.authMethod === 'claude.ai' ? 'signed-in' : 'other-auth'
 }
 
@@ -64,7 +86,27 @@ export async function checkClaudeLogin(execute = run) {
   const file = executable()
   if (!file) return 'missing'
   try { return await inWorkspace(opts => login(file,opts,execute)) }
-  catch { return 'unavailable' }
+  catch (err) { return err instanceof CheckFailure ? err.message : 'unavailable' }
+}
+
+// Emit only the numeric version of the exact executable used by the office.
+export async function diagnoseClaude() {
+  const file = executable()
+  if (!file) return { version:null, status:'missing' }
+  let version = null
+  try {
+    const output = await inWorkspace(opts => run(file,['--version'],opts,''))
+    version = /^(?:v)?(\d{1,5}\.\d{1,5}\.\d{1,5})\b/.exec(output)?.[1] ?? null
+    if (version) {
+      const [major,minor,patch] = version.split('.').map(Number)
+      if (major < 2 || (major === 2 && (minor < 1 || (minor === 1 && patch < 248)))) {
+        return { version, status:'update-required' }
+      }
+    }
+  } catch (err) {
+    return { version, status:err instanceof CheckFailure ? err.message : 'unavailable' }
+  }
+  return { version, status:await checkClaudeLogin() }
 }
 
 // The native CLI owns authentication. Never forward the office environment,

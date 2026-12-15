@@ -1,5 +1,4 @@
-import { homedir } from 'node:os'
-import { claudeModel } from './claude.mjs'
+import { claudeModel, enableClaude } from './claude.mjs'
 import { initializeWorkspace } from '../../../scripts/workflow.mjs'
 import Fastify from 'fastify'
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
@@ -124,8 +123,7 @@ export function buildOffice({ dist = web, token, showCode, now = Date.now } = {}
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if(process.argv.includes('--claude')){
-    process.env.AI_COMPANY_CLAUDE_PATH ||= join(homedir(),'.local','bin',process.platform==='win32'?'claude.exe':'claude')
-    process.env.AI_COMPANY_ENABLE_CLAUDE='1'
+    enableClaude()
     console.log(claudeModel({active:true,route:'claude-standard',modelId:'sonnet'})
       ? 'Claude CLI found. Login is checked before sending. Check subscription limits and turn off extra usage.'
       : 'Claude CLI unavailable. Set AI_COMPANY_CLAUDE_PATH to the trusted native executable and restart. Manual mode available.')

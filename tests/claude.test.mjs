@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { checkClaudeLogin, claudeModel, completeClaude } from '../apps/api/src/claude.mjs'
+import { diagnoseClaude, checkClaudeLogin, claudeModel, completeClaude } from '../apps/api/src/claude.mjs'
 
 test('Claude requires opt-in, subscription, valid alias and per-message consent', async t => {
   const root = mkdtempSync(join(tmpdir(),'office-fake-'))
@@ -20,6 +20,30 @@ test('Claude requires opt-in, subscription, valid alias and per-message consent'
     process.env[key] = value
   }
   t.after(() => rmSync(root,{ recursive:true, force:true }))
+  if (process.platform !== 'win32') {
+    const { chmodSync } = await import('node:fs')
+    const install = body => {
+      writeFileSync(file,'#!/bin/sh\n'+body+'\n')
+      chmodSync(file,0o700)
+    }
+    install('echo "2.1.247 (Claude Code)"')
+    assert.deepEqual(await diagnoseClaude(),{version:'2.1.247',status:'update-required'})
+    install(`case "$*" in
+      --version) echo '2.1.300 (Claude Code)' ;;
+      'auth status --safe-mode --restricted') echo 'unknown option' >&2; exit 1 ;;
+      '--safe-mode --restricted auth status') echo '{"loggedIn":true,"authMethod":"claude.ai","email":"private"}' ;;
+      *) exit 2 ;;
+    esac`)
+    assert.deepEqual(await diagnoseClaude(),{version:'2.1.300',status:'signed-in'})
+    install(`echo '{"loggedIn":false}'; exit 1`)
+    assert.equal(await checkClaudeLogin(),'signed-out')
+    install('echo "unknown option" >&2; exit 1')
+    assert.equal(await checkClaudeLogin(),'unsupported-options')
+    install('echo private >&2; exit 2')
+    assert.equal(await checkClaudeLogin(),'cli-error')
+    install('echo "invalid"')
+    assert.equal(await checkClaudeLogin(),'invalid-response')
+  }
   const a = { active:true, route:'claude-standard', modelId:'' }
   const input = { prompt:'--model other & echo hello', modelId:'sonnet', consent:true }
   const calls = []
@@ -39,7 +63,7 @@ test('Claude requires opt-in, subscription, valid alias and per-message consent'
   process.env.AI_COMPANY_CLAUDE_PATH = file
   for(const [auth,status] of [
     [{loggedIn:false},'signed-out'],[{loggedIn:true,authMethod:'api_key'},'other-auth'],
-    [{loggedIn:true,authMethod:'claude.ai',email:'ignored'},'signed-in'],[{},'unavailable']
+    [{loggedIn:true,authMethod:'claude.ai',email:'ignored'},'signed-in'],[{},'invalid-response']
   ]) {
     const checks=[]
     assert.equal(await checkClaudeLogin(async (_,args,opts,stdin)=>{
