@@ -34,6 +34,7 @@ export function PlanReview({id,tag,t,review,refresh}:Props){
           <div dir="auto">{task.title}</div>
           {previous&&<small>{t('قبل','Before')} · <bdi>{previous.after.join(', ')||'—'} / {previous.modelId||previous.route}</bdi></small>}
           <small>{t('يعتمد على','Depends on')} · <bdi>{task.after.join(', ')||'—'}</bdi> · <bdi>{task.route} / {task.modelId}</bdi></small>
+          {previous&&previous.acceptance!==task.acceptance&&<small>{t('معيار القبول السابق','Previous acceptance')} · <bdi>{previous.acceptance}</bdi></small>}
           <div dir="auto">{task.acceptance}</div>
           <small dir="auto">{task.rationale}</small>
         </article>)}

@@ -451,6 +451,7 @@ async function check(child, { code, board, sample, set, add }) {
   await click('plan-review')
   await wait('review dialog','el("plan-diff")?.closest("dialog")?.open')
   await click('plan-close')
+  await wait('kickoff retained after refresh','!!el("start-evidence") && !el("task-start")')
   await click('board')
   await click('task-'+planned[0].id)
   await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')

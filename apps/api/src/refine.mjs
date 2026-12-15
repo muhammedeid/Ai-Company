@@ -46,6 +46,9 @@ export function refine(data,id,check) {
           'Verify frontend and backend integration','Test live API calls, role restrictions and failure states in a disposable environment.',
           [front,back],'Keep integration checks mandatory before deployment.')
         check(integration,409)
+        // Preserve every original UI criterion in the joint integration gate.
+        integration.acceptance=front.acceptance
+        front.acceptance='Verify responsive screens, role-based flows and component tests against agreed fixtures. All original UI criteria are checked in '+integration.id+'.'
         for(const t of original)if(t.after.includes(front.id))link(t,integration)
         link(ops,integration)
       }

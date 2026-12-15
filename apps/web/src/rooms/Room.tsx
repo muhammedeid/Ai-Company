@@ -73,6 +73,7 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
 
   useEffect(()=>{
     let active=true
+    reset()
     service.info(task.id).then(result=>{
       if(active){
         setRoom(result)
@@ -80,7 +81,7 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
       }
     },()=>{if(active)fail('load')}).finally(()=>{if(active)wait(false)})
     return ()=>{active=false}
-  },[task.id,service,task.modelId,task.route])
+  },[task.id,service,task.modelId,task.route,data.boardTag])
   useEffect(()=>{
     if(log.current)log.current.scrollTop=log.current.scrollHeight
   },[room])
@@ -173,6 +174,7 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
               capacity:t('حد المهام المتزامنة مكتمل. خلّص أو وقّف مهمة شغالة.','Capacity reached. Finish or pause another task.'),
               answered:''
             })[room.start.reason]}</span>}
+          {starting&&<small>{t('راجع نص التكليف بالأسفل. التشغيل بيطلب رد واحد، من غير تعديل ملفات أو نشر.','Review the assignment below. Runs one request without file changes or deployment.')}</small>}
         </div>
         {room.start.reason==='ready'&&<button type="button" className="primary" data-testid="task-start" disabled={busy} onClick={()=>{
           reset();fail('');choose('start');pick(task.owner);route('')
