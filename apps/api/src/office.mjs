@@ -101,7 +101,7 @@ export function buildOffice({ dist = web, token, showCode, now = Date.now } = {}
     if (!asset) return fail(reply, 404, 'missing')
     if(asset.type==='text/html'){
       const nonce=randomBytes(18).toString('base64')
-      reply.header('Content-Security-Policy',policy.replace("style-src 'self'", "style-src 'self' 'nonce-"+nonce+"'"))
+      reply.header('Content-Security-Policy',policy.replace("style-src 'self'", "style-src 'self' 'report-sample' 'nonce-"+nonce+"'"))
       return reply.type('text/html; charset=utf-8').send(asset.body.toString().replace('<head>','<head><meta name="preview-style" content="'+nonce+'">'))
     }
     return reply.type(asset.type + '; charset=utf-8').send(asset.body)

@@ -152,7 +152,7 @@ async function check(child, { code, board, sample, set, add }) {
     const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
     for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))
   }
-  await page('Page.addScriptToEvaluateOnNewDocument',{source:`window.officeCsp=[];addEventListener('securitypolicyviolation',e=>window.officeCsp.push(e.effectiveDirective))`})
+  await page('Page.addScriptToEvaluateOnNewDocument',{source:`window.officeCsp=[];addEventListener('securitypolicyviolation',e=>window.officeCsp.push([e.effectiveDirective,e.sample,e.target?.tagName,e.target?.className?.toString(),e.lineNumber,e.columnNumber]))`})
   await page('Page.navigate', { url:'http://127.0.0.1:4317/' })
   await wait('login', '!!el("code")')
   await viewport(320,640)
@@ -556,7 +556,8 @@ async function check(child, { code, board, sample, set, add }) {
   })()`)
   await viewport(360)
   await wait('inline style converted to nonce stylesheet',`el("library").querySelector("iframe").srcdoc.includes("margin: 15px") && !el("library").querySelector("iframe").srcdoc.includes(" style=")`)
-  await wait('office styles respect CSP', 'window.officeCsp && !window.officeCsp.some(d=>d.startsWith("style-src"))')
+  const violations=await evaluate('window.officeCsp.filter(d=>d[0].startsWith("style-src"))')
+  if(violations.length)throw Error('Unexpected style violations '+JSON.stringify(violations.slice(0,4)))
   await evaluate('el("library").querySelector("[data-testid=doc-mode]").click()')
   await wait('HTML source','el("library").querySelector(".doc-body pre")?.textContent.includes("<h1")')
   await viewport(1360)
