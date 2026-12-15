@@ -1,3 +1,4 @@
+import { registerRooms } from './rooms.mjs'
 import { registerRuns } from './runs.mjs'
 import { registerPlanner } from './planner.mjs'
 import { registerChat } from './chat.mjs'
@@ -8,7 +9,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { change, company, line } from '../../../scripts/common.mjs'
 import { team } from '../../../scripts/team.mjs'
-import { board, charter, setTask, validate } from '../../../scripts/workflow.mjs'
+import { manageProject, board, charter, setTask, validate } from '../../../scripts/workflow.mjs'
 
 const codes = {
   400:'invalid', 401:'unauthorized', 403:'forbidden', 404:'missing',
@@ -118,6 +119,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
 
   const key = process.env.WRAPPER_API_KEY
   const sensitive = value => value.includes(token) || Boolean(key && value.includes(key))
+  registerRooms(app, { check, tag, sensitive, transport, key, executeClaude })
   registerRuns(app, { check, tag, sensitive, transport, key, executeClaude })
   registerPlanner(app, { check, text, sensitive })
   registerChat(app, { check, text, now, transport, key, sensitive })
@@ -144,6 +146,31 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
     const data = validate(board())
     reply.header('ETag',tag(data))
     return { projects:data.projects, tasks:data.tasks }
+  })
+  app.post('/v1/workspace/:id', (req,reply)=>{
+    const { id }=req.params
+    const { action }=req.body??{}
+    check(/^[a-z][a-z0-9-]{0,47}$/.test(id))
+    check(['create','edit','archive','restore','assign'].includes(action))
+    const details={}
+    if(action==='create'||action==='edit'){
+      const body=fields(req.body,'action','name','brief','repo')
+      details.name=text(body.name,80)
+      details.brief=text(body.brief,600)
+      details.repo=body.repo.trim()
+      if(details.repo){
+        text(details.repo,500)
+        let url
+        try {url=new URL(details.repo)}catch{check(false)}
+        check(['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&!url.hash&&!url.search)
+      }
+    } else if(action==='assign'){
+      const body=fields(req.body,'action','title','owner')
+      details.title=text(body.title,220)
+      details.owner=text(body.owner,80)
+    } else fields(req.body,'action')
+    check(!sensitive(JSON.stringify(details))&&!/(?:password|token|secret|api[_-]?key)\s*[:=]|\bbearer\s+|-----BEGIN .*PRIVATE KEY/i.test(JSON.stringify(details)))
+    return mutate(req,reply,hooks=>manageProject(id,action,details,hooks,check))
   })
   app.post('/v1/preview', req => ({ plan:charter(...draft(req.body),true) }))
   app.post('/v1/projects', (req,reply) => {

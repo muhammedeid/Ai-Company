@@ -1,0 +1,24 @@
+.project-library,.project-library fieldset,.library-stage{
+ display:grid;gap:12px;overflow-wrap:anywhere
+}
+.library-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.library-row :is(h3,strong){margin:0;margin-inline-end:auto}
+.library-row label{flex:1 1 220px}
+.library-row input[type=file]{font-size:.85rem;font-weight:400}
+.library-row input::file-selector-button{
+ border:0;padding:6px 9px;border-radius:8px;margin-inline-end:8px;cursor:pointer;
+ background:var(--mint);color:var(--accent);font-weight:600
+}
+.library-stage{padding:14px;background:var(--soft);border-radius:16px}
+.library-stage a{color:var(--accent);font-weight:600}
+.library-stage img{max-width:100%;max-height:40vh;object-fit:contain;justify-self:center;border-radius:8px}
+.library-stage textarea{
+ width:100%;resize:vertical;padding:12px;font:400 .93rem/1.55 monospace;
+ background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px
+}
+.library-paths{max-height:min(32vh,260px);overflow:auto;padding:5px}
+.library-paths button{width:100%;justify-content:start;text-align:start;font-size:.9rem}
+.library-paths button bdi{margin-inline-end:0;overflow-wrap:anywhere;flex:1}
+.library-paths button small{flex:none}
+.library-paths button[aria-pressed=true]{color:var(--accent);background:var(--mint)}
+.library-paths button:hover{box-shadow:inset 0 0 0 1px var(--accent)}

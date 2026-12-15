@@ -1,0 +1,112 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { path } from '../scripts/common.mjs'
+
+test('durable task rooms, explicit previews and stale provider replies', async t => {
+  const root = mkdtempSync(path('rooms-'))
+  let api
+  const env = { ...process.env }
+  t.after(async () => {
+    process.env = env
+    try { await api?.close() } finally { rmSync(root,{ recursive:true, force:true }) }
+  })
+  for (const file of ['apps/api/src','scripts','office/company.json','office/templates',
+    'office/routing.json','office/agents','office/skills']) {
+    cpSync(path(file),join(root,file),{ recursive:true })
+  }
+  mkdirSync(join(root,'office/board'))
+  const task = { id:'T013', project:'company', title:'Fix parser', owner:'backend-developer', status:'todo', after:[] }
+  const project = { id:'company', brief:'Private brief' }
+  const save = () => writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({
+    version:1, projects:[project], tasks:[task,{ ...task, id:'T014', title:'Other topic' }]
+  }))
+  save()
+  const file = join(root,process.platform === 'win32' ? 'claude.exe' : 'claude')
+  writeFileSync(file,'')
+  process.env.AI_COMPANY_CLAUDE_PATH = file
+  process.env.AI_COMPANY_ENABLE_CLAUDE = '1'
+  process.env.AI_COMPANY_ENABLE_INSTINCT = '1'
+  delete process.env.WRAPPER_API_KEY
+  const prompts = []
+  const transport = async (url,opts) => {
+    if (url.endsWith('/models')) return Response.json({ data:[{ id:'instinct' }] })
+    prompts.push(JSON.parse(opts.body).messages[0].content)
+    return Response.json({ choices:[{ message:{ role:'assistant', content:'```js\nreturn 1\n```' } }] })
+  }
+  const executeClaude = async (_,args,opts,input) => {
+    if (args[0] === 'auth') return { loggedIn:true, authMethod:'claude.ai' }
+    prompts.push(input)
+    if (input.includes('stale-test')) { task.title = 'Changed'; save() }
+    return { type:'result', subtype:'success', is_error:false, result:'Check edge cases' }
+  }
+  const token = randomBytes(32).toString('hex')
+  const { buildApi } = await import(pathToFileURL(join(root,'apps/api/src/server.mjs')).href)
+  api = buildApi({ token, transport, executeClaude })
+  const url = '/v1/rooms/T013'
+  const headers = { host:'127.0.0.1:4317', authorization:'Bearer ' + token }
+  const get = async (route = url) => (await api.inject({ method:'GET', url:route, headers })).json()
+  let room = await get()
+  const target = 'code-reviewer'
+  const post = (changes, preview = false) => api.inject({
+    method:'POST', url:url + (preview ? '/preview' : ''), headers,
+    payload:{ revision:room.revision, kind:'invite', target, text:'', provider:'', consent:false, reference:'', ...changes }
+  })
+  const commit = async changes => {
+    const res = await post(changes)
+    assert.equal(res.statusCode,200)
+    room = res.json()
+  }
+  assert.deepEqual(room.participants,[task.owner])
+  assert.equal(room.events[0].kind,'assignment')
+  assert.equal((await post({ kind:'handoff' })).statusCode,409)
+  assert.equal((await post({ target:'unknown' })).statusCode,403)
+  assert.equal((await post({ text:token })).statusCode,400)
+  assert.equal((await post({ text:'x'.repeat(1501) })).statusCode,400)
+  const original = room.revision
+  await commit({})
+  assert.equal((await post({ revision:original })).statusCode,412)
+  await commit({ kind:'handoff' })
+  await commit({ kind:'manual', text:'Check boundaries' })
+  await commit({ kind:'note', target:'', text:'Include empty input' })
+  assert.equal(room.lead,target)
+  assert.deepEqual((await get('/v1/rooms')).rooms,[
+    { id:task.id, participants:[task.owner,target], lead:target }
+  ])
+  assert.equal((await get('/v1/rooms/T014')).events.length,1)
+  assert.equal((await get('/v1/board')).tasks[0].owner,task.owner)
+  const question = { kind:'review', provider:'sonnet', text:'Any gaps?', reference:'selected snippet' }
+  assert.equal((await post(question)).statusCode,403)
+  assert.equal((await post({ ...question, consent:true })).statusCode,403)
+  assert.equal((await post({ ...question, reference:'password=abcd' },true)).statusCode,400)
+  const { prompt } = (await post(question,true)).json()
+  for (const value of ['Private brief','Fix parser','Check boundaries','selected snippet','"persona"']) {
+    assert.ok(prompt.includes(value))
+  }
+  assert.ok(!prompt.includes('Other topic'))
+  assert.ok(!prompt.includes('Include empty input'))
+  assert.equal((await post({ ...question, text:'changed', consent:true })).statusCode,403)
+  assert.equal(prompts.length,0)
+  await commit({ ...question, consent:true })
+  assert.equal(prompts[0],prompt)
+  assert.equal(room.events.at(-1).text,'Check edge cases')
+  assert.equal(room.events.at(-1).actor,target)
+  assert.equal(room.remaining,5)
+  const ask = { kind:'ask', provider:'instinct', text:'Example?' }
+  const preview = (await post(ask,true)).json()
+  await commit({ ...ask, consent:true })
+  assert.equal(prompts[1],preview.prompt)
+  assert.ok(!preview.prompt.includes(question.reference))
+  const stale = { ...question, text:'stale-test' }
+  assert.equal((await post(stale,true)).statusCode,200)
+  assert.equal((await post({ ...stale, consent:true })).statusCode,412)
+  assert.deepEqual((await get()).events,room.events)
+  assert.equal((await get('/v1/board')).tasks[0].status,'todo')
+  project.archived = true
+  save()
+  room = await get()
+  assert.equal((await post({ kind:'manual', text:'Archived' })).statusCode,409)
+})

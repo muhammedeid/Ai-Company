@@ -16,6 +16,7 @@ type Desk = {
   title:string
 }
 type Props = {
+  visit?:(id:string)=>void
   desks:Desk[]
   t:Translate
   service?:ProfileService
@@ -25,7 +26,7 @@ type Props = {
   models:Record<string,string>
 }
 
-export function Floor({desks,t,service,locked,talk,models,launch}:Props) {
+export function Floor({desks,t,service,locked,talk,models,launch,visit}:Props) {
   const [page, turn] = useState(0)
   const [focus, visit] = useState('')
   const total=Math.ceil(desks.length/6)
@@ -93,6 +94,7 @@ export function Floor({desks,t,service,locked,talk,models,launch}:Props) {
           <button data-testid="floor-edit" disabled={locked} onClick={()=>launch(person.id,'edit')}>{t('تعديل الملف','Edit profile')}</button>
           <button data-testid="floor-photo" disabled={locked} onClick={()=>launch(person.id,'photo')}>{t('الصورة','Photo')}</button>
         </div>
+        {visit&&<button className="primary" disabled={locked} data-testid="floor-rooms" onClick={()=>visit(person.id)}>{t('تكليف أو متابعة مهمة','Assign or resume a task')}</button>}
         <ChatPanel key={person.id} person={person} service={service} t={t} busy={locked} wait={talk}/>
       </>}
     </section>

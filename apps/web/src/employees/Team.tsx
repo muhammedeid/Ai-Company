@@ -22,6 +22,7 @@ function role(id:string,t:Translate) {
 }
 
 type Props = {
+  visit?:(id:string)=>void
   data: Snapshot
   t: Translate
   service?: ProfileService
@@ -29,7 +30,7 @@ type Props = {
   disabled: boolean
 }
 
-export function Team({data, t, service, refresh, disabled}: Props) {
+export function Team({data, t, service, refresh, disabled, visit}: Props) {
   const [directory, setDirectory] = useState<Revision>()
   const [failed, setFailed] = useState(false)
   const [version, reload] = useState(0)
@@ -95,7 +96,7 @@ export function Team({data, t, service, refresh, disabled}: Props) {
     {!visible.length&&<article>{t('مفيش نتائج.','No matching people.')}
       <button onClick={()=>{choose('all');search('')}}>{t('عرض الكل','Show everyone')}</button></article>}
     {!cards&&visible.length>0&&<Floor key={query+'|'+filter} desks={visible} service={service} t={t}
-      locked={disabled||talking} talk={talk} models={models} launch={launch}/>}
+      locked={disabled||talking} talk={talk} models={models} launch={launch} visit={visit}/>}
     {cards&&<div className="desks">
       {visible.map(({e,p,current,state})=>{
         const picture=photo(e.id)
@@ -118,6 +119,7 @@ export function Team({data, t, service, refresh, disabled}: Props) {
               {state==='off'?t('إسناد المهام متوقف','Assignments paused'):current?<bdi>{current.id} · {current.title}</bdi>:t('مفيش مهمة قيد التنفيذ','No active task')}
             </div>
             {p&&<div className="desk-actions">
+              {visit&&<button data-testid={'assign-'+e.id} disabled={disabled} onClick={()=>visit(e.id)}>{t('المهام والغرف','Tasks & rooms')}</button>}
               <button className="primary" data-testid={'chat-'+e.id} disabled={disabled} onClick={()=>launch(e.id,'chat')}>
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 4h18v13H9l-6 4zM7 9h10m-10 4h6"/></svg>
                 {t('محادثة','Chat')}
@@ -136,7 +138,7 @@ export function Team({data, t, service, refresh, disabled}: Props) {
       {view==='edit'?<Editor t={t} original={profile} directory={directory} service={service} busy={busy}
         wait={wait} saved={()=>{reset();refresh()}} reset={reset}/>:
         view==='photo'?<Photo id={profile.id} t={t} close={()=>select('')}/>:
-        <ChatPanel person={profile} service={service} t={t} busy={busy} wait={wait}/>}
+        <>{visit&&<button className="office-link" disabled={busy} onClick={()=>visit(profile.id)}>{t('تكليف أو متابعة مهمة','Assign or resume a task')}</button>}<ChatPanel person={profile} service={service} t={t} busy={busy} wait={wait}/></>}
     </Modal>}
   </section>
 }

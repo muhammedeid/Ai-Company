@@ -1,3 +1,6 @@
+import type {RoomService} from '../rooms/Room'
+export type Project={id:string;brief:string;name?:string;repo?:string;archived?:boolean}
+export type Membership={id:string;participants:string[];lead:string}
 import type {RunService} from '../work/Run'
 import type {ActivityService, Activity, Batch} from '../work/activity'
 import type {Chat, History, Profile, Directory, ProfileService} from '../employees/profiles'
@@ -6,7 +9,7 @@ export type Phase=typeof phases[number]
 export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string;route?:string;modelId?:string;acceptance?:string;rationale?:string}
 export type Draft={project:string;brief:string;template:string}
 export type Staff={id:string;role:string;manager:string;skill:string}
-export type Snapshot={name:string;companyTag:string;boardTag:string;employees:Staff[];tasks:Task[];projects:{id:string;brief:string}[]}
+export type Snapshot={name:string;companyTag:string;boardTag:string;employees:Staff[];tasks:Task[];projects:Project[]}
 export type PlanRequest={
  id:string; brief:string; lang:'ar'|'en'
  strategy:'economy'|'balanced'|'quality'|'custom'
@@ -18,6 +21,9 @@ export type PlanTask={
 }
 export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
 export interface Client {
+ rooms?:RoomService
+ memberships?():Promise<Membership[]>
+ manage?(id:string,body:Record<string,string>,tag:string):Promise<{id:string}>
  runs?:RunService
  planner?:{
    preview(body:PlanRequest):Promise<PlanPreview>
@@ -33,7 +39,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout((path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 120000 : 15000),
+ const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout((path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 120000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}
@@ -42,6 +48,13 @@ export async function connect(code:string):Promise<Client>{
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  return {
+ rooms:{
+   async info(id){return (await request<Awaited<ReturnType<RoomService['info']>>>('/v1/rooms/'+encodeURIComponent(id),token)).data},
+   async preview(id,body){return (await request<{prompt:string}>('/v1/rooms/'+encodeURIComponent(id)+'/preview',token,'POST',body)).data},
+   async send(id,body){return (await request<Awaited<ReturnType<RoomService['send']>>>('/v1/rooms/'+encodeURIComponent(id),token,'POST',body)).data}
+ },
+ async memberships(){return (await request<{rooms:Membership[]}>('/v1/rooms',token)).data.rooms},
+ async manage(id,body,tag){return (await request<{id:string}>('/v1/workspace/'+encodeURIComponent(id),token,'POST',body,tag)).data},
  runs:{
    async info(id){
      return (await request<Awaited<ReturnType<RunService['info']>>>('/v1/runs/'+encodeURIComponent(id),token)).data

@@ -1,0 +1,43 @@
+.meeting,.meeting fieldset{display:grid;gap:12px;overflow-wrap:anywhere}
+.meeting-bar,.meeting-fields,.meeting-check{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.meeting-bar h3,.meeting-log .meeting-bar bdi{margin:0;margin-inline-end:auto}
+.meeting-fields label{flex:1 1 150px}
+.meeting textarea,.meeting-prompt,.meeting-log{
+ width:100%;background:var(--bg);color:var(--ink);padding:12px;border:1px solid var(--line);border-radius:14px;
+ font:inherit;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere
+}
+.meeting textarea{resize:vertical}
+.meeting-check input[type=checkbox]{width:20px;height:20px;min-height:20px;accent-color:var(--accent)}
+.meeting-prompt,.meeting-log{max-height:min(42vh,360px);overflow:auto}
+.meeting-log{display:flex;flex-direction:column;gap:10px;white-space:normal}
+.meeting-log>div{flex:none;padding:10px 14px;background:var(--paper);border-radius:4px 16px 16px;width:fit-content;max-width:95%;border:1px solid var(--line)}
+.meeting-log>div[data-owner=true]{align-self:end;background:var(--mint);border-radius:16px 4px 16px 16px}
+.meeting-log [dir=auto]{white-space:pre-wrap}
+.meeting-log .meeting-bar{font-size:.9rem;margin-bottom:4px;font-weight:650}
+.meeting-floor{
+ background:radial-gradient(ellipse at top,#286262,transparent 80%),repeating-linear-gradient(135deg,#ffffff05 0 1px,transparent 1px 19px),#112e40;
+ border-radius:20px;color:white;text-align:center;padding:14px
+}
+.meeting-floor strong{color:#aefbe1;font-size:.93rem}
+.meeting-table{
+ display:flex;justify-content:center;align-items:start;flex-wrap:wrap;gap:12px;
+ padding:0 6px 10px;margin:12px auto 6px;position:relative;isolation:isolate
+}
+.meeting-table:before{
+ content:"";position:absolute;inset:34px 0 0;z-index:-1;border-radius:44px;
+ background:linear-gradient(#327570,#194a4a);border:2px solid #81c3ae;box-shadow:0 5px #112e35,0 9px 12px #051c2944
+}
+.meeting-seat{flex:0 1 108px;font-size:.8rem;font-weight:600}
+.meeting-face{margin:0 auto 7px;overflow:hidden;width:62px;max-width:100%;aspect-ratio:1;border:3px solid #84adae;border-radius:50%;box-shadow:0 4px 9px #031a2a60}
+.meeting-face svg.portrait{width:187.5%;height:100%;max-width:none;margin-inline:-43.75%;display:block}
+.meeting-seat[data-lead=true]{color:#ffe1a3}
+.meeting-seat[data-lead=true] .meeting-face{border-color:#ffcd76}
+@media(prefers-reduced-motion:no-preference){
+ .meeting-seat{animation:seat-in .48s ease-out}
+ .meeting-face[data-motion=handoff]{animation:take-lead .82s ease-out}
+ .meeting-face[data-motion=review]{animation:review-nod .4s ease-in-out 2}
+ @keyframes seat-in{from{opacity:0;transform:translateY(-14px)}}
+ @keyframes take-lead{50%{transform:translateY(-6px);box-shadow:0 0 0 8px #ffcd7655}}
+ @keyframes review-nod{50%{transform:translateY(4px) rotate(7deg)}}
+}
+@media(prefers-reduced-motion:reduce){.meeting-face *{animation:none!important}}

@@ -111,7 +111,7 @@ html:has(dialog[open]) {overflow:hidden}
   .compact-label {display:inline}
   .shell > aside .lock {min-height:44px;gap:7px}
   .shell > aside nav {
-    position:fixed;inset-inline:0;bottom:0;z-index:4;grid-template-columns:repeat(5,minmax(0,1fr));
+    position:fixed;inset-inline:0;bottom:0;z-index:4;grid-template-columns:repeat(6,minmax(0,1fr));
     background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -4px 16px #091d260a;
     padding:6px max(4px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
   }
@@ -165,4 +165,9 @@ html:has(dialog[open]) {overflow:hidden}
 @media(max-width:850px) {
  .shell > main {padding-left:max(var(--gutter),env(safe-area-inset-left));padding-right:max(var(--gutter),env(safe-area-inset-right))}
  .shell > aside {padding-top:max(8px,env(safe-area-inset-top))}
+}
+
+@media(max-width:600px){
+ .shell > aside nav {gap:0}
+ .shell > aside nav button {font-size:clamp(.625rem,2.85vw,.79rem);letter-spacing:normal}
 }

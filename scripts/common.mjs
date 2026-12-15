@@ -24,9 +24,9 @@ export function entry(fn) {
   try { fn() } catch (error) { console.error(error.message); process.exitCode = 1 }
 }
 // Acquire a single-writer lock before reading. Never truncate the live JSON.
-export function change(file, update, initial) {
+export function change(file, update, initial, lockFile = file) {
   const target = path(file)
-  const lock = target + '.lock'
+  const lock = path(lockFile) + '.lock'
   let fd
   try { fd = openSync(lock, 'wx') } catch (e) {
     if (e.code === 'EEXIST') throw Error('Another writer holds ' + file + '.lock. Retry later.')

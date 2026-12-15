@@ -1,9 +1,16 @@
-import { mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { change, company, json, line, path, read, requireThat, slug } from './common.mjs'
 import { team } from './team.mjs'
 
 const file = 'office/board/tasks.json'
-export const board = () => json(file)
+const privateFile = 'office/memory/private/board.json'
+const currentFile = () => existsSync(path(privateFile)) ? privateFile : file
+export const board = () => json(currentFile())
+export function initializeWorkspace() {
+  mkdirSync(path('office/memory/private'),{recursive:true})
+  if (currentFile() === file) change(privateFile,validate,validate(json(file)),file)
+  return validate(board())
+}
 const phases = ['todo','doing','waiting','done']
 const pending = (data,t) => t.after.filter(id => !data.tasks.some(x => x.id === id && x.status === 'done'))
 export const ready = (data,t) => t.status === 'todo' && !pending(data,t).length
@@ -24,6 +31,9 @@ export function validate(data) {
     requireThat(!projects.has(slug(p.id)), 'Duplicate project')
     projects.add(p.id)
     line(p.brief, 'Project brief', 600)
+    if (p.archived !== undefined) requireThat(typeof p.archived === 'boolean','Invalid project state')
+    if (p.name !== undefined) line(p.name,'Project name',80)
+    if (p.repo !== undefined) line(p.repo,'Repository',500)
   }
   const seen = new Map()
   let active = 0
@@ -42,6 +52,7 @@ export function validate(data) {
       t.after.every(id => seen.get(id)?.project === t.project), 'Dependencies must be distinct earlier tasks in the same project.')
     if (['doing','done'].includes(t.status)) requireThat(!pending(data,t).length, 'Unfinished dependencies for ' + t.id)
     if (t.status === 'doing') {
+      requireThat(!data.projects.find(p=>p.id===t.project).archived,'Blocked by archived project')
       requireThat(staff.get(t.owner).active, 'Blocked by suspended employee')
       active++
     }
@@ -54,16 +65,17 @@ export function validate(data) {
 }
 function edit(fn, hooks) {
   mkdirSync(path("office/board"), { recursive: true })
-  return change(file, data => {
+  return change(currentFile(), data => {
     validate(data)
     hooks?.before(data)
     const result = fn(data)
     validate(data)
     hooks?.after(data)
     return result
-  }, hooks ? undefined : { version: 1, projects: [{id: 'company', brief: 'Build the company software from the approved plan.'}], tasks: [] })
+  }, hooks ? undefined : { version: 1, projects: [{id: 'company', brief: 'Build the company software from the approved plan.'}], tasks: [] },file)
 }
 function add(data, project, owner, title, after, id) {
+  requireThat(!data.projects.find(p=>p.id===project)?.archived,'Blocked by archived project')
   requireThat(team().get(owner)?.active !== false, 'Blocked by suspended employee')
   id ??= 'T' + String(data.tasks.filter(x => x.id.startsWith('T')).length + 1).padStart(3,'0')
   const task = { id, project, owner, title: line(title,'Task title'), after, status:'todo' }
@@ -141,4 +153,33 @@ export function commitPlan(project, brief, review) {
     }
     return { id:project }
   }, { before() {}, after() {} })
+}
+
+// All project edits use the same lock and revision as the task board.
+export function manageProject(id,action,details,hooks,check) {
+  return edit(data=>{
+    let project=data.projects.find(p=>p.id===id)
+    if(action==='create'){
+      check(!project,409)
+      project={id}
+      data.projects.push(project)
+    }
+    check(project,404)
+    if(action==='archive'||action==='restore'){
+      check(id!=='company',403)
+      check(!data.tasks.some(t=>t.project===id && t.status==='doing'),409)
+      project.archived=action==='archive'
+    } else {
+      check(!project.archived,409)
+      if(action==='assign'){
+        check(team().get(details.owner)?.active,409)
+        return add(data,id,details.owner,details.title,[])
+      }
+      project.brief=details.brief
+      project.name=details.name
+      if(details.repo)project.repo=details.repo
+      else delete project.repo
+    }
+    return project
+  },hooks)
 }

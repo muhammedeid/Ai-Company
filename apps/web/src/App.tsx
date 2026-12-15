@@ -1,3 +1,4 @@
+import {Projects} from './rooms/Projects'
 import {useRuns,RunActivity} from './work/RunActivity'
 import {Run} from './work/Run'
 import {Planner} from './planner/Planner'
@@ -89,7 +90,7 @@ export default function App(){
  </div></main>
 }
 
-const pages=['board','planner','team','approvals','settings'] as const
+const pages=['board','planner','team','projects','approvals','settings'] as const
 function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNode;lock:()=>void;t:Translate}){
  const {tracked,events,pending:running}=useRuns(client.runs)
  const [data,set]=useState(initial)
@@ -100,8 +101,18 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const [message,announce]=useState(false)
  const {busy,feedback,run,clear}=useAction(t)
  const [planning,planBusy]=useState(false)
- const titles={planner:t('مكتب المدير','CEO Office'),board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
- const compact={board:t('المهام','Board'),planner:t('المدير','CEO'),team:titles.team,approvals:t('الموافقات','Approvals'),settings:titles.settings}
+ const [person,pickPerson]=useState('')
+ const [room,pickRoom]=useState('')
+ const active=data.projects.filter(p=>!p.archived)
+ const visible={...data,projects:active,tasks:data.tasks.filter(row=>active.some(p=>p.id===row.project))}
+ function visit(owner:string,id=''){
+   const match=visible.tasks.find(row=>row.id===id)??visible.tasks.filter(row=>row.owner===owner&&row.status!=='done').reverse().sort((a,b)=>Number(b.status==='doing')-Number(a.status==='doing'))[0]
+   pickPerson(owner);pickRoom(match?.id??'')
+   if(match)select(match.project)
+   show('');go('projects');clear();announce(false)
+ }
+ const titles={projects:t('المشاريع والغرف','Projects & rooms'),planner:t('مكتب المدير','CEO Office'),board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
+ const compact={projects:t('الغرف','Rooms'),board:t('المهام','Board'),planner:t('المدير','CEO'),team:titles.team,approvals:t('الموافقات','Approvals'),settings:titles.settings}
  useEffect(()=>{window.scrollTo(0,0)},[page])
  useEffect(()=>{
    const dock=document.querySelector('.shell > aside nav')
@@ -136,6 +147,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <aside>
  <div className="brand"><Mark/><div><bdi title={data.name}>{data.name}</bdi><small>{t('مساحة العمل','Workspace')}</small></div></div>
  <nav aria-label={t('التنقل الرئيسي','Main navigation')}>{pages.map(id=><button key={id} data-testid={id==='planner'?'nav-planner':id} disabled={busy||planning} aria-current={page===id?'page':undefined} onClick={()=>{
+ if(id==='projects'){pickPerson('');pickRoom('')}
  go(id);clear();announce(false);edit(data.name)
  }}><Icon name={id}/><span className="full-label">{titles[id]}</span><span className="compact-label">{compact[id]}</span></button>)}</nav>
  <button className="lock" data-testid="lock" onClick={lock}><Icon name="lock"/>{t('قفل','Lock')}</button>
@@ -151,10 +163,12 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {!panel&&notice}
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<RunActivity events={events} t={t}/>}
- {page==='board'&&<Board {...editor} selected={selected} select={select}/>}
+ {page==='board'&&<Board {...editor} data={visible} selected={selected} select={select}/>}
  {page==='planner'&&<Planner t={t} client={client} busy={busy||planning} wait={planBusy}
    saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
- {page==='team'&&<Team data={data} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
+ {page==='projects'&&<Projects data={data} client={client} t={t} initialPerson={person} initialRoom={room}
+   selected={selected} select={select} refresh={refresh} open={open}/>}
+ {page==='team'&&<Team data={visible} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 
  {page==='settings'&&<article className="company-settings"><form onSubmit={e=>{
  e.preventDefault()
@@ -169,7 +183,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  </main>
  {panel&&<Modal {...editor} label={task?.id??create}>
  {notice}
- {task?<><Detail key={task.id} {...editor} task={task}/>
+ {task?<><button type="button" className="office-link" data-testid="task-room" disabled={busy||running} onClick={()=>visit(task.owner,task.id)}><Icon name="projects"/>{t('افتح غرفة المهمة','Open task room')}</button><Detail key={task.id} {...editor} task={task}/>
  {task.status==='doing'&&tracked&&<Run key={'run-'+task.id} task={task} t={t} service={tracked}/>}
  <Thread {...workProps} busy={busy||running} taskId={task.id}/></>:<Intake {...editor}/>}
  </Modal>}

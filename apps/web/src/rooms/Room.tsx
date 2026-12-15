@@ -1,0 +1,178 @@
+import {useEffect,useRef,useState} from 'react'
+import type {Task,Snapshot} from '../dashboard/client'
+import type {Translate} from '../dashboard/Projects'
+import {Portrait} from '../employees/Portrait'
+import './room.css'
+
+type RoomState={
+  revision:string; participants:string[]; lead:string; providers:string[]; remaining:number
+  events:{actor:string;text:string;kind:string;at:number}[]
+}
+type Kind='note'|'invite'|'handoff'|'manual'|'ask'|'review'
+type Message={
+  revision:string; kind:Kind; target:string; text:string
+  provider:string; consent:boolean; reference:string
+}
+export interface RoomService {
+  info(id:string):Promise<RoomState>
+  preview(id:string,body:Message):Promise<{prompt:string}>
+  send(id:string,body:Message):Promise<RoomState>
+}
+type Props={task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string}
+
+export function Room(props:Props){
+  return <Meeting key={props.task.id} {...props}/>
+}
+
+function Meeting({task,t,data,service,reference}:Props){
+  const [room,setRoom]=useState<RoomState>()
+  const [busy,wait]=useState(true)
+  const [error,fail]=useState('')
+  const [kind,choose]=useState<Kind>('ask')
+  const [target,pick]=useState('')
+  const [text,write]=useState('')
+  const [provider,route]=useState('')
+  const [preview,show]=useState<{prompt:string;key:string}>()
+  const [consent,approve]=useState(false)
+  const [motion,animate]=useState({id:'',kind:'',revision:''})
+  const log=useRef<HTMLDivElement>(null)
+
+  useEffect(()=>{
+    let active=true
+    service.info(task.id).then(result=>{
+      if(active){
+        setRoom(result)
+        const preferred=task.route==='instinct'?'instinct':task.modelId|| (task.route==='claude-opus'?'opus':'sonnet')
+        if(result.providers.includes(preferred))route(preferred)
+      }
+    },()=>{if(active)fail('load')}).finally(()=>{if(active)wait(false)})
+    return ()=>{active=false}
+  },[task.id,service,task.modelId,task.route])
+  useEffect(()=>{
+    if(log.current)log.current.scrollTop=log.current.scrollHeight
+  },[room])
+  function reset(){show(undefined);approve(false)}
+  useEffect(reset,[reference])
+
+  const labels={
+    note:t('ملاحظة محلية','Local note'),invite:t('دعوة زميل','Invite teammate'),
+    handoff:t('تسليم قيادة الغرفة','Hand off room lead'),manual:t('رد منسوخ','Pasted reply'),
+    ask:t('اسأل موظف','Ask employee'),review:t('طلب مراجعة','Request review')
+  }
+  const events:Record<string,string>={...labels,assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
+  const name=(id:string)=>id==='Owner'?t('المالك','Owner'):data.employees.find(e=>e.id===id)?.role??id
+  const people=room?.participants??[]
+  const choices=kind==='invite'?data.employees.map(e=>e.id).filter(id=>!people.includes(id)):
+    people.filter(id=>kind!=='handoff'||id!==room?.lead)
+  const recipient=kind==='note'?'':choices.includes(target)?target:
+    choices.find(id=>id===room?.lead)??choices[0]??''
+  const external=kind==='ask'||kind==='review'
+  const source=external?(room?.providers.includes(provider)?provider:room?.providers[0]??''):''
+  const optional=kind==='handoff'||kind==='invite'
+  const blocked=(!optional&&!text.trim())||(kind!=='note'&&!recipient)||
+    (external&&(!source||!room?.remaining||reference.length>2000))
+  const body:Message={revision:room?.revision??'',kind,target:recipient,text,
+    provider:source,consent:false,reference:external?reference:''}
+  const key=JSON.stringify(body)
+  const prompt=preview?.key===key?preview.prompt:''
+
+  async function act(action:'refresh'|'preview'|'send'){
+    if(busy)return
+    wait(true)
+    fail('')
+    reset()
+    try{
+      if(action==='refresh')setRoom(await service.info(task.id))
+      else if(action==='preview'){
+        const result=await service.preview(task.id,body)
+        show({prompt:result.prompt,key})
+      }else{
+        if(blocked||(external&&(!prompt||!consent)))return
+        const result=await service.send(task.id,{...body,consent:external&&consent})
+        setRoom(result)
+        animate({id:recipient,kind,revision:result.revision})
+        write('')
+        if(optional){choose('ask');pick(recipient)}
+      }
+    }catch(e){
+      if(action==='send')await service.info(task.id).then(setRoom,()=>{})
+      fail(e instanceof Error?e.message||'failed':'failed')
+    }
+    finally{wait(false)}
+  }
+  return <section className="meeting" data-testid="room" aria-busy={busy}>
+    <div className="meeting-bar">
+      <h3>{t('غرفة المهمة','Task room')} · <bdi>{task.id}</bdi></h3>
+      <button type="button" data-testid="room-refresh" disabled={busy} onClick={()=>act('refresh')}>{t('تحديث','Refresh')}</button>
+    </div>
+    {room&&<>
+      <div className="meeting-floor">
+        <strong data-testid="room-lead">{t('قائد الغرفة','Room lead')} · <bdi>{name(room.lead)}</bdi></strong>
+        <div className="meeting-table">
+          {people.map(id=><div key={id} className="meeting-seat" data-lead={room.lead===id}>
+            <div className="meeting-face" data-motion={motion.id===id?motion.kind:''} key={motion.id===id?motion.revision:id}>
+              <Portrait id={id}/>
+            </div>
+            <bdi>{name(id)}</bdi>
+          </div>)}
+        </div>
+      </div>
+      <div className="meeting-log" data-testid="room-log" ref={log} role="log" tabIndex={0} aria-label={t('سجل الغرفة','Room history')}>
+        {room.events.map((event,i)=><div key={event.at+'-'+i} data-owner={event.actor==='Owner'}>
+          <div className="meeting-bar">
+            <bdi>{name(event.actor)}</bdi>
+            <small>{events[event.kind]??event.kind}</small>
+            {!!event.at&&<small>{new Date(event.at).toLocaleString(t('ar-EG','en'),{dateStyle:'short',timeStyle:'short'})}</small>}
+          </div>
+          <div dir="auto">{event.text}</div>
+        </div>)}
+      </div>
+      <fieldset disabled={busy} onChange={e=>{if(e.target instanceof HTMLInputElement&&e.target.type==='checkbox')return;reset()}}>
+        <div className="meeting-fields">
+          <label>{t('الإجراء','Action')}
+            <select data-testid="room-kind" value={kind} onChange={e=>{choose(e.target.value as Kind);pick('')}}>
+              {Object.entries(labels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          {kind!=='note'&&<label>{t('الموظف','Employee')}
+            <select data-testid="room-target" disabled={!choices.length} value={recipient} onChange={e=>pick(e.target.value)}>
+              {choices.map(id=><option key={id} value={id}>{name(id)}</option>)}
+              {!choices.length&&<option value="">{t('مفيش موظف متاح','No eligible employee')}</option>}
+            </select>
+          </label>}
+          {external&&<label>{t('المزوّد','Provider')}
+            <select data-testid="room-provider" disabled={!source} value={source} onChange={e=>route(e.target.value)}>
+              {room.providers.map(id=><option key={id}>{id}</option>)}
+            </select>
+          </label>}
+        </div>
+        {external&&<p>{!source?t('مفيش مزوّد متاح. الصق رد يدوي أو احفظ ملاحظة محلية.','No provider available. Paste a reply or save a local note.'):
+          !room.remaining?t('خلص عدد الطلبات. تقدر تلصق رد يدوي.','No requests left. You can paste a reply.'):
+          t('طلبات متبقية لكل الغرف','Requests left across rooms')+' · '+room.remaining}</p>}
+        {external&&source==='instinct'&&<p className="alert">{t('بوت Telegram مشترك. متبعتش كود خاص أو بيانات حساسة.','Shared Telegram bot. Never send private code or sensitive data.')}</p>}
+        {external&&!source&&<small>{t('لتفعيل Claude من CMD بعد تسجيل الدخول، شغّل','After signing in to Claude, start the office from CMD with')} <code>npm run start:claude</code></small>}
+        {external&&reference.length>2000&&<p role="alert">{t('اختصر المرجع لـ ٢٠٠٠ حرف.','Shorten the reference to 2,000 characters.')}</p>}
+        <label>{kind==='manual'?t('الصق الرد هنا','Paste the reply here'):optional?t('رسالة اختيارية','Optional message'):t('رسالة','Message')}
+          <textarea data-testid="room-text" dir="auto" maxLength={1500} rows={3} value={text} onChange={e=>write(e.target.value)}/>
+        </label>
+        {external&&!prompt?<button type="button" className="primary" data-testid="room-preview" disabled={!!blocked}
+          onClick={()=>act('preview')}>{t('عاين قبل الإرسال','Preview before sending')}</button>:<>
+          {external&&<>
+            <div className="meeting-prompt" data-testid="room-prompt" dir="auto" tabIndex={0}>{prompt}</div>
+            <label className="meeting-check"><input type="checkbox" data-testid="room-consent" checked={consent}
+              onChange={e=>approve(e.target.checked)}/>{t('موافق أبعث النص ده مرة واحدة إلى','Send this exact text once to')+' '+source}</label>
+          </>}
+          <button type="button" className="primary" data-testid="room-send" disabled={!!blocked||(external&&!consent)}
+            onClick={()=>act('send')}>{external?t('إرسال','Send'):optional?labels[kind]:t('حفظ محلي','Save locally')}</button>
+        </>}
+      </fieldset>
+    </>}
+    {busy&&<p role="status">{t('جاري تنفيذ الطلب…','Working…')}</p>}
+    {error&&<p role="alert" className="alert">{['412','409'].includes(error)?
+      t('الغرفة اتغيّرت. حدّث وراجع الرسائل.','Room changed. Refresh and review the conversation.'):
+      error==='429'?t('انتهت محاولات الغرف للجلسة دي.','Room allowance exhausted.'):
+      error==='502'?t('تعذر الحصول على رد. راجع تسجيل دخول المزوّد وحدود الاشتراك.','No response. Check the provider login and quota.'):
+      error==='400'?t('راجع الرسالة وحالة الموظف.','Check the message and employee availability.'):
+      t('تعذّر تأكيد الطلب. حدّث الغرفة قبل المحاولة تاني.','Could not confirm the request. Refresh the room before retrying.')}</p>}
+  </section>
+}

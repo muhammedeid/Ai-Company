@@ -25,6 +25,7 @@ async function fixture() {
   }))
   const load = file => import(pathToFileURL(join(dir, file)).href)
   const workflow = await load('scripts/workflow.mjs')
+  workflow.initializeWorkspace()
   workflow.charter('demo', 'web', 'Design an offline workspace', false)
   workflow.setTask('T001', 'doing')
   workflow.setTask('T001', 'done', 'Scope approved')
@@ -42,6 +43,8 @@ if [ "$1" = auth ]; then
 fi
 [ "$1" = -p ]
 case "$(/bin/cat)" in
+  *devops-engineer*) result='Prepare a staging pipeline and verify health.' ;;
+  *ui-ux-designer*) result='The mockup is ready for frontend review.' ;;
   *offline-test*) exit 1 ;;
   *code-reviewer*) result="Review fixture confirms the return value." ;;
   *backend-developer*) result="export const status = 'ready'" ;;
@@ -128,14 +131,14 @@ async function check(child, { code, board, sample }) {
   }
   // Check real hit targets, including fixed navigation and narrow landscape views.
   const navFits = async () => {
-    await wait('reachable navigation',`['board','nav-planner','team','approvals','settings'].every(id=>{
+    await wait('reachable navigation',`['board','nav-planner','team','projects','approvals','settings'].every(id=>{
       const button=el(id),r=button.getBoundingClientRect()
       return r.width>=42 && r.height>=42 && r.left>=0 && r.right<=innerWidth &&
         r.top>=0 && r.bottom<=innerHeight && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
     })`)
   }
   const shot = async (name, safe) => {
-    if (process.env.VISUAL_CHECK !== '1') return
+    if (process.env.VISUAL_CHECK !== '1' || !name.startsWith('rooms')) return
     await wait('safe screenshot', safe)
     const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
     for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))
@@ -464,6 +467,67 @@ async function check(child, { code, board, sample }) {
     board().tasks.find(t=>t.id===sample.id)?.status!=='doing') throw Error('Unexpected export or task transition')
   await dismiss()
   await wait('run activity','el("run-activity")?.querySelectorAll("li").length===3 && !el("run-activity").textContent.includes("status.js")')
+  await click('team')
+  await click('view-cards')
+  await click('assign-devops-engineer')
+  await click('workspace-new')
+  await fill('workspace-id','ops-lab')
+  await fill('workspace-name','Ops Lab')
+  await fill('workspace-brief','Deploy an internal dashboard to a staging environment')
+  await fill('workspace-repo','https://example.org/demo.git')
+  await click('workspace-save')
+  await wait('selected employee','el("workspace-owner")?.value==="devops-engineer"')
+  await fill('workspace-title','Plan the IIS deployment')
+  await click('workspace-save')
+  await wait('assigned room','el("room-log")?.textContent.includes("devops-engineer")')
+  await click('workspace-library')
+  await wait('files ready','!!el("library-files") && !el("library-files").matches(":disabled")')
+  await evaluate(`(() => {
+    const dt=new DataTransfer()
+    dt.items.add(new File(["Require health checks before promotion"],"SRS.md"))
+    dt.items.add(new File(["excluded"],".env"))
+    const node=el("library-files")
+    node.files=dt.files
+    node.dispatchEvent(new Event("change",{bubbles:true}))
+  })()`)
+  await click('library-confirm')
+  await wait('snapshot stored','!!el("library-item") && !el("library-item").matches(":disabled")')
+  await click('library-item')
+  await click('library-attach')
+  await fill('room-kind','ask')
+  await fill('room-provider','sonnet')
+  await fill('room-text','How should we release this?')
+  await click('room-preview')
+  await wait('scope','el("room-prompt")?.textContent.includes("Require health checks") && !el("room-prompt").textContent.includes("excluded")')
+  await click('room-consent')
+  await click('room-send')
+  await wait('DevOps answer','el("room-log")?.textContent.includes("staging pipeline")')
+  await fill('room-kind','invite')
+  await fill('room-target','ui-ux-designer')
+  await click('room-send')
+  await wait('two participants','document.querySelectorAll(".meeting-seat").length===2')
+  await fill('room-kind','handoff')
+  await fill('room-target','ui-ux-designer')
+  await fill('room-text','Please review the release screen')
+  await click('room-send')
+  await wait('handoff','el("room-log")?.textContent.includes("Lead changed to ui-ux-designer")')
+  await viewport(1440,1000)
+  await shot('rooms','!!el("room-lead") && !el("code")')
+  await viewport(360)
+  await viewport(1360)
+  await click('workspace-edit')
+  await fill('workspace-name','Ops Studio')
+  await click('workspace-save')
+  await wait('updated','el("workspace-list")?.selectedOptions[0].textContent.includes("Ops Studio")')
+  await click('workspace-edit')
+  await click('workspace-delete')
+  await click('workspace-confirm')
+  await click('workspace-trash')
+  await click('restore-ops-lab')
+  await wait('restored transcript','el("room-log")?.textContent.includes("staging pipeline")')
+  await click('workspace-library')
+  await wait('restored library','el("library-item")?.textContent.includes("SRS.md")')
+  if(JSON.parse(readFileSync(join(dir,'office/board/tasks.json'),'utf8')).tasks.length)throw Error('Tracked seed was modified')
   await click('lang')
   await wait('remember display','localStorage.getItem("office.display.lang")==="en" && localStorage.getItem("office.display.theme")==="dark"')
   await page('Page.reload', {ignoreCache:true})

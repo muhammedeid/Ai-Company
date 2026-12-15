@@ -1,0 +1,121 @@
+import {useState,useEffect} from 'react'
+import type {Client,Snapshot,Membership,Project} from '../dashboard/client'
+import type {Translate} from '../dashboard/Projects'
+import {Room} from './Room'
+import {Library} from './Library'
+import './projects.css'
+
+type Props={data:Snapshot; t:Translate; client:Client; selected:string; select:(id:string)=>void
+  initialPerson:string; initialRoom:string; refresh:()=>Promise<void>;open:(id:string)=>void}
+type Mode='rooms'|'create'|'edit'|'archive'|'assign'|'trash'
+export function Projects({data,t,client,selected,select,initialPerson,initialRoom,refresh,open}:Props){
+ const [person,pick]=useState(initialPerson)
+ const [roomId,enter]=useState(initialRoom)
+ const [links,index]=useState<Membership[]>([])
+ const [mode,setMode]=useState<Mode>('rooms')
+ const [busy,wait]=useState(false)
+ const [error,fail]=useState('')
+ const [library,files]=useState(false)
+ const [snippet,attach]=useState('')
+ const active=data.projects.filter(p=>!p.archived)
+ const project=active.find(p=>p.id===selected)??active[0]
+ const has=(id:string)=>links.find(r=>r.id===id)?.participants.includes(person)
+ const mine=data.tasks.filter(row=>!person||row.owner===person||has(row.id)).reverse()
+ const tasks=mine.filter(row=>row.project===project?.id)
+ const task=tasks.find(row=>row.id===roomId)??tasks.find(row=>row.status==='doing')??tasks.find(row=>row.status!=='done')??tasks[0]
+ const staff=data.employees.find(e=>e.id===person)
+ const archived=data.projects.filter(p=>p.archived)
+ function view(next:Mode){fail('');setMode(next);files(false)}
+ function changeProject(id:string){select(id);enter('');attach('');view('rooms')}
+ useEffect(()=>{
+   let current=true
+   client.memberships?.().then(rows=>{if(current)index(rows)},()=>{if(current)fail('index')})
+   return ()=>{current=false}
+ },[client,data,mode,roomId])
+ async function update(id:string,body:Record<string,string>){
+   if(busy||!client.manage)return
+   wait(true);fail('')
+   try{
+     const result=await client.manage(id,body,data.boardTag)
+     await refresh()
+     if(body.action==='archive')changeProject(active.find(p=>p.id!==id)?.id??'')
+     else if(body.action==='assign'){pick(body.owner);enter(result.id);attach('');view('rooms')}
+     else {changeProject(id);if(body.action==='create')view('assign')}
+   }catch(e){fail(e instanceof Error?e.message:'network')}
+   finally{wait(false)}
+ }
+ const label=(p:Project)=>p.name||p.id
+ return <div className="hub">
+   <div className="hub-head">
+     <label>{t('المشروع','Project')}
+       <select data-testid="workspace-list" value={project?.id??''} disabled={busy} onChange={e=>changeProject(e.target.value)}>
+         {active.map(p=><option value={p.id} key={p.id}>{label(p)} · {mine.filter(x=>x.project===p.id).length}</option>)}
+       </select>
+     </label>
+     <div className="hub-tools">
+       <button className="primary" disabled={busy} data-testid="workspace-new" onClick={()=>view('create')}>{t('＋ مشروع','＋ Project')}</button>
+       {project&&<button disabled={busy} data-testid="workspace-edit" onClick={()=>view('edit')}>{t('تعديل','Edit')}</button>}
+       {!!archived.length&&<button data-testid="workspace-trash" disabled={busy} onClick={()=>view('trash')}>{t('المحذوفات','Trash')} ({archived.length})</button>}
+     </div>
+   </div>
+   {error&&<div role="alert" className="alert">{error==='412'?t('اللوحة اتغيّرت. حدّث قبل المحاولة.','Board changed. Refresh before retrying.'):error==='409'?t('راجع المعرّف والموظف والمهام قيد التنفيذ.','Check project ID, employee and running tasks.'):t('تعذّر تأكيد العملية. راجع البيانات وحدّث الصفحة من زر التحديث.','Could not confirm. Check the details and use Refresh.')}</div>}
+   {mode!=='rooms'?<article>
+     <div className="hub-tools"><h2>{mode==='assign'?t('مهمة جديدة','New assignment'):mode==='create'?t('مشروع جديد','New project'):mode==='trash'?t('استرجاع مشروع','Restore project'):label(project)}</h2>
+       <button disabled={busy} onClick={()=>view('rooms')}>{t('رجوع','Back')}</button></div>
+     {mode==='trash'?archived.map(p=><div className="hub-tools" key={p.id}><bdi>{label(p)}</bdi>
+       <button disabled={busy} data-testid={'restore-'+p.id} onClick={()=>update(p.id,{action:'restore'})}>{t('استرجاع','Restore')}</button></div>)
+     :mode==='archive'?<>
+       <p>{t('المشروع هيختفي من اللوحة. تقدر تسترجع الملفات والغرف من المحذوفات. أوقف المهام الجارية الأول.','Hide this project from the board. Rooms and references are retained for restore. Pause active tasks first.')}</p>
+       <button className="danger" data-testid="workspace-confirm" disabled={busy} onClick={()=>update(project.id,{action:'archive'})}>{t('نقل للمحذوفات','Move to trash')}</button></>
+     :<form key={mode+project?.id} onSubmit={e=>{
+       e.preventDefault()
+       const d=new FormData(e.currentTarget)
+       const get=(k:string)=>String(d.get(k)??'').trim()
+       if(mode==='assign')void update(project.id,{action:mode,title:get('title'),owner:get('owner')})
+       else void update(mode==='create'?get('id'):project.id,{action:mode,name:get('name'),brief:get('brief'),repo:get('repo')})
+     }}>
+       <fieldset disabled={busy}>
+       {mode==='assign'?<>
+         <label>{t('الموظف','Employee')}<select name="owner" data-testid="workspace-owner" defaultValue={person||'devops-engineer'}>
+           {data.employees.map(e=><option key={e.id} value={e.id}>{e.role} · {e.id}</option>)}
+         </select></label>
+         <label>{t('التكليف','Assignment')}<input data-testid="workspace-title" name="title" dir="auto" maxLength={220} required/></label></>:<>
+         {mode==='create'&&<label>{t('معرّف بالإنجليزي','Project ID')}<input name="id" dir="ltr" data-testid="workspace-id" required pattern={'[a-z][a-z0-9\\x2d]{0,47}'} placeholder="ops-monitor"/></label>}
+         <label>{t('اسم المشروع','Project name')}<input name="name" data-testid="workspace-name" dir="auto" required maxLength={80} defaultValue={mode==='edit'?label(project):''}/></label>
+         <label>{t('ملخص ثابت للفريق','Shared project brief')}<input name="brief" data-testid="workspace-brief" dir="auto" required maxLength={600} defaultValue={mode==='edit'?project.brief:''}/></label>
+         <label>{t('رابط المستودع بدون مفاتيح','Repository URL without credentials')}<input type="url" name="repo" data-testid="workspace-repo" dir="ltr" maxLength={500} defaultValue={mode==='edit'?project.repo??'':''}/></label>
+       </>}
+       <div className="hub-tools">
+         <button className="primary" data-testid="workspace-save">{mode==='assign'?t('إسناد وفتح الغرفة','Assign and open room'):t('حفظ','Save')}</button>
+         {mode==='edit'&&project.id!=='company'&&<button type="button" className="danger" data-testid="workspace-delete" onClick={()=>view('archive')}>{t('حذف المشروع','Delete project')}</button>}
+       </div>
+       </fieldset>
+     </form>}
+   </article>:project&&<>
+     <div className="hub-context">
+       <div><h2 dir="auto">{label(project)}</h2><p dir="auto">{project.brief}</p>
+         {project.repo&&/^https?:\/\//i.test(project.repo)&&<a href={project.repo} target="_blank" rel="noopener noreferrer" dir="ltr">{project.repo}</a>}</div>
+       <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
+       <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('＋ تكليف','＋ Assign task')}</button></div>
+     </div>
+     {library&&<Library key={project.id} project={project.id} t={t} attach={value=>{attach(value);files(false)}}/>}
+     <div className="hub-layout">
+       <section className="hub-list">
+         <label>{t('غرف المهام','Task rooms')} · {tasks.length}
+           <select data-testid="workspace-staff" value={person} onChange={e=>{pick(e.target.value);enter('');attach('')}}>
+             <option value="">{t('كل الموظفين','Everyone')}</option>
+             {data.employees.map(e=><option value={e.id} key={e.id}>{e.role} · {e.id}</option>)}
+           </select>
+         </label>
+         <div>{tasks.map(row=><button key={row.id} data-testid={'join-'+row.id} aria-pressed={task?.id===row.id}
+           onClick={()=>{enter(row.id);attach('')}}><small>{row.id} · {row.status}</small><bdi>{row.title}</bdi></button>)}</div>
+       </section>
+       {task&&client.rooms?<section className="hub-room">
+         <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
+         {snippet&&<details><summary>{t('مرجع مرفق','Attached reference')} · {snippet.length}</summary><pre>{snippet}</pre><button onClick={()=>attach('')}>{t('إزالة','Detach')}</button></details>}
+         <Room task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
+       </section>:<article><h3>{staff?.role??label(project)}</h3><p>{t('مفيش غرف هنا. اختار مشروع تاني أو ابدأ بتكليف.','No rooms here. Select another project or assign a task.')}</p><button className="primary" onClick={()=>view('assign')}>{t('تكليف جديد','Assign task')}</button></article>}
+     </div>
+   </>}
+ </div>
+}

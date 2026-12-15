@@ -2,6 +2,7 @@ import { company } from '../../scripts/common.mjs';
 import { team } from '../../scripts/team.mjs';
 import { validate } from '../../scripts/workflow.mjs';
 
+const extra = p => Object.fromEntries(['name','repo','archived'].filter(k=>Object.hasOwn(p,k)).map(k=>[k,p[k]]))
 function assertShape(snapshot) {
   const checkKeys = (value, allowed, label) => {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
@@ -11,7 +12,7 @@ function assertShape(snapshot) {
   };
   checkKeys(snapshot, ['version', 'projects', 'tasks'], 'board');
   for (const project of snapshot.projects) {
-    checkKeys(project, ['id', 'template', 'brief'], 'project');
+    checkKeys(project, ['id', 'template', 'brief','name','repo','archived'], 'project');
     if (Object.hasOwn(project, 'template') &&
         (typeof project.template !== 'string' || !project.template.trim())) {
       throw new Error('Project template must be a nonempty string when present');
@@ -25,7 +26,7 @@ function assertShape(snapshot) {
 }
 const snapshotShape = value => ({
   version: value.version,
-  projects: value.projects.map(p => ({ id: p.id, ...(p.template === undefined ? {} : { template: p.template }), brief: p.brief })),
+  projects: value.projects.map(p => ({ id: p.id, ...(p.template === undefined ? {} : { template: p.template }), brief: p.brief, ...extra(p) })),
   tasks: value.tasks.map(t => ({
     id: t.id, project: t.project, owner: t.owner, title: t.title, after: [...t.after], status: t.status,
     ...(t.route === undefined ? {} : { route:t.route, modelId:t.modelId, acceptance:t.acceptance, rationale:t.rationale }),
@@ -59,6 +60,12 @@ export function importBoard(db, snapshot) {
 
     const addProject = db.prepare('INSERT INTO projects (id, company_id, brief, template, isolation_policy, position) VALUES (?, ?, ?, ?, ?, ?)');
     snapshot.projects.forEach((p, position) => addProject.run(p.id, config.id, p.brief, p.template ?? '', 'project', position));
+    const metadata=snapshot.projects.filter(p=>Object.keys(extra(p)).length)
+    if(metadata.length){
+      db.exec('CREATE TABLE IF NOT EXISTS workspace_info (id TEXT PRIMARY KEY REFERENCES projects(id), details TEXT NOT NULL) STRICT')
+      const insert=db.prepare('INSERT INTO workspace_info VALUES (?,?)')
+      for(const p of metadata)insert.run(p.id,JSON.stringify(extra(p)))
+    }
     const addTask = db.prepare('INSERT INTO tasks (id, project_id, owner_id, state, title, reason, result, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     snapshot.tasks.forEach((t, position) => addTask.run(t.id, t.project, t.owner, t.status, t.title, t.reason ?? null, t.result ?? null, position));
     const planned = snapshot.tasks.filter(t => t.route);
@@ -83,6 +90,10 @@ export function importBoard(db, snapshot) {
 export function exportBoard(db) {
   const projects = db.prepare('SELECT id, template, brief FROM projects ORDER BY position, id').all()
     .map(p => ({ id: p.id, ...(p.template ? { template: p.template } : {}), brief: p.brief }));
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspace_info'").get()){
+    const info=db.prepare('SELECT details FROM workspace_info WHERE id=?')
+    for(const project of projects)Object.assign(project,extra(JSON.parse(info.get(project.id)?.details??'{}')))
+  }
   const taskRows = db.prepare('SELECT id, project_id AS project, owner_id AS owner, title, state AS status, reason, result FROM tasks ORDER BY position, id').all();
   const edgeMap = new Map();
   for (const edge of db.prepare('SELECT task_id, parent_id FROM dependencies ORDER BY task_id, position, parent_id').all()) {
