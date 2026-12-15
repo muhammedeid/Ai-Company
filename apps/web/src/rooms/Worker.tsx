@@ -38,7 +38,7 @@ export function Worker({id,data,t,service,refresh}:Props){
         if(!alive)return
         update(next)
         if(previous.current!==next.items.length){
-          if(previous.current>=0||next.items.some(e=>data.tasks.find(task=>task.id===e.id)?.status==='todo'))await latest.current()
+          if(previous.current>=0||next.items.some(e=>['todo','doing'].includes(data.tasks.find(task=>task.id===e.id)?.status??'')))await latest.current()
           previous.current=next.items.length
         }
         if(alive&&next.occupied)timer=window.setTimeout(poll,1100)

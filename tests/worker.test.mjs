@@ -151,3 +151,27 @@ test('reject linked project folders before writing',async t=>{
   assert.equal(flow.board().tasks[0].status,'doing')
   assert.ok(!existsSync(join(root,'outside/generated')))
 })
+
+test('changing a prerequisite during generation prevents delivery and further calls',async t=>{
+  const {preview,start,finish,behavior,flow,calls}=await fixture(t)
+  const original=behavior.respond
+  behavior.respond=async input=>{
+    flow.setTask('T001','waiting','Manual hold')
+    return original(input)
+  }
+  await start((await preview()).ticket)
+  const result=await finish()
+  assert.equal(result.error,'changed')
+  assert.equal(result.items.length,1)
+  assert.equal(calls.length,1)
+  assert.equal(flow.board().tasks[1].status,'todo')
+})
+
+test('restart reports interrupted stop without issuing another call',async t=>{
+  const {root,get,reopen,calls}=await fixture(t)
+  writeFileSync(join(root,'office/memory/private/worker-monitor.json'),
+    JSON.stringify({state:'stopping',items:[],queue:[],calls:1}))
+  await reopen()
+  assert.equal((await get()).state,'interrupted')
+  assert.equal(calls.length,0)
+})

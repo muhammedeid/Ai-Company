@@ -12,6 +12,17 @@ Search by task ID, title or owner and filter by state. On phones, use the bottom
 
 [Phone layout](docs/screens/phone.jpg) · Screenshots use a disposable test project.
 
+## Run a project batch
+
+Open Projects & rooms, select a project and choose **Manage runs & files**. Keep the local office server running. The tab can close after you start a batch.
+
+1. Try a limit of one with reuse enabled. Preview the task, input and call count. A saved reply from the assignee becomes Markdown (SRS.md for the analyst) with zero new provider calls. Verify the actual reply before confirming.
+2. Review the generated files under `projects/<project>/generated/<task>-<uuid>/`. Each delivery is a separate draft. Review the content and acceptance criteria before finishing tasks in dependency order.
+3. Preview the remaining work. Unavailable routes are skipped. To replace them, explicitly select a batch model. Allow dependent drafts only if unapproved work may inform the next task. Providers receive task context and limited excerpts from direct dependencies.
+4. Confirm up to 16 tasks. The server processes them sequentially and stops on error. Stop discards a pending reply but a submitted request may still count. After interruption, inspect the files and preview again. Recorded deliveries are skipped.
+
+The private journal lives in `office/memory/private/worker-<project>.json`. Keep it with the board, rooms and generated folders. Editing delivered files in place invalidates integrity checks. Copy files into your working tree after review. The worker never executes, merges or deploys generated code.
+
 ## Starting a saved assignment
 
 - After saving a plan, open the first ready task. For an existing plan use Projects & rooms, choose the project and task, then Start task. A manually claimed task is still eligible. The board status alone is not evidence of a reply.

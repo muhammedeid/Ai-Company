@@ -54,7 +54,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
 
   function status(id){
     const data=load(id)
-    if(data.state==='running'&&active?.id!==id)data.state='interrupted'
+    if(['running','stopping'].includes(data.state)&&active?.id!==id)data.state='interrupted'
     return {...data,occupied:!!active,items:data.items.map(({files,...entry})=>({...entry,files:files.map(f=>f.path)}))}
   }
 
@@ -66,7 +66,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const tasks=validate(board()).tasks.filter(t=>t.project===id)
     const ready=new Set(tasks.filter(t=>t.status==='done').map(t=>t.id))
     const queue=[],blocked=[]
-    if(drafts)for(const entry of record.items)ready.add(entry.id)
+    if(drafts)for(const entry of record.items){
+      if(tasks.some(t=>t.id===entry.id&&t.status==='waiting'&&t.reason==='Review '+entry.folder))ready.add(entry.id)
+    }
     for(const t of tasks){
       if(queue.length>=limit)break
       if(t.status==='done'||record.items.some(e=>e.id===t.id))continue
@@ -124,7 +126,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const state={state:'running',run:randomUUID(),calls:0,current:'',error:'',items:record.items,
       queue:queue.map(({id,title,provider,owner})=>({id,title,provider,owner}))}
     persist(id,state)
-    const job={id,state,cancelled:false}
+    const expected=new Map(board().tasks.filter(t=>t.project===id).map(t=>[t.id,tag(t)]))
+    const job={id,state,cancelled:false,expected}
     active=job
     setImmediate(()=>run(job,queue))
     return reply.code(202).send(status(id))
@@ -173,6 +176,13 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       for(const item of queue){
         const current=()=>{
           ensure(!job.cancelled,'stopped')
+          const tasks=board().tasks
+          for(const dep of item.after){
+            const parent=tasks.find(t=>t.project===id&&t.id===dep)
+            ensure(parent&&tag(parent)===job.expected.get(dep),'changed')
+            const entry=state.items.find(e=>e.id===dep)
+            if(entry)for(const [index] of entry.files.entries())readOutput(id,entry,index)
+          }
           const s=context(item.id)
           const employee=s.staff.get(s.task.owner)
           ensure(!s.archived&&s.task.project===id&&employee?.active&&
@@ -242,13 +252,14 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
             },ctx.room)
           }
         })
+        job.expected.set(item.id,tag(board().tasks.find(t=>t.id===item.id)))
         state.items.push(receipt)
         state.queue.shift()
         state.current=''
         persist(id,state)
         await new Promise(resolve=>setImmediate(resolve))
       }
-      state.state='complete'
+      state.state=job.cancelled?'stopped':'complete'
     }catch(e){
       state.state=job.cancelled?'stopped':'failed'
       state.error=job.cancelled?'stopped':errors.includes(e.message)?e.message:'storage'
