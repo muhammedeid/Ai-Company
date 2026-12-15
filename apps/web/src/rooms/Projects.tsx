@@ -119,7 +119,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
            </select>
          </label>
          <div>{tasks.map(row=><button key={row.id} data-testid={'join-'+row.id} aria-pressed={task?.id===row.id}
-           onClick={()=>{locate.current=false;enter(row.id);attach('')}}><small>{row.id} · {row.status}</small><bdi>{row.title}</bdi></button>)}</div>
+           onClick={()=>{locate.current=false;enter(row.id);attach('')}}><small><bdi dir="ltr">{row.id}</bdi><span data-state={row.status}>{({todo:t('للتنفيذ','To do'),doing:t('قيد التنفيذ','In progress'),done:t('تمت','Done'),waiting:t('انتظار','Waiting')} as Record<string,string>)[row.status]??row.status}</span></small><bdi title={row.title}>{row.title}</bdi></button>)}</div>
        </section>
        {task&&client.rooms?<section className="hub-room">
          <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>

@@ -13,16 +13,19 @@
 .hub-context .hub-tools button:not(.primary){background:#ffffff12;border-color:#abf9e955;color:white}
 .hub-layout {display:grid;grid-template-columns:clamp(220px,22vw,310px) minmax(0,1fr);align-items:start;gap:18px}
 .hub-list,.hub-room{padding:16px;background:var(--paper);border:1px solid var(--line);border-radius:18px}
-.hub-list>div {display:grid;gap:6px;max-height:62vh;overflow:auto;padding:4px}
-.hub-list button {display:grid;text-align:start;justify-content:stretch;gap:4px;font-size:.92rem}
-.hub-list button bdi {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hub-list>div {display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;gap:6px;max-height:62vh;overflow:auto;padding:4px;overscroll-behavior:contain}
+.hub-list button {display:flex;flex-direction:column;align-items:stretch;justify-content:start;text-align:start;gap:6px;padding:11px 12px;min-height:max-content;font-size:.92rem;line-height:1.45;border:1px solid var(--line);border-inline-start:4px solid transparent}
+.hub-list button small{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:600;line-height:1.5;flex-wrap:wrap}
+.hub-list button small span{background:var(--soft);padding:1px 7px;border-radius:6px;font-weight:500}
+.hub-list button small span[data-state=done]{background:var(--mint);color:var(--accent)}
+.hub-list button bdi {flex:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hub-list button[aria-pressed=true]{background:var(--mint);color:var(--accent);border-inline-start:4px solid var(--accent)}
 .hub summary{cursor:pointer;color:var(--accent)}
 .hub .meeting-log{min-height:112px}
 .hub .meeting-prompt{white-space:pre-wrap}
 @media(max-width:1020px){
  .hub-layout{grid-template-columns:minmax(0,1fr)}
- .hub-list>div{grid-auto-flow:column;grid-auto-columns:min(240px,85%);scroll-snap-type:x proximity}
+ .hub-list>div{grid-template-columns:none;grid-template-rows:max-content;max-height:none;grid-auto-flow:column;grid-auto-columns:min(240px,85%);scroll-snap-type:x proximity}
  .hub-list button{scroll-snap-align:start}
 }
 @media(max-width:600px){
@@ -30,8 +33,8 @@
  .hub .hub-tools{gap:6px}
  .hub .hub-tools button{font-size:.86rem;padding-inline:10px}
  .hub-context,.hub-list,.hub-room{padding:12px}
- .hub .meeting-seat{flex-basis:74px}
- .hub .meeting-table{padding-inline:0;gap:6px}
- .hub .meeting-face{width:54px}
+
+
+
  .hub .meeting-fields label{flex-basis:100%}
 }

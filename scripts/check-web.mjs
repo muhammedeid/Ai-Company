@@ -60,7 +60,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"}' "$
   let code
   const app = buildOffice({ dist:path('apps/web/dist'), showCode:value => { code = value } })
   await app.listen({ host:'127.0.0.1', port:4317 })
-  return { app, code, board:workflow.board, sample }
+  return { app, code, board:workflow.board, sample, add:workflow.addTask }
 }
 
 // Exchange null-delimited CDP messages on inherited pipes, without a debug port.
@@ -94,7 +94,7 @@ function protocol(child) {
   })
 }
 
-async function check(child, { code, board, sample }) {
+async function check(child, { code, board, sample, add }) {
   const send = protocol(child)
   const { targetId } = await send('Target.createTarget', { url:'about:blank' })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten:true })
@@ -146,7 +146,7 @@ async function check(child, { code, board, sample }) {
     })`)
   }
   const shot = async (name, safe) => {
-    if (process.env.VISUAL_CHECK !== '1') return
+    if (process.env.VISUAL_CHECK !== '1' || !name.startsWith('rooms')) return
     await wait('safe screenshot', safe)
     const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
     for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))
@@ -533,8 +533,37 @@ async function check(child, { code, board, sample }) {
   await click('room-consent')
   await click('room-send')
   await wait('designer review','el("room-log")?.textContent.includes("mockup is ready")')
+  for(let i=1;i<50;i++)add('ui-ux-designer',i%2?
+    'Review the staging dashboard on desktop and mobile before the upcoming release '+i:
+    'مراجعة تفاصيل واجهة المشروع واختبار حالات العرض على كل الشاشات قبل التسليم '+i,'ops-lab')
+  await evaluate('document.querySelector("button.refresh").click()')
+  const noOverlap = async () => wait('50 non-overlapping room cards and shared desk',`(()=>{
+    const rows=Array.from(document.querySelectorAll('.hub-list button'))
+    const rect=e=>e.getBoundingClientRect()
+    return rows.length===50 && document.querySelectorAll('.meeting-seat .pixel-person').length===2 &&
+      !!document.querySelector('.conference-table') && rows.every((e,i)=>{
+        const meta=rect(e.querySelector('small')), title=rect(e.querySelector(':scope > bdi')), r=rect(e)
+        const prev=i?rect(rows[i-1]):null
+        return meta.top>=r.top && title.top>=meta.bottom && title.bottom<=r.bottom+1 &&
+          (!prev||prev.bottom<=r.top||prev.right<=r.left||prev.left>=r.right)
+      })
+  })()`)
+  await sleep(650)
+  await noOverlap()
+  await evaluate('window.scrollTo(0,0)')
   await shot('rooms','!!el("room-lead") && !el("code")')
-  await viewport(360)
+  await viewport(360,800)
+  await noOverlap()
+  await shot('roomsphone','!!el("room-lead") && !el("code")')
+  await viewport(768)
+  await noOverlap()
+  await click('lang')
+  await click('theme')
+  await viewport(1700,820)
+  await noOverlap()
+  await shot('roomswide','!!el("room-lead") && !el("code")')
+  await click('lang')
+  await click('theme')
   await viewport(1360)
   await click('workspace-edit')
   await fill('workspace-name','Ops Studio')

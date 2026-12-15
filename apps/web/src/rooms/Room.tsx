@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import type {Task,Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
-import {Portrait} from '../employees/Portrait'
+import {Conference,Attendee} from './Conference'
 import './room.css'
 
 type RoomState={
@@ -48,7 +48,7 @@ function Meeting({task,t,data,service,reference}:Props){
     if(!from||!to)return
     const base=table.getBoundingClientRect()
     const at=(x:number,y:number,angle:number)=>'translate('+(x-base.left-14)+'px,'+(y-base.top-16)+'px) rotate('+angle+'deg)'
-    const x=from.left+from.width/2,y=from.top+30,u=to.left+to.width/2,v=to.top+30
+    const x=from.left+from.width/2,y=from.top+from.height*.54,u=to.left+to.width/2,v=to.top+to.height*.54
     const flight=paper.animate([
       {transform:at(x,y,12),opacity:0},
       {transform:at(x,y,12),opacity:1,offset:.15},
@@ -85,6 +85,9 @@ function Meeting({task,t,data,service,reference}:Props){
   const events:Record<string,string>={...labels,assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
   const name=(id:string)=>id==='Owner'?t('المالك','Owner'):data.employees.find(e=>e.id===id)?.role??id
   const people=room?.participants??[]
+  const [first,turn]=useState(0)
+  const page=Math.min(first,Math.max(0,Math.floor((people.length-1)/3)))
+  const seats=people.slice(page*3,page*3+3)
   const choices=kind==='invite'?data.employees.map(e=>e.id).filter(id=>!people.includes(id)):
     people.filter(id=>kind!=='handoff'||id!==room?.lead)
   const recipient=kind==='note'?'':choices.includes(target)?target:
@@ -114,6 +117,7 @@ function Meeting({task,t,data,service,reference}:Props){
         if(external)sending(recipient)
         const result=await service.send(task.id,{...body,consent:external&&consent})
         setRoom(result)
+        if(recipient)turn(Math.floor(result.participants.indexOf(recipient)/3))
         animate({id:recipient,from:room?.lead??"",kind,revision:result.revision})
         write('')
         if(optional){choose('ask');pick(recipient)}
@@ -131,18 +135,26 @@ function Meeting({task,t,data,service,reference}:Props){
     </div>
     {room&&<>
       <div className="meeting-floor">
-        <strong data-testid="room-lead">{t('قائد الغرفة','Room lead')} · <bdi>{name(room.lead)}</bdi></strong>
-        <div className="meeting-table">
+        <div className="meeting-caption"><strong data-testid="room-lead">{t('قائد الغرفة','Room lead')} · <bdi>{name(room.lead)}</bdi></strong>
+          {people.length>3?<div className="meeting-bar">
+            <button disabled={!page||busy} onClick={()=>turn(page-1)}>{t('السابق','Previous')}</button>
+            <bdi dir="ltr">{page+1} / {Math.ceil(people.length/3)}</bdi>
+            <button disabled={busy||page*3+3>=people.length} onClick={()=>turn(page+1)}>{t('التالي','Next')}</button>
+          </div>:<span>{t('الحضور','Attendees')} · {people.length}</span>}
+        </div>
+        <div className="conference-window">
+        <div className="meeting-table studio-space">
+          <Conference/>
           <svg className="meeting-sheet" ref={sheet} aria-hidden="true" viewBox="0 0 28 32"><path fill="#fff6d9" d="M3 1h15l7 7v23H3z"/><path fill="#f5be5a" d="M18 1v7h7z"/><path d="M7 13h14M7 18h14M7 23h8" stroke="#17665e" strokeWidth="2"/></svg>
-          {people.map(id=><button type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
+          {seats.map((id,i)=><button style={{left:(50+(i-(seats.length-1)/2)*24)+"%"}} type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
             aria-label={labels[kind==='review'?'review':'ask']+' · '+name(id)}
-            onClick={()=>{reset();choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id}>
+            onClick={()=>{reset();choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id} data-active={pending===id} aria-pressed={external&&recipient===id} title={name(id)}>
             <div className="meeting-face" data-motion={motion.id===id?motion.kind:''} key={motion.id===id?motion.revision:id}>
-              <Portrait id={id}/>
+              <Attendee id={id} index={data.employees.findIndex(e=>e.id===id)}/>
             </div>
             <bdi>{pending===id?t("بيكتب…","Writing…"):name(id)}</bdi>
           </button>)}
-        </div>
+        </div></div>
       </div>
       <div className="meeting-log" data-testid="room-log" ref={log} role="log" tabIndex={0} aria-label={t('سجل الغرفة','Room history')}>
         {room.events.map((event,i)=><div key={event.at+'-'+i} data-owner={event.actor==='Owner'}>
@@ -162,7 +174,7 @@ function Meeting({task,t,data,service,reference}:Props){
             </select>
           </label>
           {kind!=='note'&&<label>{t('الموظف','Employee')}
-            <select data-testid="room-target" disabled={!choices.length} value={recipient} onChange={e=>pick(e.target.value)}>
+            <select data-testid="room-target" disabled={!choices.length} value={recipient} onChange={e=>{pick(e.target.value);const i=people.indexOf(e.target.value);if(i>=0)turn(Math.floor(i/3))}}>
               {choices.map(id=><option key={id} value={id}>{name(id)}</option>)}
               {!choices.length&&<option value="">{t('مفيش موظف متاح','No eligible employee')}</option>}
             </select>

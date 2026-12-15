@@ -52,12 +52,12 @@ const styles = [
   'M-12 0V-7H-9V-11H1V-14H9V-10H12V0H9V-6H5V-3H-5V-5H-9V0Z'
 ]
 
-export function Station({index:i}:{index:number}) {
+export function Station({index:i,meeting=false}:{index:number;meeting?:boolean}) {
   const skin=['#ffc597','#b56644','#ec9862','#834531','#eed0ab'][i%5]
   const hair=['#402846','#592839','#893f2c','#332a38','#605e76','#492728'][i%6]
   const outfit=['#16857a','#6654a6','#ba5347','#3277b5','#d3952d','#567544','#ba4774'][i%7]
-  return <svg aria-hidden="true" viewBox="0 0 88 72" shapeRendering="crispEdges" className={'pixel-person anim-'+i%3}>
-    <path fill="#733f3a" opacity=".23" d="M7 57h74v6h-4v4H11v-4H7z"/>
+  return <svg aria-hidden="true" viewBox={meeting?'12 0 64 56':'0 0 88 72'} shapeRendering="crispEdges" className={'pixel-person anim-'+i%3}>
+    {!meeting&&<path fill="#733f3a" opacity=".23" d="M7 57h74v6h-4v4H11v-4H7z"/>}
     <path fill="#463549" d="M26 23h36v27H26z"/>
     <path fill="#666785" d="M28 25h32v22H28z"/>
     <g className="pixel-head">
@@ -75,17 +75,21 @@ export function Station({index:i}:{index:number}) {
     </g>
     <path fill={outfit} d="M30 34h6v-3h16v3h6v12H30Z"/>
     <path fill="#f9dec0" d="M39 31h10v3h-3v2h-4v-2h-3Z"/>
+    {meeting?<path fill="#f6b675" d="M26 42h36v9H26z"/>:<>
     <path fill="#613943" d="M9 42h70v16h-4v7h-5v-7H18v7h-5v-7H9Z"/>
     <path fill="#ca7648" d="M11 44h66v12H11Z"/>
     <path fill="#f5ad6a" d="M11 44h66v9H11Z"/>
     <path fill="#ffdc96" d="M11 44h66v2H11ZM14 50h11v1H14ZM61 49h7v1h-7Z"/>
+    </>}
     <path className="typing" fill={skin} d="M29 42h7v5h-7zM52 42h7v5h-7z"/>
     <path fill="#24334c" d="M33 36h22v13h3v2H30v-2h3Z"/>
     <path fill="#526680" d="M34 37h20v11H34Z"/>
     <path fill="#95e3d6" d="M43 41h3v3h-3Z"/>
+    {!meeting&&<>
     {i%2?<g transform="translate(13 31) scale(.55)"><Plant/></g>:
       <path fill="#fff5cc" d="M15 39h9v9h-9zM24 41h3v5h-3z"/>}
     {i%3===0?<path fill="#d4544e" d="M64 37h8v10h-8zM72 39h3v6h-3z"/>:
       <><path fill="#29676d" d="M62 44h12v4H62Z"/><path fill="#fff9c6" d="M64 41h10v3H64Z"/></>}
+    </>}
   </svg>
 }
