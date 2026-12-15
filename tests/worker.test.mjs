@@ -175,3 +175,37 @@ test('restart reports interrupted stop without issuing another call',async t=>{
   assert.equal((await get()).state,'interrupted')
   assert.equal(calls.length,0)
 })
+
+const smart={model:'smart',shared:false,opus:false,claudeLimit:1}
+test('smart batch enforces the approved Claude cap and exposes the decision',async t=>{
+  const {preview,start,finish,calls,post}=await fixture(t)
+  const zero=await preview({...smart,claudeLimit:0})
+  assert.deepEqual(zero.queue.map(r=>r.provider),['saved'])
+  assert.equal(zero.blocked[0].reason,'budget')
+  for(const invalid of [-1,17,0.5,'1',null]){
+    const res=await post('/preview',{...smart,claudeLimit:invalid,limit:3,drafts:true,reuse:true})
+    assert.equal(res.statusCode,400)
+  }
+  const p=await preview(smart)
+  assert.deepEqual(p.queue.map(r=>r.provider),['saved','sonnet'])
+  assert.equal(p.blocked[0].id,'T003')
+  assert.equal(p.blocked[0].reason,'budget')
+  assert.equal(calls.length,0)
+  await start(p.ticket)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  assert.equal(result.items[1].tier,'implementation')
+  assert.equal(calls.length,1)
+  assert.equal((await preview(smart)).queue[0].provider,'haiku')
+})
+
+test('smart preview requires explicit shared route opt-in and rechecks it at start',async t=>{
+  const {preview,start,calls}=await fixture(t)
+  process.env.AI_COMPANY_ENABLE_INSTINCT='1'
+  assert.equal((await preview(smart)).queue[1].provider,'sonnet')
+  const plan=await preview({...smart,shared:true,claudeLimit:0})
+  assert.deepEqual(plan.queue.map(r=>r.provider),['saved','instinct','instinct'])
+  delete process.env.AI_COMPANY_ENABLE_INSTINCT
+  assert.equal((await start(plan.ticket)).statusCode,412)
+  assert.equal(calls.length,0)
+})

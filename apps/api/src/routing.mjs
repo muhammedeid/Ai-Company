@@ -1,0 +1,26 @@
+// Local policy only. A route describes an intended use, not a benchmark or a price.
+export function classify(task){
+  const text=[task.title,task.acceptance].join(' ').normalize('NFKC')
+  if(['security-engineer','software-architect','cto'].includes(task.owner) ||
+    /\b(security|architecture|threat|oauth|rbac|authentication|authorization|credentials?|secrets?|encryption|production|destructive|data loss)\b|أمن|امن المعلومات|حماية|مصادقة|تشفير|صلاحيات|معمار|إنتاج|انتاج/i.test(text))return 'critical'
+  if(['devops-engineer','database-engineer','code-reviewer'].includes(task.owner) ||
+    /\b(migrations?|deploy\w*|rollback|recovery|permissions?|payments?|infrastructure|integration|schema|privacy|tokens?|passwords?|ci\/cd)\b|ترحيل|استرجاع|نشر|تكامل|خصوصية|الدفع/i.test(text))return 'sensitive'
+  if(['business-analyst','project-manager','ui-ux-designer'].includes(task.owner) ||
+    /\b(requirements?|srs|scope|design|strategy|decisions?)\b|متطلبات|تصميم|تحليل/i.test(text))return 'planning'
+  if(['technical-writer','qa-engineer'].includes(task.owner) ||
+    /\b(docs?|readme|formatting|typos?|fixtures?|mock data|unit tests?|css|copywriting)\b|توثيق|تنسيق|اختبارات الوحدة/i.test(text))return 'routine'
+  return 'implementation'
+}
+
+export function decide(task,providers,options,used){
+  const tier=classify(task)
+  const has=model=>providers.includes(model)
+  const shared=options.shared && has('instinct')
+  let provider
+  if(tier==='critical'&&options.opus&&has('opus'))provider='opus'
+  else if(shared&&['routine','implementation'].includes(tier))provider='instinct'
+  else if(tier==='routine'&&has('haiku'))provider='haiku'
+  else provider='sonnet'
+  const hold=!has(provider)?'provider':provider!=='instinct'&&used>=options.claudeLimit?'budget':''
+  return {tier,provider,hold}
+}

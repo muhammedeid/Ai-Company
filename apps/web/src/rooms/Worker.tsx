@@ -3,21 +3,21 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={model:string;limit:number;reuse:boolean;drafts:boolean}
-type Row={id:string;owner:string;provider:string;title:string}
-type Delivery={id:string;folder:string;files:string[];summary:string;provider:string;owner:string}
+type Config={shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Row={tier?:string;id:string;owner:string;provider:string;title:string}
+type Delivery={tier?:string;id:string;folder:string;files:string[];summary:string;provider:string;owner:string}
 type State={state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
-type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string}[]}
+type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
-  preview:(id:string,config:Config)=>Promise<Plan>
+  preview:(id:string,config:Partial<Config>)=>Promise<Plan>
   action:(id:string,action:'start'|'stop'|'accept',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
 type Props={id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>}
 
 export function Worker({id,data,t,service,refresh}:Props){
-  const [config,set]=useState<Config>({model:'planned',limit:3,reuse:true,drafts:false})
+  const [config,set]=useState<Config>({model:'smart',shared:false,opus:false,claudeLimit:2,limit:3,reuse:true,drafts:false})
   const [state,update]=useState<State>()
   const [plan,preview]=useState<Plan>()
   const [confirm,agree]=useState(false)
@@ -59,7 +59,17 @@ export function Worker({id,data,t,service,refresh}:Props){
     interrupted:t('التشغيل اتقطع. راجع الباقي قبل الاستكمال.','Interrupted. Preview remaining tasks to resume.'),
     complete:t('الدفعة خلصت','Batch complete'),failed:t('الدفعة توقفت','Batch halted')
   }
+  const tiers:Record<string,string>={
+    reuse:t('رد محفوظ، من غير طلب جديد','Saved reply, no call'),
+    critical:t('قرار معماري أو أمني حساس','Architecture or high-risk decision'),
+    sensitive:t('تغيير تشغيلي أو تكامل محتاج مراجعة','Operational change or integration'),
+    planning:t('تحليل أو تصميم','Analysis or design'),
+    implementation:t('تنفيذ عام','General implementation'),
+    routine:t('مهمة محددة زي التوثيق أو الاختبارات','Routine documentation or testing'),
+    fixed:t('حسب الخطة أو اختيارك','Planned or selected model')
+  }
   const why:Record<string,string>={
+    budget:t('وصلت لحد طلبات Claude للدفعة','Claude batch limit reached'),
     dependencies:t('مستنية الاعتماديات','Needs prerequisites'),provider:t('الموديل مش متاح أو فشل الطلب. راجع الدخول والحدود.','Provider unavailable or failed. Check login and limits.'),
     inactive:t('موظف غير نشط','Employee inactive'),waiting:t('متوقفة','On hold'),
     'invalid-output':t('صيغة الملفات غير صالحة','Invalid file response'),unsafe:t('محتوى محتمل يكون حساس','Potentially sensitive content'),
@@ -68,6 +78,7 @@ export function Worker({id,data,t,service,refresh}:Props){
     changed:t('المهمة أو الغرفة اتغيّرت','Room or task changed'),limit:t('السياق أكبر من الحد','Context too large')
   }
   const calls=plan?.queue.filter(row=>row.provider!=='saved').length??0
+  const counts=['saved','instinct','haiku','sonnet','opus'].map(name=>({name,count:plan?.queue.filter(r=>r.provider===name).length??0})).filter(x=>x.count)
   const tasks=data.tasks.filter(row=>row.project===id)
   return <section className="worker" data-testid="worker">
     <div className="worker-head">
@@ -86,6 +97,7 @@ export function Worker({id,data,t,service,refresh}:Props){
         <fieldset disabled={busy||!!state?.occupied}>
           <div className="worker-fields">
             <label>{t('موديل الدفعة','Batch model')}<select data-testid="worker-model" value={config.model} onChange={e=>edit({model:e.target.value})}>
+              <option value="smart">{t('تلقائي حسب المهمة','Smart · per task')}</option>
               <option value="planned">{t('حسب الخطة','As planned')}</option>
               {['sonnet','haiku','opus','instinct'].map(m=><option key={m} value={m}>{m}</option>)}
             </select></label>
@@ -93,19 +105,30 @@ export function Worker({id,data,t,service,refresh}:Props){
               {Array.from({length:16},(_,i)=><option key={i}>{i+1}</option>)}
             </select></label>
           </div>
+          {config.model==='smart'&&<div className="smart-policy">
+            <label>{t('حد طلبات Claude في الدفعة','Claude call limit per batch')}
+              <select data-testid="worker-cap" value={config.claudeLimit} onChange={e=>edit({claudeLimit:Number(e.target.value)})}>
+                {Array.from({length:17},(_,i)=><option key={i}>{i}</option>)}
+              </select>
+            </label>
+            <small>{t('الحد لعدد الطلبات. استهلاك التوكنز بيتغير حسب المهمة. الاختيار التلقائي بيستبدل موديلات الخطة للدفعة دي بس.','Counts calls. Token usage varies. Smart overrides planned models for this batch only.')}</small>
+            <label className="worker-choice"><input type="checkbox" data-testid="worker-shared" checked={config.shared} onChange={e=>edit({shared:e.target.checked})}/>{t('فضّل Instinct للمهام العادية. البوت مشترك، استخدمه للمشاريع غير السرية فقط.','Prefer Instinct for routine work and implementation. Shared bot, non-confidential projects only.')}</label>
+            <label className="worker-choice"><input type="checkbox" data-testid="worker-opus" checked={config.opus} onChange={e=>edit({opus:e.target.checked})}/>{t('اسمح باستخدام Opus للقرارات الحرجة','Allow Opus for critical decisions')}</label>
+          </div>}
           <label className="worker-choice"><input type="checkbox" data-testid="worker-reuse" checked={config.reuse} onChange={e=>edit({reuse:e.target.checked})}/>{t('احفظ آخر رد للموظف المسؤول كملف Markdown لو متاح، من غير طلب جديد.','Reuse the latest assigned employee reply as Markdown when available, without another call.')}</label>
           <label className="worker-choice"><input type="checkbox" data-testid="worker-drafts" checked={config.drafts} onChange={e=>edit({drafts:e.target.checked})}/>{t('اسمح ببناء مسودات على تسليمات سابقة قبل اعتمادها.','Allow dependent drafts before owner acceptance.')}</label>
-          <button data-testid="worker-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,config))})}>{t('معاينة الدفعة','Preview batch')}</button>
+          <button data-testid="worker-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,config.model==='smart'?config:{model:config.model,limit:config.limit,drafts:config.drafts,reuse:config.reuse}))})}>{t('معاينة الدفعة','Preview batch')}</button>
         </fieldset>
         {state?.occupied&&<p>{t('في مشروع تاني شغّال.','Another project is running.')}</p>}
         {plan&&<div className="worker-list">
           <strong data-testid="worker-count">{t('مهام','Tasks')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
+          <div className="route-counts">{counts.map(c=><bdi key={c.name}>{c.name} × {c.count}</bdi>)}</div>
           {plan.queue.map(row=><details key={row.id}>
-            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}</summary>
+            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{tiers[row.tier??'fixed']}</small></summary>
             <pre dir="auto">{row.payload}</pre>
             <small>{t('الاعتماديات','Dependencies')} · {row.after.join(', ')||'—'}</small>
           </details>)}
-          {plan.blocked.map(b=><small key={b.id}>{b.id} · {why[b.reason]}</small>)}
+          {plan.blocked.map(b=><small key={b.id}>{b.id} · {why[b.reason]} {['budget','provider'].includes(b.reason)&&<bdi>{b.provider} · {tiers[b.tier]}</bdi>}</small>)}
           {plan.queue.some(r=>r.provider==='instinct')&&<p role="alert">{t('Instinct متصل ببوت مشترك. متبعتش أي بيانات خاصة.','Instinct uses a shared bot. Do not include private data.')}</p>}
           {!!plan.queue.length&&<>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-consent" checked={confirm} onChange={e=>agree(e.target.checked)}/>
@@ -121,6 +144,7 @@ export function Worker({id,data,t,service,refresh}:Props){
         const ready=task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
           <strong><bdi>{entry.id} · {entry.owner} · {entry.provider}</bdi> · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong>
+          {entry.tier&&<small>{tiers[entry.tier]}</small>}
           <div dir="auto">{entry.summary}</div><code dir="ltr">{entry.folder}</code>
           <div className="worker-head">{entry.files.map((name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+name,text:await service.file(id,entry.id,i)}))}>{name}</button>)}</div>

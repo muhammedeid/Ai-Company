@@ -1,3 +1,4 @@
+import { classify } from './routing.mjs'
 import { createHmac, randomBytes } from 'node:crypto'
 import { json } from '../../../scripts/common.mjs'
 import { team, profile } from '../../../scripts/team.mjs'
@@ -65,7 +66,7 @@ function assign(row, input, staff, routes) {
   const person = staff.get(row.owner)
   const complex=/\b(?:rbac|oauth|authentication|migration[s]?|rollback|recovery|permissions?|authorization|idempotent)\b|صلاحيات|استرجاع|مصادقة/i.test(row.title+' '+row.acceptance)
   const route = input.strategy === 'custom' ? person.route :
-    input.strategy === 'economy' ? 'instinct' :
+    input.strategy === 'economy' ? (['routine','implementation'].includes(classify(row)) ? 'instinct' : 'claude-standard') :
     input.strategy === 'quality' ? 'claude-opus' :
     ['software-architect','security-engineer'].includes(row.owner) ? 'claude-opus' :
     complex ? 'claude-standard' :

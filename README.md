@@ -16,6 +16,13 @@ Search by task ID, title or owner and filter by state. On phones, use the bottom
 
 Open Projects & rooms, select a project and choose **Manage runs & files**. Keep the local office server running. The tab can close after you start a batch.
 
+**Smart · per task** overrides the stored plan for one batch. It uses local rules on the role, title and acceptance criteria. Review choices before sending. No planning request is needed.
+
+- Reuse saved replies first. Routine work uses Haiku when available. General implementation, planning and sensitive operations use Sonnet by default. Enable Opus only for critical work such as architecture or authentication.
+- For non-confidential projects only, opt into the shared Instinct bot for routine tasks and implementation. It can receive the brief, room history and parent excerpts. Classification cannot detect all confidential data.
+- The Claude cap defaults to two calls per batch across all Claude models. Zero prevents Claude calls. A task over the limit waits. The cap does not measure tokens, subscription balance or billing. There is no automatic retry or provider switch after approval.
+- Use a small sprint goal, review the preview and inspect each handoff against acceptance criteria. Keep unverified changes in review until checks actually pass. A generated test plan is not a test run.
+
 1. Try a limit of one with reuse enabled. Preview the task, input and call count. A saved reply from the assignee becomes Markdown (SRS.md for the analyst) with zero new provider calls. Verify the actual reply before confirming.
 2. Review the generated files under `projects/<project>/generated/<task>-<uuid>/`. Each delivery is a separate draft. Review the content and acceptance criteria before finishing tasks in dependency order.
 3. Preview the remaining work. Unavailable routes are skipped. To replace them, explicitly select a batch model. Allow dependent drafts only if unapproved work may inform the next task. Providers receive task context and limited excerpts from direct dependencies.
