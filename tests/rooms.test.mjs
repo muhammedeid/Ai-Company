@@ -120,7 +120,7 @@ test('durable task rooms, explicit previews and stale provider replies', async t
   const long = 'الهدف Windows Server 2022. '+ 'اختبار الاسترجاع 🧪 '.repeat(65) + 'النهاية'
   await commit({kind:'manual',target:task.owner,text:long})
   const follow = (await post(question,true)).json()
-  const context = JSON.parse(follow.prompt.split('\\n').at(-1))
+  const context = JSON.parse(follow.prompt.slice(follow.prompt.indexOf('{')))
   assert.equal(context.recent.at(-1).text,long)
   assert.equal(follow.latestReplyMissing,false)
   assert.ok(follow.prompt.length<=8000)
