@@ -3,7 +3,7 @@ import {useEffect,useState,useMemo,useDeferredValue} from 'react'
 import type {Translate} from '../dashboard/Projects'
 import './library.css'
 
-type Props={project:string;t:Translate;attach:(value:string)=>void}
+type Props={teamCount:number;project:string;t:Translate;attach:(value:string)=>void}
 type Entry={path:string;file:Blob;text?:string}
 type Shelf={version:number;files:Entry[]}
 const MB=1024*1024
@@ -58,7 +58,7 @@ async function inspect(file:File,path:string):Promise<Entry|undefined>{
 export function Library(props:Props){
   return <Collection {...props} key={props.project}/>
 }
-function Collection({project,t,attach}:Props){
+function Collection({teamCount,project,t,attach}:Props){
   const [shelf,setShelf]=useState<Shelf>()
   const [busy,wait]=useState(true)
   const [failed,fail]=useState(false)
@@ -119,8 +119,8 @@ function Collection({project,t,attach}:Props){
   }
   return <section className="project-library" data-testid="library" aria-busy={busy}>
     <div className="library-row">
-      <h3>{t('ملفات المشروع','Project files')} · <bdi>{project}</bdi></h3>
-      <small>{files.length}/150 · {size(bytes(files))} / 20 MB</small>
+      <h3>{t('ملفات المشروع','Project files')} · <bdi>{project}</bdi> · {teamCount+files.length}</h3>
+      <small>{t('تسليمات الفريق','Team files')} {teamCount} · {t('ملفات مستوردة','Imports')} {files.length}/150 · {size(bytes(files))} / 20 MB</small>
     </div>
     <p>{t('نسخ محلية في المتصفح على العنوان ده. اختار متطلبات أو كود أو سكربتات أو تصميمات.','Snapshots stay in this browser at this address. Choose requirements, code, scripts or mockups.')}</p>
     <small>{t('نصوص حتى ٥١٢ كيلوبايت، وصور PNG وJPEG وWebP وملفات PDF حتى ٥ ميجابايت. أول ٦٠ ملف مناسب من أول ٥٠٠٠.','Text up to 512 KB. PNG, JPEG, WebP and PDF up to 5 MB. First 60 eligible files among the first 5,000.')}</small>

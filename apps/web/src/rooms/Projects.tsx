@@ -17,6 +17,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
  const [mode,setMode]=useState<Mode>('rooms')
  const [busy,wait]=useState(false)
  const [error,fail]=useState('')
+ const [activity,track]=useState({project:'',task:'',actor:'',count:0,key:''})
  const [library,files]=useState(false)
  const lastRoom=useRef(new Map<string,string>())
  const list=useRef<HTMLDivElement>(null)
@@ -63,7 +64,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        related.find(row=>row.status==='doing')??related[0]
      if(best){select(best.project);enter(best.id)}},()=>{if(current)fail('index')})
    return ()=>{current=false}
- },[client,data,mode,roomId])
+ },[client,data,mode,roomId,activity.key])
  async function update(id:string,body:Record<string,string>){
    if(busy||!client.manage)return
    wait(true);fail('')
@@ -131,8 +132,8 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
        <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('+ تكليف','+ Assign task')}</button></div>
      </div>
-     {project.id!=='company'&&client.worker&&<Worker library={library} key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
-     {library&&<Library key={project.id} project={project.id} t={t} attach={value=>{attach(value);files(false)}}/>}
+     {project.id!=='company'&&client.worker&&<Worker onActivity={track} library={library} key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
+     {library&&<Library teamCount={activity.project===project.id?activity.count:0} key={project.id} project={project.id} t={t} attach={value=>{attach(value);files(false)}}/>}
      <div className="hub-layout">
        <section className="hub-list">
          <label>{t('غرف المهام','Task rooms')} · {tasks.length}
@@ -147,7 +148,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        {task&&client.rooms?<section className="hub-room">
          <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
          {snippet&&<details><summary>{t('مرجع مرفق','Attached reference')} · {snippet.length}</summary><pre>{snippet}</pre><button onClick={()=>attach('')}>{t('إزالة','Detach')}</button></details>}
-         <Room refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
+         <Room activity={activity.project===project.id?activity:undefined} refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
        </section>:<article><h3>{staff?.role??label(project)}</h3><p>{t('مفيش غرف هنا. اختار مشروع تاني أو ابدأ بتكليف.','No rooms here. Select another project or assign a task.')}</p><button className="primary" onClick={()=>view('assign')}>{t('تكليف جديد','Assign task')}</button></article>}
      </div>
    </>}

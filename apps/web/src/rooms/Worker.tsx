@@ -4,10 +4,10 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
-type Row={tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={tier?:string;id:string;folder:string;files:string[];summary:string;provider:string;owner:string}
-type State={issues?:{id:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
+type Config={rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Row={review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
+type Delivery={required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;provider:string;owner:string}
+type State={actor?:string;issues?:{id:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
@@ -15,9 +15,9 @@ export type WorkerService={
   action:(id:string,action:'start'|'stop'|'accept',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
-type Props={library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>}
+type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>}
 
-export function Worker({library,id,data,t,service,refresh}:Props){
+export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const [config,set]=useState<Config>({model:'smart',shared:false,opus:false,claudeLimit:2,limit:3,reuse:true,drafts:false})
   const [state,update]=useState<State>()
   const [plan,preview]=useState<Plan>()
@@ -38,8 +38,9 @@ export function Worker({library,id,data,t,service,refresh}:Props){
         const next=await service.status(id)
         if(!alive)return
         update(next)
-        const key=[next.items.length,next.state,next.current].join('/')
+        const key=[next.items.length,next.state,next.current,next.actor,next.calls,next.run].join('/')
         if(previous.current!==key){
+          onActivity({project:id,task:next.occupied?next.current??'':'',actor:next.occupied?next.actor??'':'',count:next.items.reduce((n,e)=>n+e.files.length,0),key})
           if(previous.current||next.current||next.items.some(e=>['todo','doing'].includes(data.tasks.find(task=>task.id===e.id)?.status??'')))await latest.current()
           previous.current=key
         }
@@ -70,9 +71,12 @@ export function Worker({library,id,data,t,service,refresh}:Props){
     routine:t('مهمة محددة زي التوثيق أو الاختبارات','Routine documentation or testing'),
     fixed:t('حسب الخطة أو اختيارك','Planned or selected model')
   }
+  const [rework,repair]=useState(false)
+  const name=(role:string)=>data.employees.find(e=>e.id===role)?.role??role
   const why:Record<string,string>={
+    rework:t('مطلوب تعديل. فعّل التصحيح أو راجع حد المحاولات','Changes required. Enable revision or check the retry limit'),
     capacity:t('وصلنا لحد المهام اللي شغالة مع بعض','Concurrent task limit reached'),
-    format:t('الرد مش مستند Markdown أو JSON سليم','Expected a Markdown document or valid JSON'),
+    format:t('صيغة الرد غير صالحة','Invalid response format'),
     'file-count':t('الرد لازم يحتوي من ملف لستة','Expected one to six files'),
     summary:t('ملخص التسليم ناقص أو طويل','Invalid delivery summary'),
     content:t('محتوى ملف ناقص أو أكبر من الحد','Empty or oversized file'),
@@ -106,7 +110,7 @@ export function Worker({library,id,data,t,service,refresh}:Props){
     {expanded&&<>
       <p>{t('سيب سيرفر المكتب شغّال. تقدر تقفل التبويب. الملفات بتتحفظ في مجلد جديد لكل مهمة من غير تنفيذ أو نشر.','Keep the office server running. You can close the tab. Each delivery creates a new folder. Files are never run or deployed.')}</p>
       <code dir="ltr">projects/{id}/generated/</code>
-      {active?<div className="worker-list">{state?.queue.map(row=><div key={row.id} className="queue-row" aria-current={state?.current===row.id?'step':undefined}><strong>{state?.current===row.id?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
+      {active?<div className="worker-list">{state?.queue.map((row,index)=><div key={index} className="queue-row" aria-current={index===0&&state?.current===row.id?'step':undefined}><strong>{index===0&&state?.current===row.id?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
         <fieldset disabled={busy||!!state?.occupied}>
           <div className="worker-fields">
             <label>{t('موديل الدفعة','Batch model')}<select data-testid="worker-model" value={config.model} onChange={e=>edit({model:e.target.value})}>
@@ -131,22 +135,29 @@ export function Worker({library,id,data,t,service,refresh}:Props){
           <label className="worker-choice"><input type="checkbox" data-testid="worker-reuse" checked={config.reuse} onChange={e=>edit({reuse:e.target.checked})}/>{t('احفظ آخر رد للموظف المسؤول كملف Markdown لو متاح، من غير طلب جديد.','Reuse the latest assigned employee reply as Markdown when available, without another call.')}</label>
           <label className="worker-choice"><input type="checkbox" data-testid="worker-drafts" checked={config.drafts} onChange={e=>edit({drafts:e.target.checked})}/>{t('اسمح ببناء مسودات على تسليمات سابقة قبل اعتمادها.','Allow dependent drafts before owner acceptance.')}</label>
           <button data-testid="worker-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,config.model==='smart'?config:{model:config.model,limit:config.limit,drafts:config.drafts,reuse:config.reuse}))})}>{t('معاينة الدفعة','Preview batch')}</button>
+          {state?.items.some(e=>e.required.length>0&&tasks.some(task=>task.id===e.id&&task.status==='waiting'))&&<div className="smart-policy">
+            <strong>{t('مراجعة الفريق','Team review')} · Sonnet</strong>
+            <small>{t('الحد للمراجعة والتصحيح مع بعض. هيتم إرسال الملفات كاملة وسياق من المتطلبات السابقة.','Shared cap for reviews and revisions. Sends full delivery files and prerequisite context.')}</small>
+            <label>{t('أقصى عدد طلبات للمراجعة','Review call limit')}<select data-testid="review-cap" value={config.claudeLimit} onChange={e=>edit({claudeLimit:Number(e.target.value)})}>{Array.from({length:17},(_,i)=><option key={i}>{i}</option>)}</select></label>
+            <label className="worker-choice"><input type="checkbox" checked={rework} onChange={e=>{repair(e.target.checked);edit({})}}/>{t('اسمح لصاحب المهمة بالتعديل عند طلب تغييرات، بحد أقصى نسختين جديدتين','Allow the author to revise on request, up to two new versions')}</label>
+            <button data-testid="review-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,{model:'review',rework,claudeLimit:config.claudeLimit}))})}>{t('معاينة المراجعات','Preview reviews')}</button>
+          </div>}
         </fieldset>
         {state?.occupied&&<p>{t('في مشروع تاني شغّال.','Another project is running.')}</p>}
         {plan&&<div className="worker-list">
           <strong data-testid="worker-count">{t('مهام','Tasks')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
           <div className="route-counts">{counts.map(c=><bdi key={c.name}>{c.name} × {c.count}</bdi>)}</div>
-          {plan.queue.map(row=><details key={row.id}>
-            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{tiers[row.tier??'fixed']}</small></summary>
+          {plan.queue.map((row,i)=><details key={i}>
+            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small></summary>
             <small>{row.provider==='saved'?t('حفظ الرد الحالي','Save existing reply'):JSON.parse(row.payload).acceptance}</small>
             <details><summary>{t('تفاصيل الطلب','Request details')}</summary><pre dir="auto">{row.payload}</pre></details>
             <small>{t('الاعتماديات','Dependencies')} · {row.after.join(', ')||'—'}</small>
           </details>)}
-          {plan.blocked.map(b=><small key={b.id}>{b.id} · {why[b.reason]} {['budget','provider'].includes(b.reason)&&<bdi>{b.provider} · {tiers[b.tier]}</bdi>}</small>)}
+          {plan.blocked.map((b,i)=><small key={i}>{b.id} · {why[b.reason]} {['budget','provider'].includes(b.reason)&&<bdi>{b.provider} · {tiers[b.tier]}</bdi>}</small>)}
           {plan.queue.some(r=>r.provider==='instinct')&&<p role="alert">{t('Instinct متصل ببوت مشترك. متبعتش أي بيانات خاصة.','Instinct uses a shared bot. Do not include private data.')}</p>}
           {!!plan.queue.length&&<>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-consent" checked={confirm} onChange={e=>agree(e.target.checked)}/>
-              {calls?t('موافق على كتابة الملفات وإرسال السياق المعروض ومقتطفات من مخرجات الاعتماديات للموديلات المحددة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Approve file creation and sending the displayed context plus prerequisite excerpts to the listed models. I checked quota and disabled extra usage.'):t('موافق على حفظ الردود المعروضة كملفات محلية.','Save the displayed replies as local files.')}</label>
+              {plan.queue[0]?.review?t('موافق على إرسال ملفات المهام ومتطلبات القبول وسياق الاعتماديات لـ Sonnet وتنفيذ المراجعات والتعديلات المعروضة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Send task files, criteria and prerequisite context to Sonnet for the listed reviews and revisions. I checked the quota and disabled extra usage.'):calls?t('موافق على كتابة الملفات وإرسال السياق المعروض ومقتطفات من مخرجات الاعتماديات للموديلات المحددة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Approve file creation and sending the displayed context plus prerequisite excerpts to the listed models. I checked quota and disabled extra usage.'):t('موافق على حفظ الردود المعروضة كملفات محلية.','Save the displayed replies as local files.')}</label>
             <button className="primary" disabled={!confirm||busy} data-testid="worker-start" onClick={()=>run(async()=>{
               update(await service.action(id,'start',{ticket:plan.ticket,consent:true}));edit({})
             })}>{t('تشغيل الدفعة','Run batch')}</button>
@@ -158,17 +169,27 @@ export function Worker({library,id,data,t,service,refresh}:Props){
       <strong>{t('ملفات الفريق','Team files')} · {state.items.reduce((n,e)=>n+e.files.length,0)}</strong>
       {state.items.map(entry=>{
         const task=tasks.find(row=>row.id===entry.id)
-        const ready=task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
+        const reviewed=!entry.changes&&entry.required.every(role=>entry.votes.some(v=>v.role===role&&v.verdict==='approve'))
+        const ready=reviewed&&task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
           <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
           {entry.tier&&<small>{tiers[entry.tier]}</small>}
-          <div dir="auto">{entry.summary}</div><details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
+          <div dir="auto">{entry.summary}</div>
+          {!!entry.required.length&&task?.status==='waiting'&&<div className="smart-policy">
+            <strong>{t('المراجعين','Reviewers')}</strong>
+            {entry.required.map(role=>{
+              const vote=entry.votes.find(v=>v.role===role)
+              return <div key={role}><bdi>{name(role)} · {role}</bdi> · {vote?.verdict==='approve'?t('وافق','Approved'):vote?t('طلب تعديل','Changes requested'):t('في الانتظار','Pending')}
+                {vote&&<p dir="auto">{vote.finding}</p>}</div>
+            })}
+            <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):t('شغّل معاينة المراجعات من إدارة التشغيل.','Use Preview reviews in Manage runs & files.')}</small>
+          </div><details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>
           {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}/>}
           {task?.status==='waiting'&&<button disabled={busy||!ready||state.occupied} data-testid={'accept-'+entry.id} onClick={()=>run(async()=>{
             update(await service.action(id,'accept',{task:entry.id,folder:entry.folder,approved:true}));await latest.current();edit({})
-          })}>{ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
+          })}>{!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
         </details></article>
       })}
     </>}

@@ -152,9 +152,11 @@ async function check(child, { code, board, sample, set, add }) {
     const { data } = await page('Page.captureScreenshot', { format:'jpeg', quality:55 })
     for (let i = 0; i < data.length; i += 2000) console.log('SHOT ' + name + ' ' + data.slice(i, i + 2000))
   }
+  await page('Page.enable')
   await page('Page.addScriptToEvaluateOnNewDocument',{source:`window.officeCsp=[];addEventListener('securitypolicyviolation',e=>window.officeCsp.push([e.effectiveDirective,e.sample,e.target?.tagName,e.target?.className?.toString(),e.lineNumber,e.columnNumber]))`})
   await page('Page.navigate', { url:'http://127.0.0.1:4317/' })
   await wait('login', '!!el("code")')
+  await wait('CSP listener ready','Array.isArray(window.officeCsp)')
   await viewport(320,640)
   await viewport(768,1024)
   await viewport(1360)

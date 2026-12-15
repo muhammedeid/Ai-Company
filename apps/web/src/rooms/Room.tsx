@@ -23,7 +23,7 @@ export interface RoomService {
   preview(id:string,body:Message):Promise<RoomPreview>
   send(id:string,body:Message):Promise<RoomState>
 }
-type Props={task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string;refresh:()=>Promise<void>}
+type Props={activity?:{task:string;actor:string;key:string}|undefined;task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string;refresh:()=>Promise<void>}
 
 // Format inline emphasis as text nodes. Never inject model-provided HTML.
 function Reply({text}:{text:string}) {
@@ -35,7 +35,7 @@ export function Room(props:Props){
   return <Meeting key={props.task.id} {...props}/>
 }
 
-function Meeting({task,t,data,service,reference,refresh}:Props){
+function Meeting({activity,task,t,data,service,reference,refresh}:Props){
   const [room,setRoom]=useState<RoomState>()
   const [busy,wait]=useState(true)
   const [error,fail]=useState('')
@@ -46,7 +46,8 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
   const [preview,show]=useState<RoomPreview & {key:string}>()
   const [consent,approve]=useState(false)
   const [motion,animate]=useState({id:'',from:'',kind:'',revision:''})
-  const [pending,sending]=useState('')
+  const [manualPending,sending]=useState('')
+  const pending=manualPending||(activity?.task===task.id?activity.actor:'')
   const sheet=useRef<SVGSVGElement>(null)
   useEffect(()=>{
     const paper=sheet.current
@@ -81,7 +82,7 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
       }
     },()=>{if(active)fail('load')}).finally(()=>{if(active)wait(false)})
     return ()=>{active=false}
-  },[task.id,service,task.modelId,task.route,data.boardTag])
+  },[task.id,service,task.modelId,task.route,data.boardTag,activity?.key])
   useEffect(()=>{
     if(log.current)log.current.scrollTop=log.current.scrollHeight
   },[room])
@@ -93,10 +94,15 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
     handoff:t('تسليم قيادة الغرفة','Hand off room lead'),manual:t('رد منسوخ','Pasted reply'),
     ask:t('اسأل موظف','Ask employee'),review:t('طلب مراجعة','Request review')
   }
-  const events:Record<string,string>={...labels,delivery:t('ملفات للمراجعة','Files ready for review'),start:t('بدء المهمة','Start task'),assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
+  const events:Record<string,string>={...labels,assessment:t('نتيجة المراجعة','Review decision'),delivery:t('ملفات للمراجعة','Files ready for review'),start:t('بدء المهمة','Start task'),assignment:t('التكليف','Assignment'),reply:t('رد المزوّد','Provider reply')}
   const name=(id:string)=>id==='Owner'?t('المالك','Owner'):data.employees.find(e=>e.id===id)?.role??id
   const people=room?.participants??[]
   const [first,turn]=useState(0)
+  useEffect(()=>{
+    if(!room||!pending||manualPending||!people.includes(pending))return
+    turn(Math.floor(people.indexOf(pending)/3))
+    animate({id:pending,from:task.owner,kind:'review',revision:room.revision})
+  },[room,pending,manualPending,task.owner])
   const page=Math.min(first,Math.max(0,Math.floor((people.length-1)/3)))
   const seats=people.slice(page*3,page*3+3)
   const starting=kind==='start'
@@ -168,7 +174,7 @@ function Meeting({task,t,data,service,reference,refresh}:Props){
             {room.start.status==='todo'&&t(' · الرد محفوظ والحالة لسه للتنفيذ. راجع اللوحة.',' · Reply saved, board still to do. Check status.')}</span>:
             <span>{({
               ready:room.start.status==='doing'?t('قيد التنفيذ على اللوحة. لسه مفيش رد بدء مسجّل.','In progress on the board. No kickoff reply yet.'):t('جاهزة. الحالة هتتغير بعد وصول الرد.','Ready. Status changes after a reply.'),
-              paused:t('المهمة مكتملة أو متوقفة.','Completed or paused.'),
+              paused:task.status==='waiting'?t('في انتظار المراجعة أو الاعتماد.','Awaiting review or acceptance.'):t('المهمة مكتملة أو متوقفة.','Completed or paused.'),
               dependencies:t('مستنية انتهاء','Waiting for')+' '+room.start.blocked.join(', '),
               inactive:t('الموظف غير نشط.','Employee inactive.'),
               capacity:t('حد المهام المتزامنة مكتمل. خلّص أو وقّف مهمة شغالة.','Capacity reached. Finish or pause another task.'),

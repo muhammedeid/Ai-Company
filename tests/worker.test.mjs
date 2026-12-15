@@ -260,3 +260,63 @@ test('architecture draft keeps embedded API examples and passes the whole docume
   assert.equal((await get('/files/T001/0')).content,spec)
   assert.match(calls[1],/Verify permissions/)
 })
+
+test('contract review gates completion, uses both developers and invalidates votes on rework',async t=>{
+  const {flow,behavior,preview,start,finish,calls,get,post,root,reopen}=await fixture(t)
+  flow.reviseTasks(data=>{
+    data.tasks[0].owner='software-architect'
+    data.tasks[0].title='Define shared API contract'
+    data.tasks[0].status='todo'
+  },{before(){},after(){}})
+  behavior.respond=async()=> '# Contract\nGET /builds'
+  await start((await preview({limit:1,reuse:false})).ticket)
+  const first=(await finish()).items[0]
+  const accept=entry=>post('/accept',{task:entry.id,folder:entry.folder,approved:true})
+  assert.equal((await accept(first)).statusCode,409)
+  const review=async (cap,rework=false)=>(await post('/preview',{model:'review',claudeLimit:cap,rework})).json()
+  const p=await review(1)
+  assert.deepEqual(p.queue.map(r=>r.owner),['backend-developer'])
+  behavior.respond=async()=>({verdict:'changes',finding:'Document the 404 response.'})
+  await start(p.ticket)
+  const pending=await finish()
+  assert.equal(pending.state,'complete',pending.error)
+  assert.equal(pending.items[0].changes,true)
+  await reopen()
+  const next=await review(2,true)
+  assert.deepEqual(next.queue.map(r=>r.owner),['frontend-developer','software-architect'])
+  behavior.respond=async input=>input.startsWith('Role: software-architect')?'# Revised\nGET /builds with 404':{verdict:'approve',finding:'GET matches the consuming view.'}
+  await start(next.ticket)
+  const revised=await finish()
+  assert.equal(revised.state,'complete',revised.error)
+  assert.equal(revised.items[0].votes.length,0)
+  assert.notEqual(revised.items[0].folder,first.folder)
+  assert.equal((await accept(revised.items[0])).statusCode,409)
+  assert.match((await get('/files/T001/0')).content,/404/)
+  assert.match(calls[3],/Document the 404/)
+  await start((await review(3,true)).ticket)
+  const result=await finish()
+  assert.equal(result.calls,2)
+  assert.equal(result.items[0].votes.length,2)
+  const room=JSON.parse(readFileSync(join(root,'office/memory/private/room-monitor-T001.json'),'utf8'))
+  assert.ok(room.participants.includes('frontend-developer'))
+  assert.equal(room.events.filter(e=>e.kind==='assessment').length,4)
+  assert.equal((await accept(result.items[0])).statusCode,200)
+})
+
+test('database reviews use independent roles and preserve accepted parent context',async t=>{
+  const {flow,behavior,preview,start,finish,post,calls}=await fixture(t)
+  flow.reviseTasks(data=>{data.tasks[1].owner='database-engineer'},{before(){},after(){}})
+  await start((await preview({limit:1})).ticket)
+  const first=(await finish()).items[0]
+  await post('/accept',{task:first.id,folder:first.folder,approved:true})
+  behavior.respond=async()=>({summary:'Migration',files:[{path:'docs/schema.md',content:'migration plan'}]})
+  await start((await preview({limit:1})).ticket)
+  await finish()
+  assert.match(calls[0],/"boardStatus":"done"/)
+  const p=(await post('/preview',{model:'review',claudeLimit:2,rework:false})).json()
+  assert.deepEqual(p.queue.map(row=>row.owner),['software-architect','backend-developer'])
+  behavior.respond=async()=>({verdict:'approve',finding:'Reviewed schema plan'})
+  await start(p.ticket)
+  assert.equal((await finish()).state,'complete')
+  assert.match(calls[1],/المتطلبات/)
+})
