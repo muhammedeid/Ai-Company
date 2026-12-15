@@ -45,8 +45,13 @@ function run(file, args, options, input) {
       if (args[0] === '--version') return resolve(stdout)
       try { resolve(JSON.parse(stdout)) } catch { reject(new CheckFailure('invalid-response')) }
     })
-    child.stdin?.on('error', () => child.kill('SIGKILL'))
-    child.stdin?.end(input)
+    // Status and version commands may exit before stdin is opened. Close
+    // without writing an empty string and preserve the actual exit result.
+    child.stdin?.on('error', () => {
+      if (input && child.exitCode === null) child.kill('SIGKILL')
+    })
+    if (input) child.stdin?.end(input)
+    else child.stdin?.end()
   })
 }
 
