@@ -54,8 +54,20 @@ function Invoke-FileCheck([string]$Name) {
 
 try {
   Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "## SQL migration checks for $env:GITHUB_SHA"
-  & SqlLocalDB.exe create $instance -s
-  if ($LASTEXITCODE -ne 0) {throw 'Could not create private LocalDB instance.'}
+  & SqlLocalDB.exe create $instance
+  $ready=$false
+  foreach ($attempt in 1..3) {
+    try {
+      & SqlLocalDB.exe start $instance
+      Invoke-Query master 'SELECT 1'
+      $ready=$true
+      break
+    } catch {
+      if ($attempt -eq 3) {throw}
+      Start-Sleep -Seconds 5
+    }
+  }
+  if (-not $ready) {throw 'Could not start private LocalDB instance.'}
   Invoke-Query master "CREATE DATABASE [$db]"
   Invoke-Query $db "IF CAST(SERVERPROPERTY('ProductMajorVersion') AS int)<15 THROW 51000,'SQL Server 2019 or newer required',1;"
   if (Test-Path -LiteralPath 'db/001.sql') {Invoke-FileCheck '001'}

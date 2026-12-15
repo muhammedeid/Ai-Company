@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto'
 import {existsSync} from 'node:fs'
-import {json,path} from '../../scripts/common.mjs'
+import {json,path} from '../../../scripts/common.mjs'
 
 export const migrationPaths=['db/002_notify_rbac_up.sql','db/002_notify_rbac_down.sql','db/test_002.sql','docs/db-migration-notes.md']
 export const digest=text=>createHash('sha256').update(text).digest('hex')
