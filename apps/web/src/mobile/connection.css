@@ -1,0 +1,23 @@
+.office-disconnected {
+  box-sizing:border-box;
+  width:min(26rem, calc(100vw - 2rem));
+  border:1px solid var(--line);
+  border-radius:1.25rem;
+  padding:1.5rem;
+  background:var(--paper);
+  color:var(--ink);
+}
+.office-disconnected::backdrop { background:#102832 }
+.office-disconnected h2 { margin:0; font-size:1.3rem }
+.office-disconnected p { color:var(--muted); margin:0.75rem 0 1.25rem }
+.office-disconnected button {
+  width:100%;
+  min-height:48px;
+  border:0;
+  border-radius:0.75rem;
+  background:var(--accent);
+  color:var(--paper);
+  font:inherit;
+  font-weight:600;
+}
+.office-disconnected button:disabled { opacity:.7 }

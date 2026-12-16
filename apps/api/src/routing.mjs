@@ -1,3 +1,4 @@
+// Office Antigravity integration v1
 // Local policy only. A route describes an intended use, not a benchmark or a price.
 export function classify(task){
   const text=[task.title,task.acceptance].join(' ').normalize('NFKC')
@@ -16,11 +17,13 @@ export function decide(task,providers,options,used){
   const tier=classify(task)
   const has=model=>providers.includes(model)
   const shared=options.shared && has('instinct')
+  const google=options.antigravity===true&&providers.find(p=>p.startsWith('agy:'))
   let provider
   if(tier==='critical'&&options.opus&&has('opus'))provider='opus'
+  else if(options.antigravity===true&&['planning','routine'].includes(tier))provider=google||'antigravity'
   else if(shared&&['routine','implementation'].includes(tier))provider='instinct'
   else if(tier==='routine'&&has('haiku'))provider='haiku'
   else provider='sonnet'
-  const hold=!has(provider)?'provider':provider!=='instinct'&&used>=options.claudeLimit?'budget':''
+  const hold=!has(provider)?'provider':provider!=='instinct'&&provider!==google&&used>=options.claudeLimit?'budget':''
   return {tier,provider,hold}
 }

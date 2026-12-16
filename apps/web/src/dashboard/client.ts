@@ -1,3 +1,4 @@
+// Office Antigravity integration v1
 import type {WorkerService} from '../rooms/Worker'
 import type {RoomService,RoomPreview} from '../rooms/Room'
 export type Project={id:string;brief:string;name?:string;repo?:string;archived?:boolean}
@@ -22,7 +23,9 @@ export type PlanTask={
 }
 export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
 export type RevisionPlan={changes:{task:Task;previous:Task|null}[];revision:string}
+import type {ProviderService} from '../Providers'
 export interface Client {
+ providers?:ProviderService
  worker?:WorkerService
  reviewPlan?(id:string,approval:string,tag:string):Promise<RevisionPlan>
  rooms?:RoomService
@@ -43,7 +46,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path==='/v1/providers/claude/check'?45000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
+ const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}
@@ -53,6 +56,10 @@ export async function connect(code:string):Promise<Client>{
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  const base=(id:string)=>'/v1/worker/'+encodeURIComponent(id)
  return {
+ async providers(check){
+   const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check?{}:undefined)
+   return result.data
+ },
  worker:{
    async status(id){return (await request<Awaited<ReturnType<WorkerService['status']>>>(base(id),token)).data},
    async preview(id,config){return (await request<Awaited<ReturnType<WorkerService['preview']>>>(base(id)+'/preview',token,'POST',config)).data},

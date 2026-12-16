@@ -35,12 +35,13 @@ export function validate(data) {
     if (p.name !== undefined) line(p.name,'Project name',80)
     if (p.repo !== undefined) line(p.repo,'Repository',500)
   }
+  let plannedRoutes
   const seen = new Map()
   let active = 0
   for (const t of data.tasks) {
     line(t.title,'Task title')
     if (['route','modelId','acceptance','rationale'].some(k => Object.hasOwn(t,k))) {
-      requireThat(typeof t.route === 'string' && Object.hasOwn(json('office/routing.json'),t.route),'Unknown planned route')
+      requireThat(typeof t.route === 'string' && Object.hasOwn(plannedRoutes ??= json('office/routing.json'),t.route),'Unknown planned route')
       requireThat(typeof t.modelId === 'string','Missing model selection')
       if (t.modelId) line(t.modelId,'Model',100)
       line(t.acceptance,'Acceptance')
@@ -50,7 +51,7 @@ export function validate(data) {
     requireThat(staff.has(t.owner) && phases.includes(t.status), 'Unknown owner or state for ' + t.id)
     requireThat(Array.isArray(t.after) && new Set(t.after).size === t.after.length &&
       t.after.every(id => seen.get(id)?.project === t.project), 'Dependencies must be distinct earlier tasks in the same project.')
-    if (['doing','done'].includes(t.status)) requireThat(!pending(data,t).length, 'Unfinished dependencies for ' + t.id)
+    if (['doing','done'].includes(t.status)) requireThat(t.after.every(id => seen.get(id).status === 'done'), 'Unfinished dependencies for ' + t.id)
     if (t.status === 'doing') {
       requireThat(!data.projects.find(p=>p.id===t.project).archived,'Blocked by archived project')
       requireThat(staff.get(t.owner).active, 'Blocked by suspended employee')

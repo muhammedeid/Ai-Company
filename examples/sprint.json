@@ -1,0 +1,18 @@
+{
+  "goal": "Deliver compatible notification migrations",
+  "start": "2026-12-16T00:00:00Z",
+  "end": "2026-12-30T00:00:00Z",
+  "capacity": 5,
+  "stories": [
+    {
+      "id": "US1",
+      "value": "As an operator I can enable notifications without breaking existing data",
+      "acceptance": "Migrate and roll back against the actual baseline with passing CI and independent review",
+      "points": 5,
+      "tasks": [
+        "T020",
+        "T029"
+      ]
+    }
+  ]
+}

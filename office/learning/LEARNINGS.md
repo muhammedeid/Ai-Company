@@ -7,3 +7,9 @@ date | who | lesson | saved in
 2026-12-14 | Owner | Use the CLI until the full web experience. Skip the temporary HTML board. | docs/MASTER_PLAN.md
 2026-12-15 | Owner | Style the visible scrollbar itself and verify it with long content. Shortening a dialog covers only the no-overflow case. | CLAUDE.md
 2026-12-15 | Owner | A manually claimed task still needs an explicit kickoff. Distinguish a saved provider reply from status and from completion. | CLAUDE.md
+
+2026-12-16 | Owner | Prioritize AI Company framework blockers before optional desktop work. Keep company priorities separate from pilot project tasks. | office/skills/slice-delivery/SKILL.md
+
+2026-12-16 | Owner | Every AI provider must support simple setup on a new laptop or isolated host and authenticated desktop and mobile access to the same hosted Office through one public HTTPS URL. | office/skills/design-boundary/SKILL.md
+
+2026-12-16 | Owner | Keep GitHub current after each batch and organize and clean the delivery before pushing. Exclude local state, backups and temporary artifacts. | office/skills/slice-delivery/SKILL.md

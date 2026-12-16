@@ -17,3 +17,17 @@ projects/*/
 .local/
 *.sqlite*
 *.zip
+
+# Local agent configuration, recovery copies and isolated test workspaces
+/.agents/
+/.codex/
+*.bak
+/mobile-server.patch
+/orchestrator.patch
+/workflow-performance.patch
+/office-load-*/
+/pipeline-check-*/
+/validation-check-*/
+/agy-check-*/
+/agy-verify-*/
+/provider-check-*/

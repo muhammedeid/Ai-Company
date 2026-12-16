@@ -116,10 +116,10 @@ export async function diagnoseClaude() {
 
 // The native CLI owns authentication. Never forward the office environment,
 // look up a command on PATH, or place a message on the process command line.
-export async function completeClaude({ modelId, prompt, consent, preserveWhitespace = false, recheck = () => {} }, execute = run) {
+export async function completeClaude({ modelId, prompt, consent, artifactContext = false, preserveWhitespace = false, recheck = () => {} }, execute = run) {
   const file = executable()
   if (!file || consent !== true || !aliases.includes(modelId) ||
-      typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000 || prompt.includes('\0')) {
+      typeof prompt !== 'string' || !prompt.trim() || prompt.length > (artifactContext ? 48000 : 8000) || prompt.includes('\0')) {
     throw Error('Claude request unavailable')
   }
   return inWorkspace(async opts => {

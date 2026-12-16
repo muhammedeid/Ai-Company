@@ -1,3 +1,6 @@
+// Office Antigravity integration v1
+import { registerProviderStatus } from './provider-status.mjs'
+import {agyProvider,completeAgy} from './antigravity.mjs'
 import { claudeModel, completeClaude } from './claude.mjs'
 import { existsSync, mkdirSync } from 'node:fs'
 import { change, json, path } from '../../../scripts/common.mjs'
@@ -61,6 +64,7 @@ export async function ask(transport, key, id, prompt, recheck, preserveWhitespac
 }
 
 export function registerChat(app, { check, text, now, transport, key, sensitive }) {
+  registerProviderStatus(app,{check,sensitive,transport,key,credentials})
   const enabled = process.env.AI_COMPANY_ENABLE_INSTINCT === '1'
   let busy = false
   function channel(id) {
@@ -74,15 +78,15 @@ export function registerChat(app, { check, text, now, transport, key, sensitive 
     const { file, claude, instinct } = channel(req.params.id)
     const messages = existsSync(path(file)) ? json(file) : []
     check(!sensitive(JSON.stringify(messages)), 500)
-    return { messages, instinct, claude }
+    return { messages, instinct, claude, ...(agyProvider()?{antigravity:agyProvider()}:{}) }
   })
   app.post('/v1/chat/:id', async (req, reply) => {
     const { id } = req.params
     const { file, claude, instinct, modelId } = channel(id)
     const body = req.body
-    check(body && Object.keys(body).length === (body.mode === 'claude' ? 5 : 4))
+    check(body && Object.keys(body).length === (['claude','antigravity'].includes(body.mode) ? 5 : 4))
     const { lang, mode, consent } = body
-    check(['ar','en'].includes(lang) && ['local','instinct','claude'].includes(mode))
+    check(['ar','en'].includes(lang) && ['local','instinct','claude','antigravity'].includes(mode))
     check(consent === (mode !== 'local'), 403)
     const prompt = text(body.text,600)
     check(!sensitive(prompt) && !credentials.test(prompt))
@@ -90,15 +94,16 @@ export function registerChat(app, { check, text, now, transport, key, sensitive 
     if (mode === 'local') {
       answer = status(id, prompt, lang)
     } else {
-      check(mode === 'claude' ? claude && body.modelId === claude : instinct, 403)
+      const google=mode==='antigravity'
+      check(google ? !!body.modelId && body.modelId===agyProvider() : mode === 'claude' ? claude && body.modelId === claude : instinct, 403)
       check(!busy, 409)
       const recheck = () => {
         const current = channel(id)
-        check(current.modelId === modelId && (mode === 'claude' ? current.claude === claude : current.instinct), 403)
+        check(current.modelId === modelId && (google ? body.modelId===agyProvider() : mode === 'claude' ? current.claude === claude : current.instinct), 403)
       }
       busy = true
       try {
-        answer = mode === 'claude'
+        answer = google ? await completeAgy({provider:body.modelId,prompt:'Role: '+id+'\n'+prompt,consent,recheck}) : mode === 'claude'
           ? await completeClaude({ modelId:claude, consent, prompt:'Role: ' + id + '\n' + prompt, recheck })
           : await ask(transport, key, id, prompt, recheck)
       }

@@ -1,3 +1,4 @@
+import {Providers,RoomDefault} from './Providers'
 import {Projects} from './rooms/Projects'
 import {useRuns,RunActivity} from './work/RunActivity'
 import {Run} from './work/Run'
@@ -94,6 +95,7 @@ const pages=['board','planner','team','projects','approvals','settings'] as cons
 function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNode;lock:()=>void;t:Translate}){
  const {tracked,events,pending:running}=useRuns(client.runs)
  const [data,set]=useState(initial)
+ const [roomDefault,setRoomDefault]=useState('')
  const [page,go]=useState<typeof pages[number]>('board')
  const [selected,select]=useState('')
  const [panel,show]=useState('')
@@ -170,10 +172,11 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
      if(first)visit(first.owner,first.id)
    }}
    saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
- {page==='projects'&&<Projects key={person+'-'+room} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
-   selected={selected} select={select} refresh={refresh} open={open}/>}
+ {page==='projects'&&<RoomDefault.Provider value={roomDefault}><Projects key={person+'-'+room} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
+   selected={selected} select={select} refresh={refresh} open={open}/></RoomDefault.Provider>}
  {page==='team'&&<Team data={visible} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 
+ {page==='settings'&&client.providers&&<Providers service={client.providers} t={t} value={roomDefault} select={setRoomDefault}/>}
  {page==='settings'&&<article className="company-settings"><form onSubmit={e=>{
  e.preventDefault()
  announce(false)

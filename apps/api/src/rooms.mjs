@@ -1,3 +1,5 @@
+// Office Antigravity integration v1
+import {agyProvider,completeAgy} from './antigravity.mjs'
 import { registerWorker } from './worker.mjs'
 import { existsSync, mkdirSync, lstatSync } from 'node:fs'
 import { change, company, json, path, read } from '../../../scripts/common.mjs'
@@ -106,6 +108,8 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     for (const modelId of ['sonnet','haiku','opus']) {
       if (claudeModel({ active:true, route:'claude-standard', modelId })) providers.push(modelId)
     }
+    const google=agyProvider()
+    if(google)providers.push(google)
     const file = filename(task)
     const room = existsSync(path(file)) ? json(file) : {
       participants:[task.owner], lead:task.owner,
@@ -175,7 +179,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
       events.push({ actor:'Owner', kind, text:target + ' (' + provider + ')\n' + text, at:Date.now() })
       let answer
       try {
-        answer = provider === 'instinct'
+        answer = provider.startsWith('agy:') ? await completeAgy({provider,prompt:full,consent,recheck:current}) : provider === 'instinct'
           ? await ask(transport,key,target,prompt,current,true)
           : await completeClaude({ modelId:provider, prompt:full, consent, recheck:current },executeClaude)
       } catch {

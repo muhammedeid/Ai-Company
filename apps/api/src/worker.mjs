@@ -1,5 +1,9 @@
-import {gate} from './sql-evidence.mjs'
-import { contract, reviewers, reviewState, materials, excerpt, reviewPrompt, verdict } from './reviews.mjs'
+// Office Antigravity integration v1
+import {agyProvider,completeAgy} from './antigravity.mjs'
+import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
+import {dependencies} from './dependencies.mjs'
+import {gate,fingerprint} from './sql-evidence.mjs'
+import { contract, reviewers, reviewState, materials, reviewPrompt, verdict } from './reviews.mjs'
 import { decide } from './routing.mjs'
 import { existsSync,lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -8,6 +12,13 @@ import { board,validate,setTask,reviseTasks } from '../../../scripts/workflow.mj
 import { completeClaude } from './claude.mjs'
 import { ask } from './chat.mjs'
 import { clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
+
+function ciState(task,item,repo){
+  const ci=task?.ci
+  if(!ci)return
+  if(repo!=='https://github.com/'+ci.repo||ci.digest!==fingerprint(item))return 'pending'
+  return ci.status
+}
 
 const base='office/memory/private/'
 const journal=id=>base+'worker-'+id+'.json'
@@ -30,6 +41,7 @@ function persist(id,state){
 }
 
 function route(t){
+  if(['google-fast','google-plan'].includes(t.route))return 'agy:'+t.modelId
   const model=t.modelId||({'claude-standard':'sonnet','claude-opus':'opus',instinct:'instinct'})[t.route]
   return (t.route==='instinct'&&model==='instinct')||
     (['claude-standard','claude-opus'].includes(t.route)&&['haiku','sonnet','opus'].includes(model))?model:''
@@ -50,6 +62,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   const tickets=new Map()
   const safe=value=>clean(value,sensitive)
   const location='/v1/worker/:id'
+  function selected(task,role,records=readRecords(task.project)){
+    return recall(records,task,role,sensitive)
+  }
+  function confirmMemory(task,row){
+    ensure(tag(selected(task,row.owner))===tag(row.memory),'changed')
+  }
   const scope=req=>{
     const id=req.params.id
     check(projectId(id),400)
@@ -63,35 +81,52 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(['running','stopping'].includes(data.state)&&active?.id!==id)data.state='interrupted'
     const {tasks,projects}=board()
     const repo=projects.find(p=>p.id===id)?.repo
+    const inputs=dependencies(tasks,data.items)
     return {...data,occupied:!!active,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
-      const {signature,files,votes,...entry}=item
+      const {signature,files,votes,inputVersion,...entry}=item
+      const stale=inputs.stale(task)
       const review=task?reviewState(task,item,tag):null
-      return {...entry,sql:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:review?.votes??[],changes:review?.changes??false}
+      const ci=ciState(task,item,repo)
+      return {...entry,stale,ci,sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
     })}
   }
 
   function reviewPlan(id,options){
     const record=load(id)
     const queue=[],blocked=[]
-    const tasks=validate(board()).tasks.filter(t=>t.project===id)
+    const data=validate(board())
+    const tasks=data.tasks.filter(t=>t.project===id)
+    const repo=data.projects.find(p=>p.id===id)?.repo
+    const records=readRecords(id)
     if(options.focus!==undefined)check(typeof options.focus==='string'&&record.items.some(e=>e.id===options.focus))
+    const inputs=dependencies(tasks,record.items)
     for(const entry of record.items){
       if(options.focus&&entry.id!==options.focus)continue
       const t=tasks.find(t=>t.id===entry.id)
       if(t?.status!=='waiting'||t.reason!=='Review '+entry.folder)continue
       const ctx=context(t.id)
       const {pending,changes,required}=reviewState(t,entry,tag)
-      if(!required.length||(!pending.length&&!changes))continue
-      const roles=[...pending]
-      if(options.rework&&(changes||pending.length)&&(entry.revisions??0)<2)roles.push(t.owner)
+      const stale=inputs.stale(t)
+      if(t.ci&&repo!=='https://github.com/'+t.ci.repo){blocked.push({id:t.id,reason:'ci-repository'});continue}
+      const failed=ciState(t,entry,repo)==='failed'
+      if(failed&&(!options.rework||t.ci.action!=='rework')){
+        blocked.push({id:t.id,reason:'ci-'+t.ci.action});continue
+      }
+      if(failed&&(entry.ciAttempts??0)>=json('office/company.json').maxRetries){
+        blocked.push({id:t.id,reason:'ci-limit'});continue
+      }
+      if(stale&&!options.rework){blocked.push({id:t.id,reason:"stale-dependencies"});continue}
+      if(!failed&&!stale&&(!required.length||(!pending.length&&!changes)))continue
+      const roles=stale||failed?[]:[...pending]
+      if(options.rework&&(failed||stale||changes||pending.length)&&(entry.revisions??0)<json('office/company.json').maxRetries)roles.push(t.owner)
       if(!roles.length){blocked.push({id:t.id,reason:'rework'});continue}
       const parents=t.after.map(dep=>tasks.find(t=>t.id===dep))
       if(contract(t)){
         const requirements=tasks.find(s=>s.owner==='business-analyst'&&s.status==='done'&&parents.some(p=>p.after.includes(s.id)))
         if(requirements&&!parents.includes(requirements))parents.push(requirements)
       }
-      const follow=options.focus&&changes&&!pending.length&&roles.includes(t.owner)
+      const follow=(failed||stale||!!options.focus&&changes&&!pending.length)&&roles.includes(t.owner)
       if(follow)roles.push(...required)
       const reason=parents.some(p=>p?.status!=='done')?'dependencies':
         !ctx.info.providers.includes('sonnet')?'provider':
@@ -100,7 +135,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       for(const role of roles){
         if(queue.length>=options.claudeLimit){blocked.push({id:t.id,reason:'budget',provider:'sonnet',tier:'sensitive'});break}
         const fix=role===t.owner
-        queue.push({id:t.id,owner:role,provider:'sonnet',tier:'sensitive',review:true,fix,recheck:!!follow&&!fix,
+        queue.push({id:t.id,owner:role,memory:selected(t,role,records),provider:'sonnet',tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
           title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
           fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance])})
       }
@@ -115,24 +150,32 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const checkCurrent=()=>{
       ensure(!job.cancelled,'stopped')
       const next=context(row.id)
+      confirmMemory(next.task,row)
       const tasks=board().tasks
       const parents=row.after.map(dep=>tasks.find(t=>t.id===dep&&t.project===id))
       ensure(!next.archived&&next.info.providers.includes('sonnet')&&
         next.task.reason==='Review '+entry.folder&&tag([{...next.task,reason:undefined},parents,next.staff.get(row.owner),next.brief,next.acceptance])===row.fingerprint,'changed')
       if(existsSync(path(next.file)))localFile(next.file)
+      const inputs=dependencies(tasks,state.items)
+      ensure(inputs.stale(next.task)===row.refresh,"changed")
+      inputs.verify(next.task)
       const body=materials(id,entry,sensitive)
       const refs=parents.map(p=>{
         const receipt=state.items.find(e=>e.id===p.id)
+        ensure(receipt||!p.result?.startsWith('Owner accepted projects/'),'changed')
         return p.id+' (board: '+p.status+')\n'+(receipt?materials(id,receipt,sensitive):p.result)
       })
       return {body,refs}
     }
     const {body,refs}=checkCurrent()
     const {votes,pending,changes,signature,required}=reviewState(ctx.task,entry,tag)
-    if(row.fix&&(!changes||pending.length))return
+    if(row.fix&&!row.ciFix&&!row.refresh&&(!changes||pending.length))return
     if(!row.fix)ensure(pending.includes(row.owner),'changed')
-    const prompt=reviewPrompt(row,ctx.task,entry,body,refs,votes)
-    ensure(safe(prompt)&&prompt.length<=8000,'unsafe')
+    const findings=row.refresh?[{role:"coordinator",finding:"Prerequisite files changed or were unversioned. Reconcile every file with the current prerequisites and summarize the compatibility checks."}]:[...votes]
+    if(row.ciFix)findings.push({role:"ci",finding:ctx.task.ci.failure.finding})
+    const prompt=reviewPrompt(row,ctx.task,entry,body,refs,findings)+memoryPrompt(row.memory)
+    ensure(prompt.length<=48000,'limit')
+    ensure(safe(prompt),'unsafe')
     const roomEvent=(actor,kind,text,lead)=>{
       if(existsSync(path(ctx.file)))localFile(ctx.file)
       change(ctx.file,room=>{
@@ -143,16 +186,17 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       },ctx.room)
     }
     state.current=row.id
+    if(row.ciFix)entry.ciAttempts=(entry.ciAttempts??0)+1
     state.actor=row.owner
     roomEvent(ctx.task.owner,'handoff',(row.fix?'Revising delivery':'Assigned review to '+row.owner),row.owner)
     state.calls++
     persist(id,state)
     let raw
-    try{raw=await completeClaude({modelId:'sonnet',consent:true,prompt,recheck:checkCurrent},executeClaude)}
+    try{raw=await completeClaude({artifactContext:true,modelId:'sonnet',consent:true,prompt,recheck:checkCurrent},executeClaude)}
     catch{checkCurrent();ensure(false,'provider')}
     checkCurrent()
     if(!row.fix){
-      const vote={role:row.owner,...verdict(raw,sensitive)}
+      const vote={role:row.owner,...verdict(raw,outputGuard(row.memory,sensitive))}
       const lead=vote.verdict==='changes'||changes?ctx.task.owner:pending[1]??ctx.task.owner
       roomEvent(row.owner,'assessment',vote.verdict+' · '+vote.finding,lead)
       entry.signature=signature
@@ -160,19 +204,19 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       return
     }
     const staff=ctx.staff.get(row.owner)
-    const output=parseFiles(raw,staff.tools.includes('Write')||staff.tools.includes('Edit'),sensitive)
+    const output=parseFiles(raw,staff.tools.includes('Write')||staff.tools.includes('Edit'),outputGuard(row.memory,sensitive))
     if(output.files.length===1&&entry.files.length===1&&output.files[0].path==='deliverable.md'&&/\.md$/i.test(entry.files[0].path))output.files[0].path=entry.files[0].path
     const added=output.files.filter(f=>!entry.files.some(old=>old.path===f.path))
     ensure(entry.files.every(old=>output.files.some(file=>old.path===file.path))&&
       (!added.length||(contract(ctx.task)&&added.length===1&&added[0].path==='docs/openapi.yaml')),'file-count')
-    ensure(output.files.some(file=>entry.files.every((old,i)=>old.path!==file.path||readOutput(id,entry,i)!==file.content)),'unchanged')
+    ensure(row.refresh||output.files.some(file=>entry.files.every((old,i)=>old.path!==file.path||readOutput(id,entry,i)!==file.content)),'unchanged')
     const saved=saveFiles(id,row.id,output.files)
     reviseTasks(data=>{
       const task=data.tasks.find(t=>t.id===row.id&&t.project===id)
       ensure(tag(task)===tag(ctx.task),'changed')
       task.reason='Review '+saved.folder
     },{before(){},after(){}})
-    Object.assign(entry,saved,{revisions:(entry.revisions??0)+1,summary:output.summary,summaryDetail:output.summaryDetail,provider:'sonnet',at:Date.now(),votes:[],signature:''})
+    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:(entry.revisions??0)+1,summary:output.summary,summaryDetail:output.summaryDetail,provider:'sonnet',at:Date.now(),votes:[],signature:''})
     persist(id,state)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder,row.owner)
   }
@@ -185,35 +229,49 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const {limit,model,reuse,drafts}=options
     check(Number.isInteger(limit)&&limit>=1&&limit<=16&&typeof reuse==='boolean'&&typeof drafts==='boolean')
     if(model==='smart'){
-      check(typeof options.shared==='boolean'&&typeof options.opus==='boolean'&&
+      check((!Object.hasOwn(options,'antigravity')||typeof options.antigravity==='boolean')&&typeof options.shared==='boolean'&&typeof options.opus==='boolean'&&
         Number.isInteger(options.claudeLimit)&&options.claudeLimit>=0&&options.claudeLimit<=16)
     }
     let used=0
-    check(['smart','planned','sonnet','haiku','opus','instinct'].includes(model))
+    check(['smart','planned','sonnet','haiku','opus','instinct','antigravity'].includes(model))
     const record=load(id)
-    const tasks=validate(board()).tasks.filter(t=>t.project===id)
+    const data=validate(board())
+    const tasks=data.tasks.filter(t=>t.project===id)
+    const repo=data.projects.find(p=>p.id===id)?.repo
+    const records=readRecords(id)
     const ready=new Set(tasks.filter(t=>t.status==='done').map(t=>t.id))
     const queue=[],blocked=[]
-    if(drafts)for(const entry of record.items){
-      if(tasks.some(t=>t.id===entry.id&&t.status==='waiting'&&t.reason==='Review '+entry.folder&&!reviewState(t,entry,tag).changes))ready.add(entry.id)
+    const inputs=dependencies(tasks,record.items)
+    // Tasks are topologically ordered. A rejected draft blocks every descendant.
+    const receipts=new Map(record.items.map(entry=>[entry.id,entry]))
+    if(drafts)for(const t of tasks){
+      const entry=receipts.get(t.id)
+      if(entry&&(!t.ci||ciState(t,entry,repo)==='passed')&&entry.owner===t.owner&&t.owner!=='database-engineer'&&t.status==='waiting'&&
+        t.reason==='Review '+entry.folder&&t.after.every(dep=>ready.has(dep))&&
+        !inputs.stale(t)&&!reviewState(t,entry,tag).changes)ready.add(t.id)
     }
     for(const t of tasks){
       if(queue.length>=limit)break
-      if(t.status==='done'||record.items.some(e=>e.id===t.id))continue
+      if(t.status==='done'||receipts.has(t.id))continue
+      // Blocked rows cannot dispatch. Skip room, staff and memory resolution.
+      if(t.status==='waiting'||!t.after.every(parent=>ready.has(parent))){
+        blocked.push({id:t.id,reason:t.status==='waiting'?'waiting':'dependencies',provider:'',tier:''})
+        continue
+      }
       const file=base+'room-'+id+'-'+t.id+'.json'
       if(existsSync(path(file)))localFile(file)
       const state=context(t.id)
       const employee=state.staff.get(t.owner)
       const last=state.room.events.filter(e=>e.kind!=='note').at(-1)
-      const copy=reuse&&last?.kind==='reply'&&last.actor===t.owner
+      const memory=selected(t,t.owner,records)
+      const copy=!memory&&reuse&&!t.after.length&&last?.kind==='reply'&&last.actor===t.owner
       const decision=model==='smart'&&!copy?decide({...t,acceptance:state.acceptance},state.info.providers,options,used):null
-      const provider=copy?'saved':decision?.provider??(model==='planned'?route(t):model)
+      const provider=copy?'saved':decision?.provider??(model==='planned'?route(t):model==='antigravity'?(agyProvider()||'antigravity'):model)
       const tier=copy?'reuse':decision?.tier??'fixed'
-      const reason=t.status==='waiting'?'waiting':!employee?.active?'inactive':
-        !t.after.every(parent=>ready.has(parent))?'dependencies':
+      const reason=!employee?.active?'inactive':
         decision?.hold||(!copy&&!state.info.providers.includes(provider)?'provider':'')
       if(reason){blocked.push({id:t.id,reason,provider,tier});continue}
-      if(!['saved','instinct'].includes(provider))used++
+      if(['haiku','sonnet','opus'].includes(provider))used++
       const recent=state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4)
       const history=[]
       for(const e of recent.reverse()){
@@ -225,9 +283,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const writable=employee.tools.includes('Write')||employee.tools.includes('Edit')
       const payload=copy?last.text:JSON.stringify(input)
       check(safe(payload)&&payload.length<=8000,400)
-      queue.push({id:t.id,owner:t.owner,title:t.title,provider,tier,after:t.after,payload,writable,
+      queue.push({id:t.id,owner:t.owner,title:t.title,provider,tier,after:t.after,payload,writable,memory,
         fingerprint:tag([t,state.brief,state.room,employee,state.acceptance])})
-      if(drafts)ready.add(t.id)
+      if(drafts&&!t.ci&&t.owner!=='database-engineer')ready.add(t.id)
     }
     return {queue,blocked,revision:tag([id,options,queue,record.items,record.run,record.state,tasks])}
   }
@@ -238,12 +296,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     check(!active,409)
     const options=req.body
     check(options&&Object.keys(options).sort().join()===(options.model==='review'?(Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
-      'claudeLimit,drafts,limit,model,opus,reuse,shared':'drafts,limit,model,reuse'))
+      (Object.hasOwn(options,'antigravity')?'antigravity,claudeLimit,drafts,limit,model,opus,reuse,shared':'claudeLimit,drafts,limit,model,opus,reuse,shared'):'drafts,limit,model,reuse'))
     const {queue,blocked,revision}=plan(id,options)
     const ticket=randomUUID()
     tickets.set(ticket,{id,options,revision,expires:Date.now()+600000})
     if(tickets.size>20)tickets.delete(tickets.keys().next().value)
-    return {ticket,blocked,queue:queue.map(({fingerprint,...rest})=>rest)}
+    return {ticket,blocked,queue:queue.map(({fingerprint,memory,...rest})=>memory?{...rest,payload:JSON.stringify({...JSON.parse(rest.payload),memory:{summary:memory.summary,omitted:memory.omitted}})}:rest)}
   })
 
   app.post(location+'/start',(req,reply)=>{
@@ -288,14 +346,20 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.post(location+'/accept',req=>{
     const id=scope(req)
     check(!active,409)
-    const entry=load(id).items.find(e=>e.id===req.body?.task)
+    const record=load(id)
+    const entry=record.items.find(e=>e.id===req.body?.task)
     check(entry&&req.body?.folder===entry.folder&&req.body?.approved===true,403)
     reviseTasks(data=>{
       const t=data.tasks.find(t=>t.id===entry.id&&t.project===id)
       check(t?.status==='waiting'&&t.reason==='Review '+entry.folder,409)
+      const inputs=dependencies(data.tasks,record.items)
+      check(!inputs.stale(t),409)
+      try{inputs.verify(t)}catch{check(false,409)}
       const review=reviewState(t,entry,tag)
       check(!review.pending.length&&!review.changes,409)
-      const sql=gate(id,entry,data.projects.find(p=>p.id===id)?.repo)
+      const repo=data.projects.find(p=>p.id===id)?.repo
+      check(!t.ci||ciState(t,entry,repo)==='passed',409)
+      const sql=gate(id,entry,repo)
       check(!sql||sql.status==='passed',409)
       check(t.after.every(x=>data.tasks.some(d=>d.id===x&&d.status==='done')),409)
       for(const [i] of entry.files.entries())try{readOutput(id,entry,i)}catch{check(false,409)}
@@ -342,6 +406,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
             if(entry)for(const [index] of entry.files.entries())readOutput(id,entry,index)
           }
           const s=context(item.id)
+          confirmMemory(s.task,item)
           const employee=s.staff.get(s.task.owner)
           ensure(!s.archived&&s.task.project===id&&employee?.active&&
             tag([s.task,s.brief,s.room,employee,s.acceptance])===item.fingerprint,'changed')
@@ -377,30 +442,27 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
               parents.push({task:dep,boardStatus:board().tasks.find(t=>t.id===dep)?.status,summary:entry.summary,excerpts})
             }else{
               const parent=board().tasks.find(t=>t.project===id&&t.id===dep)
-              ensure(parent?.status==='done','changed')
+              ensure(parent?.status==='done'&&!parent.result?.startsWith('Owner accepted projects/'),'changed')
               parents.push({task:dep,boardStatus:'done',summary:parent.result})
             }
           }
           const document=['software-architect','business-analyst','technical-writer'].includes(item.owner)
-          const render=()=>direction(item.writable,document)+'\n'+item.payload+'\nParent context (excerpts): '+JSON.stringify(parents)
+          const render=()=>direction(item.writable,document)+memoryPrompt(item.memory)+'\n'+item.payload+'\nParent context (complete files): '+JSON.stringify(parents)
           const header='Role: '+item.owner+'\n'
-          while((header+render()).length>8000){
-            const longest=parents.flatMap(p=>p.excerpts??[]).sort((a,b)=>b.text.length-a.text.length)[0]
-            ensure(longest?.text.length>180,'limit')
-            longest.text=excerpt(longest.text,Math.max(140,longest.text.length-(header+render()).length+7900))
-          }
           const prompt=render()
+          ensure((header+prompt).length<=48000,'limit')
           ensure(safe(header+prompt),'unsafe')
           current()
           state.calls++
           persist(id,state)
           let raw
           try{
-            raw=item.provider==='instinct'?await ask(transport,key,item.owner,prompt,current,true):
-              await completeClaude({modelId:item.provider,consent:true,prompt:header+prompt,recheck:current},executeClaude)
+            raw=item.provider.startsWith('agy:')?await completeAgy({provider:item.provider,prompt:header+prompt,artifactContext:true,consent:true,recheck:current}):
+              item.provider==='instinct'?await ask(transport,key,item.owner,prompt,current,true):
+              await completeClaude({artifactContext:true,modelId:item.provider,consent:true,prompt:header+prompt,recheck:current},executeClaude)
           }catch{current();ensure(false,'provider')}
           current()
-          output=parseFiles(raw,item.writable,sensitive)
+          output=parseFiles(raw,item.writable,outputGuard(item.memory,sensitive))
           if(document&&output.files.length===1&&output.files[0].path==='deliverable.md'){
             output.files[0].path=item.owner==='business-analyst'?'SRS.md':item.id+'-spec.md'
           }
@@ -414,7 +476,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           after(data){
             current()
             const saved=saveFiles(id,item.id,output.files)
-            receipt={...saved,id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,at:Date.now()}
+            receipt={...saved,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,at:Date.now()}
             data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
             change(ctx.file,room=>{
               for(const role of reviewers(ctx.task))if(!room.participants.includes(role))room.participants.push(role)

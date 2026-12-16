@@ -1,0 +1,50 @@
+import { claudeModel, checkClaudeLogin } from './claude.mjs'
+import { agyProvider, checkAgy } from './antigravity.mjs'
+
+const statuses = new Set([
+  'disabled','missing','signed-in','signed-out','other-auth','selectable','unknown-model',
+  'health-access-denied','health-unavailable','unhealthy','models-access-denied','models-unavailable',
+  'timeout','invalid-response','launch-failed','unsupported-options','cli-error',
+  'login-or-cli-check-failed','unavailable'
+])
+
+export function registerProviderStatus(app,{check,sensitive,transport,key,credentials}) {
+  let busy = false
+  function configured() {
+    const claude = ['sonnet','haiku','opus'].filter(modelId=>
+      claudeModel({active:true,route:'claude-standard',modelId}))
+    const instinct = process.env.AI_COMPANY_ENABLE_INSTINCT === '1'
+    const google = agyProvider()
+    return [
+      {id:'claude',enabled:process.env.AI_COMPANY_ENABLE_CLAUDE==='1',models:claude},
+      {id:'instinct',enabled:instinct,models:instinct?['instinct']:[]},
+      {id:'antigravity',enabled:process.env.AI_COMPANY_ENABLE_AGY==='1',
+        models:google && !sensitive(google) && !credentials.test(google)?[google]:[]}
+    ]
+  }
+  async function diagnose({id,enabled,models}) {
+    if (!enabled) return 'disabled'
+    try {
+      if (id==='claude') return await checkClaudeLogin()
+      if (id==='antigravity') {
+        const status=await checkAgy()
+        return status==='signed-in'&&!models.length?'unknown-model':status
+      }
+      const {checkLocalWrapper}=await import('../../../scripts/check-instinct.mjs')
+      return (await checkLocalWrapper({fetchImpl:transport,apiKey:key})).status
+    } catch { return 'unavailable' }
+  }
+  app.get('/v1/providers',async()=>({providers:configured().map(p=>({...p,status:'unchecked'}))}))
+  app.post('/v1/providers/check',{bodyLimit:32},async req=>{
+    check(req.body && typeof req.body==='object' && !Array.isArray(req.body) && !Object.keys(req.body).length)
+    check(!busy,409)
+    busy=true
+    try {
+      const providers=await Promise.all(configured().map(async p=>{
+        const status=await diagnose(p)
+        return {...p,status:statuses.has(status)?status:'unavailable'}
+      }))
+      return {providers}
+    } finally { busy=false }
+  })
+}

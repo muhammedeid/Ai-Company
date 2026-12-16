@@ -10,7 +10,7 @@ export function migration(entry){
   return entry.owner==='database-engineer'&&migrationPaths.every(name=>entry.files.some(f=>f.path===name))
 }
 export function gate(id,entry,repo){
-  if(!migration(entry))return undefined
+  if(!migration(entry))return entry.owner==='database-engineer'&&entry.files.some(f=>migrationPaths.includes(f.path))?{status:'missing'}:undefined
   const file=journal(id,entry)
   const pending={status:'missing'}
   if(!existsSync(path(file)))return pending

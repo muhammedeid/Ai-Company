@@ -1,4 +1,6 @@
-import {useEffect,useRef,useState} from 'react'
+// Office Antigravity integration v1
+import {RoomDefault} from '../Providers'
+import {useContext,useEffect,useRef,useState} from 'react'
 import type {Task,Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {LoginCheck,type LoginStatus} from './LoginCheck'
@@ -115,7 +117,8 @@ function Meeting({activity,task,t,data,service,reference,refresh}:Props){
   const preferred=recipient===task.owner?planned:''
   const compatible=task.route==='instinct'?planned==='instinct':
     task.route?.startsWith('claude-')?['haiku','sonnet','opus'].includes(planned):false
-  const selection=provider||(compatible?preferred:'')
+  const roomDefault=useContext(RoomDefault)
+  const selection=provider||(compatible?preferred:!task.route&&!task.modelId?roomDefault:'')
   const source=external&&room?.providers.includes(selection)?selection:''
   const kickoff=task.owner==='business-analyst'
     ?t('ابدأ تحليل المتطلبات. اسألني بحد أقصى ٧ أسئلة ضرورية لم يحسمها الوصف، وحدد المخاطر والافتراضات. لو المعلومات كافية اكتب مسودة SRS بالإنجليزي مع معايير قبول قابلة للقياس. تواصل معايا بالمصري ولا تفترض موافقتي.',
@@ -245,8 +248,9 @@ function Meeting({activity,task,t,data,service,reference,refresh}:Props){
         {external&&(source||!room.providers.length)&&<p>{!source?t('مفيش مزوّد متاح. الصق رد يدوي أو احفظ ملاحظة محلية.','No provider available. Paste a reply or save a local note.'):
           !room.remaining?t('خلص عدد الطلبات. تقدر تلصق رد يدوي.','No requests left. You can paste a reply.'):
           t('طلبات متبقية لكل الغرف','Requests left across rooms')+' · '+room.remaining}</p>}
+        {external&&source.startsWith('agy:')&&<p>{t('راجع حصة Antigravity واقفل الاستخدام المدفوع.','Check Antigravity quota and disable extra usage.')}</p>}
         {external&&source==='instinct'&&<p className="alert">{t('بوت Telegram مشترك. متبعتش كود خاص أو بيانات حساسة.','Shared Telegram bot. Never send private code or sensitive data.')}</p>}
-        {external&&source!=='instinct'&&<LoginCheck t={t} check={service.checkLogin} disabled={busy} failed={error==='502'}/>}
+        {external&&['sonnet','opus','haiku'].includes(source)&&<LoginCheck t={t} check={service.checkLogin} disabled={busy} failed={error==='502'}/>}
         {external&&reference.length>2000&&<p role="alert">{t('اختصر المرجع لـ ٢٠٠٠ حرف.','Shorten the reference to 2,000 characters.')}</p>}
         {external&&!starting&&!text&&<button type="button" data-testid="room-starter" onClick={()=>write(kind==='review'?
           t('راجع آخر تسليم وحدد المخاطر والاختبارات المطلوبة.','Review the last handoff and list risks and required tests.'):

@@ -12,7 +12,9 @@ const roles = ['business-analyst','frontend-developer','backend-developer','mobi
   'devops-engineer','qa-engineer','code-reviewer','software-architect','security-engineer',
   'technical-writer','database-engineer','ui-ux-designer','project-manager']
 
-function offline({ brief, lang }) {
+import { addPipelineWork, finishPipelinePlan } from './pipeline-plan.mjs'
+
+export function offline({ brief, lang }) {
   const say = (en,ar) => lang === 'ar' ? ar : en
   const subject = Array.from(brief).slice(0,55).join('')
   const tasks = []
@@ -25,7 +27,8 @@ function offline({ brief, lang }) {
   const mobile = /mobile|android|ios\b|موبايل|موبيل|جوال|هاتف|تطبيق حجز/i.test(brief)
   const web = /web|site|interface|dashboard|صفحة|موقع|واجهة|لوحة|ويب/i.test(brief)
   const ops = /devops|pipeline|\bbuild (?:agent|pipeline|job|server)|deploy|ci\/cd|\biis\b|docker|نشر|بنية تحتية/i.test(brief)
-  const api = /api|backend|database|server|خادم|بيانات|باك اند|full.?stack/i.test(brief)
+  const serviceBrief = brief.replace(/\bazure\s*devops\s+server\b/ig, 'Azure DevOps')
+  const api = /api|backend|database|server|خادم|بيانات|باك اند|full.?stack/i.test(serviceBrief)
   if (api) add('backend-developer',say('Build the service contract','جهز عقد الخدمة'),
     say('Test valid and invalid requests with synthetic data','اختبر طلب صحيح وطلب غلط ببيانات تجريبية'),
     say('Isolate validation and data handling','لعزل التحقق ومعالجة البيانات'))
@@ -35,15 +38,16 @@ function offline({ brief, lang }) {
   if (mobile) add('mobile-developer',say('Implement the phone flow','نفذ رحلة الموبايل'),
     say('Resume after interruption without duplicate submission','كمل بعد الانقطاع من غير تكرار الإرسال'),
     say('Handle device interruptions','لمعالجة انقطاع الاتصال'),api ? [1] : [0])
-  if (ops) add('devops-engineer',say('Prepare a local pipeline rehearsal','جهز تجربة محلية للبناء'),
-    say('Document repeatable build and rollback without deploying','وثق البناء والرجوع من غير نشر'),
-    say('Check reproducibility','للتأكد إن النتيجة قابلة للتكرار'))
   if (/sql|database|postgres|oracle|قواعد بيانات|قاعدة بيانات/i.test(brief)) add('database-engineer',
     say('Design the data model','صمم نموذج البيانات'),say('Check constraints and reversible changes on sample data','راجع القيود وإمكانية الرجوع ببيانات تجريبية'),
     say('Review storage assumptions','لمراجعة افتراضات التخزين'))
   if (/security|auth|permissions|صلاحيات|دخول|حماية/i.test(brief)) add('security-engineer',
     say('Review access requirements','راجع صلاحيات الوصول'),say('Document allowed and denied actions by role','وثق الإجراءات المسموحة والمرفوضة لكل دور'),
     say('Check the access model','لمراجعة نموذج الصلاحيات'))
+  const pipelinePlan = addPipelineWork({brief, ops, tasks, say, add, subject})
+  if (ops && !pipelinePlan.delivery) add('devops-engineer',say('Prepare a local pipeline rehearsal','جهز تجربة محلية للبناء'),
+    say('Document repeatable build and rollback without deploying','وثق البناء والرجوع من غير نشر'),
+    say('Check reproducibility','للتأكد إن النتيجة قابلة للتكرار'))
   if (tasks.length === 1) add('software-architect',say('Prototype the smallest useful outcome','جهز نموذج مبسط للنتيجة'),
     say('Demonstrate the main scenario and record open assumptions','اعرض السيناريو الأساسي وسجل الافتراضات'),
     say('Clarify feasibility before implementation','لتوضيح الجدوى قبل التنفيذ'))
@@ -54,6 +58,7 @@ function offline({ brief, lang }) {
   add('code-reviewer',say('Review evidence before handoff','راجع الأدلة قبل التسليم'),
     say('List defects and remaining risks for owner review','سجل العيوب والمخاطر المتبقية لمراجعة المالك'),
     say('Separate approval from delivery','لفصل الموافقة عن التسليم'),[tasks.length-1])
+  if (pipelinePlan.delivery) return finishPipelinePlan(pipelinePlan,tasks,work,say)
   return { tasks, questions:[
     say('Which user and outcome define the first release?','مين أول مستخدم وإيه النتيجة المطلوبة لأول إصدار؟'),
     mobile ? say('Which devices and offline cases matter?','إيه الأجهزة وحالات انقطاع الاتصال المطلوبة؟')

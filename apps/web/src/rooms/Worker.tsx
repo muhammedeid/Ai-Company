@@ -1,10 +1,11 @@
+// Office Antigravity integration v1
 import {Tree,DocumentView} from './Documents'
 import {useEffect,useRef,useState} from 'react'
 import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Config={antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
@@ -104,7 +105,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     changed:t('المهمة أو الغرفة اتغيّرت','Room or task changed'),limit:t('السياق أكبر من الحد','Context too large')
   }
   const calls=plan?.queue.filter(row=>row.provider!=='saved').length??0
-  const counts=['saved','instinct','haiku','sonnet','opus'].map(name=>({name,count:plan?.queue.filter(r=>r.provider===name).length??0})).filter(x=>x.count)
+  const counts=Array.from(new Set(plan?.queue.map(row=>row.provider)??[])).map(name=>({name,count:plan?.queue.filter(r=>r.provider===name).length??0})).filter(x=>x.count)
   const tasks=data.tasks.filter(row=>row.project===id)
   return <section className="worker" data-testid="worker">
     <div className="worker-head">
@@ -129,7 +130,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             <label>{t('موديل الدفعة','Batch model')}<select data-testid="worker-model" value={config.model} onChange={e=>edit({model:e.target.value})}>
               <option value="smart">{t('تلقائي حسب المهمة','Smart · per task')}</option>
               <option value="planned">{t('حسب الخطة','As planned')}</option>
-              {['sonnet','haiku','opus','instinct'].map(m=><option key={m} value={m}>{m}</option>)}
+              {['sonnet','haiku','opus','instinct','antigravity'].map(m=><option key={m} value={m}>{m}</option>)}
             </select></label>
             <label>{t('أقصى عدد مهام','Task limit')}<select data-testid="worker-limit" value={config.limit} onChange={e=>edit({limit:Number(e.target.value)})}>
               {Array.from({length:16},(_,i)=><option key={i}>{i+1}</option>)}
@@ -142,6 +143,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
               </select>
             </label>
             <small>{t('الحد لعدد الطلبات. استهلاك التوكنز بيتغير حسب المهمة. الاختيار التلقائي بيستبدل موديلات الخطة للدفعة دي بس.','Counts calls. Token usage varies. Smart overrides planned models for this batch only.')}</small>
+            <label className="worker-choice"><input type="checkbox" checked={!!config.antigravity} onChange={e=>edit({antigravity:e.target.checked})}/>{t("استخدم Antigravity للتخطيط والمهام الروتينية قبل Instinct","Use Antigravity first for planning and routine work")}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-shared" checked={config.shared} onChange={e=>edit({shared:e.target.checked})}/>{t('فضّل Instinct للمهام العادية. البوت مشترك، استخدمه للمشاريع غير السرية فقط.','Prefer Instinct for routine work and implementation. Shared bot, non-confidential projects only.')}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-opus" checked={config.opus} onChange={e=>edit({opus:e.target.checked})}/>{t('اسمح باستخدام Opus للقرارات الحرجة','Allow Opus for critical decisions')}</label>
           </div>}
@@ -172,6 +174,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             <small>{t('الاعتماديات','Dependencies')} · {row.after.join(', ')||'—'}</small>
           </details>)}
           {plan.blocked.map((b,i)=><small key={i}>{b.id} · {why[b.reason]} {['budget','provider'].includes(b.reason)&&<bdi>{b.provider} · {tiers[b.tier]}</bdi>}</small>)}
+          {plan.queue.some(r=>r.provider.startsWith('agy:'))&&<p role='alert'>{t('راجع حصة Antigravity. حد Claude لا ينطبق عليه.','Check Antigravity quota. The Claude limit only counts Claude calls.')}</p>}
           {plan.queue.some(r=>r.provider==='instinct')&&<p role="alert">{t('Instinct متصل ببوت مشترك. متبعتش أي بيانات خاصة.','Instinct uses a shared bot. Do not include private data.')}</p>}
           {!!plan.queue.length&&<>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-consent" checked={confirm} onChange={e=>agree(e.target.checked)}/>

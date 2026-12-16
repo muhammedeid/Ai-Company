@@ -1,3 +1,4 @@
+// Office Antigravity integration v1
 import {useState,useEffect,useRef} from 'react'
 import type {Translate} from '../dashboard/Projects'
 import type {ProfileService,Profile,History} from './profiles'
@@ -28,10 +29,11 @@ function Conversation({person,service,t,busy,wait}:Props) {
   const log=useRef<HTMLDivElement>(null)
   const lang=t('ar','en')==='ar'?'ar':'en'
   const manual=source==='manual'
-  const remote=source==='instinct'||source==='claude'
+  const google=source==='antigravity'
+  const remote=google||source==='instinct'||source==='claude'
   const prompt=text.trim()
   const voiceOnly=clip&&!prompt
-  const modelId=history?.claude
+  const modelId=google?history?.antigravity:history?.claude
   const ready=!!history&&!busy&&!refreshing&&!recording&&person.active&&(
     voiceOnly||!!prompt&&(manual?!!reply.trim():!remote||consent&&!!(source==='instinct'?history.instinct:modelId))
   )
@@ -75,7 +77,7 @@ function Conversation({person,service,t,busy,wait}:Props) {
         saving=false
         show(prompt)
         const message=await service.send(person.id,{text:prompt,mode:source,lang,consent:remote&&consent,
-          ...(source==='claude'&&modelId?{modelId}:{})})
+          ...((google||source==='claude')&&modelId?{modelId}:{})})
         update({...history,messages:[...history.messages,message]})
       }
       write('')
@@ -90,7 +92,7 @@ function Conversation({person,service,t,busy,wait}:Props) {
   const manualLabel=t('رد لصقته بنفسك','Manually pasted reply')
   const warning=t('هيتم إرسال نص الرسالة ومعرّف الدور إلى Instinct عن طريق بوت Telegram مشترك. ممكن موظفين تانيين يشاركوا نفس سياق البوت. ما تبعتش أسرار أو بيانات خاصة.',
     'Your message and role ID go to Instinct through a shared Telegram bot. Other employees may share its context. Keep secrets and private data out.')
-  const guidance=source==='instinct'?warning:source==='claude'?
+  const guidance=google?t('راجع الحصة واقفل الاستخدام المدفوع قبل الإرسال.','Check quota and disable extra usage before sending.'):source==='instinct'?warning:source==='claude'?
     t('هيتبعت النص ومعرّف الدور بس لـ Claude من حسابك. راجع حدود الاستخدام وعطّل الاستخدام الإضافي قبل الإرسال.','Only text and role ID go to Claude via your account. Check your quota and disable extra usage before sending.'):
     manual?t('انسخ النص لـ Claude أو agy والصق الرد هنا. الاتنين هيتحفظوا في المتصفح بس.','Copy your text to Claude or agy and paste the reply here. Both are saved only in this browser.'):
     t('الرد المحلي مبني على حالة المهام فقط. المحادثة بتتسجّل محليًا.','Local replies summarize task status only. Conversation records are stored locally.')
@@ -102,7 +104,7 @@ function Conversation({person,service,t,busy,wait}:Props) {
         {timeline.map(m=><div className="exchange" key={m.id}>
           {m.kind==='voice'?<Player clip={m.clip} t={t}/>:<p className="mine"><bdi>{m.text}</bdi></p>}
           <small>{m.kind==='voice'?t('خاص','Private'):m.kind==='manual'?manualLabel:
-            m.mode==='local'?t('حالة محلية','Local status'):m.mode==='claude'?'Claude':'Instinct · Telegram'} · {new Date(m.at).toLocaleString(lang)}</small>
+            m.mode==='local'?t('حالة محلية','Local status'):m.mode==='antigravity'?'Antigravity':m.mode==='claude'?'Claude':'Instinct · Telegram'} · {new Date(m.at).toLocaleString(lang)}</small>
           {m.kind!=='voice'&&<p dir="auto" data-testid={m.kind==='manual'?'chat-manual-reply':'chat-reply'}>{m.reply}</p>}
         </div>)}
         {pending&&<div className="exchange"><p className="mine"><bdi>{pending}</bdi></p><small className="pending" role="status">{waiting}</small></div>}
@@ -113,7 +115,8 @@ function Conversation({person,service,t,busy,wait}:Props) {
             <select data-testid="chat-mode" disabled={recording} value={source} onChange={e=>{mode(e.target.value as typeof source);changed()}}>
               <option value="local">{t('ملخّص محلي للمهام','Local assignment summary')}</option>
               <option value="instinct" disabled={!history.instinct}>Instinct · Telegram</option>
-              <option value="claude" disabled={!modelId}>Claude CLI {modelId}</option>
+              <option value="claude" disabled={!history?.claude}>Claude CLI {history?.claude}</option>
+              <option value="antigravity" disabled={!history?.antigravity}>Antigravity {history?.antigravity}</option>
               <option value="manual">{t('نسخ ولصق يدوي','Manual copy and paste')} · Claude / agy</option>
             </select>
           </label>
@@ -131,11 +134,11 @@ function Conversation({person,service,t,busy,wait}:Props) {
             <label>{manualLabel}<textarea dir="auto" data-testid="chat-paste" maxLength={10000} value={reply} onChange={e=>paste(e.target.value)}/></label>
           </div>}
           {remote&&!voiceOnly&&<label className="chat-check"><input type="checkbox" data-testid="chat-consent" disabled={recording} checked={consent} onChange={e=>allow(e.target.checked)}/>
-            {source==='claude'?t('موافق على إرسال النص ومعرّف الدور لـ Claude','Send this text and role ID to Claude')+' · '+modelId:
+            {google?t('إرسال الرسالة والدور إلى ','Send text and role to ')+modelId:source==='claude'?t('موافق على إرسال النص ومعرّف الدور لـ Claude','Send this text and role ID to Claude')+' · '+modelId:
               t('موافق على إرسال الرسالة دي ومعرّف الدور للبوت المشترك.','Send this message and role ID to the shared bot.')}</label>}
           <button className="primary" data-testid="chat-send" disabled={!ready}>
             {busy?waiting:voiceOnly?t('حفظ التسجيل هنا','Save voice note here'):manual?t('حفظ المحادثة هنا','Save exchange here'):
-              source==='claude'?t('إرسال إلى Claude','Send to Claude'):source==='instinct'?t('إرسال إلى Instinct','Send to Instinct'):t('عرض الرد المحلي','Get local reply')}
+              google?t('إرسال إلى Antigravity','Send to Antigravity'):source==='claude'?t('إرسال إلى Claude','Send to Claude'):source==='instinct'?t('إرسال إلى Instinct','Send to Instinct'):t('عرض الرد المحلي','Get local reply')}
           </button>
         </fieldset>
       </form>

@@ -62,9 +62,10 @@ export function reviewPrompt(row,task,entry,body,parents,votes){
     'Perform an independent technical review for your role. Compare the whole delivery against acceptance and available parent decisions. Flag missing evidence, inconsistent permissions, status codes, KPIs and rollback gaps. Do not request rework solely because a separate human test is pending. Reply in plain text. First line exactly APPROVE or CHANGES_REQUESTED. Second line a specific reason with file evidence and next step in under 400 characters. No intro, bullets or code fences.'
   const extra=row.fix&&contract(task)?' If needed, one optional additional file docs/openapi.yaml is allowed.':''
   const core=common+policy+scope+instructions+extra+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
-  ensure(core.length+parents.length*180<=8000,'limit')
-  const size=Math.floor((8000-core.length)/Math.max(1,parents.length))
-  return core+parents.map(p=>excerpt(p,size-2)).join('\n')
+  const prompt=core+parents.join('\n')
+  ensure(prompt.length<=48000,'limit')
+  return prompt
+
 }
 
 const decision=/^(?:verdict\s*:\s*)?(approve(?:d)?|changes(?:[ _-]requested)?|request[ _-]changes)$/i

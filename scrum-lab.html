@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>AI Company | تجربة السبرنت</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#16273d;font:17px/1.7 Tahoma,Arial,sans-serif}main{max-width:830px;margin:4vh auto;padding:18px}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{color:#22665f}small{font-size:14px}h1{font-size:clamp(24px,4vw,34px);margin:14px 0 0}p{margin:6px 0 15px}article{background:white;border-radius:18px;border:1px solid #dce4ed;padding:22px;margin:14px 0}progress{width:100%;height:9px;accent-color:#087970}.row{padding:14px 0;border-bottom:1px solid #e4ebef}strong{color:#095e57}button{font:inherit;cursor:pointer;border:none;border-radius:10px;padding:9px 16px;background:#076a61;color:white}button.secondary{background:#e5eaf1;color:#173351}button:disabled{opacity:.45}h2{font-size:21px;margin:10px 0}#tip{background:#e5f5f1;padding:12px;border-radius:10px;margin-top:18px}details{padding:10px 0;color:#415671}summary{cursor:pointer}bdi{font-weight:bold}
+</style>
+<main>
+<header><b dir="ltr">AI COMPANY / SCRUM LAB</b><small>محاكاة محلية · مفيش نشر أو تكلفة</small></header>
+<h1>إزاي نضيف تنبيهات من غير ما نبوّظ الداتا؟</h1>
+<p>هدف السبرنت إن تحديث قاعدة البيانات يشتغل ويرجع للإصدار القديم بأمان. عندنا ٥ نقاط متاحة وقصة واحدة محتاجة الـ ٥.</p>
+<article aria-live="polite">
+<small id="count"></small><progress id="progress" max="7"></progress>
+<h2 id="title"></h2><p id="why"></p>
+<div class="row"><bdi>T020 · Database</bdi>تجهيز النسخة الأساسية<strong id="base"></strong></div>
+<div class="row"><bdi>T029 · Migration</bdi>إضافة التنبيهات<strong id="migration"></strong></div>
+<div id="tip"></div>
+</article>
+<footer><button id="next"></button><button class="secondary" id="previous">رجوع</button><button class="secondary" id="early">اقفل الوقت دلوقتي</button></footer>
+<details><summary>مين مسؤول عن إيه؟</summary>إنت كصاحب المنتج بتحدد القيمة والأولوية. الفريق بيقدّر الشغل وبيختار اللي يقدر ينجزه. الـ Orchestrator بيرتب الاعتماديات وبيجهّز ملخص اليوم. المراجع المستقل بيفحص التغيير، والـ CI بيشغّل اختبارات على النسخة نفسها. نجاح الاختبار لوحده مش معناه إننا نشرنا.</details>
+<details><summary>إيه اللي أجربه؟</summary>جرّب تقفل الوقت وقت الفشل وشوف القصة رجعت للـ Backlog. بعدها ابدأ تاني وكمل لحد قبول النتيجة. كل الأحداث هنا أمثلة، ومفيش اتصال باللوحة الحقيقية.</details>
+</main>
+<script>
+function sprintPlan(config,tasks,now=Date.now()){
+  const {goal,stories,capacity,start,end,wip=2}=config
+  const valid=s=>typeof s==='string'&&s.trim().length>0
+  const positive=n=>Number.isSafeInteger(n)&&n>0
+  const from=Date.parse(start),until=Date.parse(end)
+  if(!valid(goal)||!positive(capacity)||!positive(wip)||wip>2||!(until>from)||until-from>28*86400000||!Number.isFinite(now)) throw Error('Invalid goal, capacity, WIP or timebox')
+  if(!Array.isArray(stories)||!stories.length) throw Error('Missing backlog')
+  const byId=new Map(tasks.map(t=>[t.id,t]))
+  if(byId.size!==tasks.length) throw Error('Duplicate task')
+  const assigned=new Set(),names=new Set(),scope=new Set(),backlog=[]
+  let remaining=capacity
+  for(const story of stories){
+    if(!valid(story.id)||names.has(story.id)||!valid(story.value)||!valid(story.acceptance)||!positive(story.points)||!Array.isArray(story.tasks)||!story.tasks.length) throw Error('Invalid story')
+    names.add(story.id)
+    for(const id of story.tasks){
+      if(!valid(id)||!byId.has(id)||assigned.has(id)) throw Error('Missing or repeated task '+id)
+      assigned.add(id)
+    }
+    if(story.points>remaining){backlog.push(story.id);continue}
+    remaining-=story.points
+    for(const id of story.tasks) scope.add(id)
+  }
+  // Keep the forecast stable across daily reads. Dependencies outside
+  // the sprint remain visible as blockers, never added to capacity silently.
+  const phase=now<from?'planning':now>=until?'review':'active'
+  const states=new Map(),visiting=new Set()
+  function inspect(id){
+    if(states.has(id))return states.get(id)
+    if(visiting.has(id))throw Error('Circular dependency '+id)
+    const task=byId.get(id)
+    if(!task)throw Error('Unknown dependency '+id)
+    visiting.add(id)
+    const blockedBy=(task.after??[]).filter(dep=>inspect(dep).state!=='done')
+    visiting.delete(id)
+    let state=task.status
+    if(blockedBy.length)state='blocked'
+    else if(task.ci!=null&&task.ci.status!=='passed')state='check-ci'
+    else if(state==='done'&&task.verified!==true)state='verify'
+    else if(state==='todo')state='ready'
+    else if(!['done','doing','waiting'].includes(state))throw Error('Unknown status '+id)
+    const row={id,state,blockedBy}
+    states.set(id,row)
+    return row
+  }
+  const rows=[...scope].map(inspect)
+  const slots=Math.max(0,wip-tasks.filter(t=>t.status==='doing').length)
+  const next=phase==='active'?rows.filter(r=>r.state==='ready').slice(0,slots).map(r=>r.id):[]
+  const increment=[],unfinished=[]
+  for(const story of stories){
+    if(!scope.has(story.tasks[0]))continue
+    const complete=story.tasks.every(id=>inspect(id).state==='done')&&story.accepted===true
+    if(complete)increment.push(story.id)
+    else unfinished.push(story.id)
+  }
+  const external=[...states.values()].filter(r=>!scope.has(r.id)&&r.state!=='done')
+  return {goal,phase,remaining,rows,external,next,increment,unfinished,backlog:phase==='review'?[...unfinished,...backlog]:backlog}
+}
+const config={"goal":"Deliver compatible notification migrations","start":"2026-12-16T00:00:00Z","end":"2026-12-30T00:00:00Z","capacity":5,"stories":[{"id":"US1","value":"As an operator I can enable notifications without breaking existing data","acceptance":"Migrate and roll back against the actual baseline with passing CI and independent review","points":5,"tasks":["T020","T029"]}]}
+const steps=[
+['تخطيط السبرنت','كفريق تشغيل عايزين نفعّل التنبيهات ونقدر نرجع لو حصل خطأ. هنختبر التحديث والرجوع على النسخة الأصلية.','ابدأ السبرنت'],
+['المتابعة اليومية','الـ Orchestrator شايف إن T029 محتاجة ملفات T020. نراجع النسخة الأساسية الأول عشان ما نشتغلش على تخمين.','اعتمد النسخة الأساسية'],
+['تسليم الملفات','دلوقتي T029 تقدر تستخدم النسخة اللي اتراجعت. هنجرب فشل بسبب اختلاف نوع عمود كمثال.','حاكي فشل CI'],
+['الاختبار فشل','التسليم اتوقف. في المثال ده بنرجّع المهمة لمسؤول قاعدة البيانات ومعاها سبب الفشل والنسخة الأساسية.','حاكي إصلاح وإعادة اختبار'],
+['الاختبارات نجحت','لسه محتاجين مراجع تاني يفحص التغيير ودليل نجاح التحديث والرجوع لنفس الإصدار.','حاكي مراجعة مستقلة ناجحة'],
+['مراجعة النتيجة','المهمتين خلصوا. راجع هل المستخدم يقدر يفعّل التنبيهات ويرجع بأمان. قبول القصة خطوة إضافية اخترناها في المثال.','اقبل النتيجة'],
+['النتيجة جاهزة','القصة اتحسبت ضمن التسليم. مفيش نشر تلقائي في التجربة.','أنهي السبرنت'],
+['تحسين السبرنت الجاي','إجراء التحسين المقترح لفريق الداتا هو مقارنة أنواع الأعمدة قبل أول تشغيل للـ CI.','ابدأ من جديد']]
+const labels={ready:'جاهزة',blocked:'مستنية T020',verify:'مستنية مراجعة','check-ci':'فشل الاختبار',done:'اتراجعت'}
+const el=id=>document.getElementById(id)
+let step=0,early=false
+function render(){
+ const tasks=[{id:'T020',status:step>=2?'done':'todo',verified:step>=2},
+ {id:'T029',after:['T020'],status:step>=4?'done':'todo',verified:step>=5,ci:step>=3?{status:step===3?'failed':'passed'}:null}]
+ config.stories[0].accepted=step>=6
+ const report=sprintPlan(config,tasks,early||step===7?Date.parse(config.end):Date.parse(config.start)-(step===0?1:0))
+ const index=early?7:step
+ const [title,why,next]=steps[index]
+ el('title').textContent=title
+ el('why').textContent=why
+ el('next').textContent=next
+ el('count').textContent='الخطوة '+(index+1)+' من ٨'
+ el('progress').value=index
+ el('base').textContent=labels[report.rows[0].state]
+ el('migration').textContent=labels[report.rows[1].state]
+ el('tip').textContent=report.backlog.length?'القصة رجعت للـ Backlog عشان نرتّب أولويتها تاني. مفيش تسليم جزئي.':report.increment.length?'اتقبلت قصة واحدة من واحدة.':report.next.length?'المهمة الجاهزة دلوقتي هي '+report.next[0]:'مفيش قصة اتقبلت لحد دلوقتي.'
+ el('previous').disabled=index===0
+ el('early').hidden=index===7
+}
+el('next').onclick=()=>{step=early?0:(step+1)%8;early=false;render()}
+el('previous').onclick=()=>{if(!early)step--;early=false;render()}
+el('early').onclick=()=>{early=true;render()}
+render()
+</script></html>

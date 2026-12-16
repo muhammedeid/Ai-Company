@@ -1,0 +1,134 @@
+import {createHash} from 'node:crypto'
+import {json,requireThat as check} from './common.mjs'
+import {board,reviseTasks} from './workflow.mjs'
+import {github,failedLog} from './project-ci.mjs'
+import {diagnose} from './ci-diagnostics.mjs'
+import {dependencies} from '../apps/api/src/dependencies.mjs'
+import {directory,projectId,readOutput} from '../apps/api/src/artifacts.mjs'
+import {fingerprint,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
+
+const workflow='.github/workflows/delivery-check.yml'
+const hooks={before(){},after(){}}
+const positive=n=>Number.isSafeInteger(n)&&n>0
+const blob=text=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0').update(text).digest('hex')
+
+function snapshot(data,id,task){
+  check(projectId(id)&&/^T\d+$/.test(task),'Invalid project or task')
+  const project=data.projects.find(p=>p.id===id&&!p.archived)
+  const t=data.tasks.find(t=>t.id===task&&t.project===id)
+  check(project&&/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/.test(project.repo),'Link an active GitHub project first')
+  directory(['office','memory','private'])
+  const state=json('office/memory/private/worker-'+id+'.json')
+  const entry=state.items.find(e=>e.id===task)
+  check(!['running','stopping'].includes(state.state)&&entry&&t?.status==='waiting'&&
+    t.reason==='Review '+entry.folder&&entry.owner===t.owner,'Expected an idle worker and current review folder')
+  check(entry.files.length&&!entry.files.some(f=>migrationPaths.includes(f.path)),'Use the dedicated SQL gate for migration 002')
+  const inputs=dependencies(data.tasks,state.items)
+  check(!inputs.stale(t)&&t.after.every(dep=>data.tasks.some(d=>d.id===dep&&d.status==='done')),'Refresh dependencies first')
+  inputs.verify(t)
+  const files=entry.files.map((file,i)=>[file.path,blob(readOutput(id,entry,i))])
+  const manifest={project:id,task,digest:fingerprint(entry)}
+  const slug=project.repo.slice('https://github.com/'.length)
+  check(!slug.split('/').some(part=>['.','..'].includes(part)),'Invalid repository')
+  return {t,manifest,slug,files}
+}
+
+export function track(id,task){
+  return reviseTasks(data=>{
+    const {t,manifest,slug}=snapshot(data,id,task)
+    check(!t.ci||t.ci.repo===slug,'Repository changed')
+    t.ci??={repo:slug,status:'pending'}
+    return manifest
+  },hooks)
+}
+
+export function inspect({manifest,slug,files},runId,get,logs){
+  check(positive(runId),'Invalid run ID')
+  const base='repos/'+slug
+  const repo=get(base)
+  const branch=repo.default_branch
+  check(repo.full_name===slug&&repo.private===true&&!repo.archived&&/^[\w.-]+$/.test(branch),'Expected an active private repository')
+  const url=base+'/actions/runs/'+runId
+  const run=get(url)
+  const sha=run.head_sha
+  check(run.id===runId&&run.repository?.full_name===slug&&run.head_repository?.full_name===slug&&
+    run.head_branch===branch&&run.path===workflow&&['push','workflow_dispatch'].includes(run.event)&&
+    run.status==='completed'&&['success','failure'].includes(run.conclusion)&&positive(run.run_attempt)&&
+    /^[a-f0-9]{40}$/.test(sha),'Unexpected workflow, branch or result')
+  const head=()=>get(base+'/git/ref/heads/'+branch).object.sha
+  check(head()===sha,'Superseded commit')
+  function newest(){
+    const list=get(base+'/actions/workflows/delivery-check.yml/runs?head_sha='+sha+'&per_page=100')
+    const matches=list.workflow_runs.filter(r=>r.head_sha===sha&&r.head_branch===branch&&r.path===workflow&&
+      ['push','workflow_dispatch'].includes(r.event)&&r.repository?.full_name===slug)
+    check(list.total_count===list.workflow_runs.length&&matches.length&&Math.max(...matches.map(r=>r.id))===runId,
+      'Not the latest workflow run for this revision')
+  }
+  newest()
+  const tree=get(base+'/git/trees/'+sha+'?recursive=1')
+  check(!tree.truncated,'Incomplete repository tree')
+  const blobs=new Map(tree.tree.filter(x=>x.type==='blob'&&x.mode==='100644').map(x=>[x.path,x.sha]))
+  for(const [path,hash] of files)check(blobs.get(path)===hash,'Remote artifact mismatch')
+  const marker=blobs.get('ci/delivery.json')
+  check(/^[a-f0-9]{40}$/.test(marker),'Missing delivery manifest')
+  const text=Buffer.from(get(base+'/git/blobs/'+marker).content,'base64').toString('utf8')
+  check(blob(text)===marker,'Invalid manifest blob')
+  let parsed
+  try{parsed=JSON.parse(text)}catch{throw Error('Invalid delivery manifest')}
+  check(Object.keys(manifest).every(k=>parsed?.[k]===manifest[k]),'Wrong delivery revision')
+  const result=get(url+'/attempts/'+run.run_attempt+'/jobs?per_page=100')
+  const jobs=result.jobs.filter(j=>j.name==='verify-delivery')
+  check(result.total_count===result.jobs.length&&jobs.length===1,'Ambiguous job list')
+  const job=jobs[0]
+  const steps=job.steps.filter(s=>s.name==='Verify delivery')
+  check(positive(job.id)&&job.head_sha===sha&&job.run_id===runId&&job.conclusion===run.conclusion&&
+    steps.length===1&&steps[0].conclusion===run.conclusion,'Missing matching verification step')
+  const failure=run.conclusion==='failure'?diagnose(logs(slug,runId,job.id)):null
+  newest()
+  const latest=get(url)
+  check(head()===sha&&latest.run_attempt===run.run_attempt&&latest.conclusion===run.conclusion,'Run changed during analysis')
+  return {repo:slug,run:runId,attempt:run.run_attempt,sha,digest:manifest.digest,status:failure?'failed':'passed',failure}
+}
+
+export function recordResult(data,t,next){
+  const old=t.ci
+  check(old?.repo===next.repo,'Track the delivery before synchronization')
+  if(old.run===next.run&&old.attempt===next.attempt){
+    check(old.digest===next.digest&&old.status===next.status&&old.sha===next.sha,'Conflicting run evidence')
+    return {...old,duplicate:true}
+  }
+  check(!old.run||next.run>old.run||next.run===old.run&&next.attempt>old.attempt,'Out-of-order run')
+  const f=next.failure
+  if(f){
+    const canRevise=f.owner===t.owner&&['backend-compile','frontend-compile','mobile-build','sql-schema'].includes(f.code)
+    if(canRevise)next.action='rework'
+    else{
+      next.action='investigate'
+      const prior=old.failure?.code===f.code&&data.tasks.find(row=>row.project===t.project&&row.id===old.followup&&row.owner===f.owner&&row.status!=='done')
+      if(prior)next.followup=prior.id
+      else{
+        const id='T'+String(1+Math.max(0,...data.tasks.filter(x=>/^T\d+$/.test(x.id)).map(x=>Number(x.id.slice(1))))).padStart(3,'0')
+        data.tasks.push({id,project:t.project,owner:f.owner,status:'todo',after:[...t.after],
+          title:'Investigate '+t.id+' CI '+next.run+' ('+f.code+'). '+f.finding})
+        next.followup=id
+      }
+    }
+  }
+  if(next.status==='passed'){
+    const code=old.failure?.code??old.resolvedCode
+    if(code)next.resolvedCode=code
+  }
+  t.ci=next
+  return next
+}
+
+export function syncCI(id,task,run,get=url=>github('GET',url),logs=failedLog){
+  const input=snapshot(board(),id,task)
+  check(input.t.ci?.repo===input.slug,'Run ci-track first')
+  const result=inspect(input,run,get,logs)
+  return reviseTasks(data=>{
+    const current=snapshot(data,id,task)
+    check(JSON.stringify(current)===JSON.stringify(input),'Delivery changed during analysis')
+    return recordResult(data,current.t,result)
+  },hooks)
+}

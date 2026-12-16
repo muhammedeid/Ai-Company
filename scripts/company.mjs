@@ -5,6 +5,7 @@ import { board, cards, ready, validate } from './workflow.mjs'
 const help = `node scripts/company.mjs
   name ["New company name"]
   team
+  priorities [PROJECT]
   next [PROJECT]
   brief ID
   check
@@ -47,6 +48,9 @@ entry(() => {
     for (const a of team().values()) console.log([a.id, a.role, a.manager, a.route, a.skill].join(' | '))
     return
   }
+  if (cmd === 'priorities') return import('./priorities.mjs').then(({report})=>
+    console.log(report(validate(board()),value??'company',team(),company().maxConcurrentTasks))
+  ).catch(error=>{console.error(error.message);process.exitCode=1})
   if (cmd === 'next') return brief(null,value ?? 'company')
   if (cmd === 'brief' && value) return brief(value)
   if (cmd === 'doctor') return import('./doctor.mjs').catch(e => { console.error(e.message); process.exitCode = 1 })

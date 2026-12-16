@@ -1,13 +1,16 @@
+import {diagnose} from './ci-diagnostics.mjs'
+import {dependencies} from '../apps/api/src/dependencies.mjs'
+import {conflicts,verifier} from './sql-repair.mjs'
 import {createHash} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
-import {lstatSync,readFileSync} from 'node:fs'
+import {existsSync,lstatSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
 import {change,json,path,read,requireThat as check} from './common.mjs'
 import {board,reviseTasks} from './workflow.mjs'
 import {clean,directory,projectId,readOutput} from '../apps/api/src/artifacts.mjs'
 import {reviewState} from '../apps/api/src/reviews.mjs'
-import {digest,fingerprint,journal,migration,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
+import {gate,digest,fingerprint,journal,migration,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
 
 const blobId=text=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0').update(text).digest('hex')
 const workflow='.github/workflows/database-check.yml'
@@ -15,10 +18,13 @@ const tag=value=>'"'+digest(JSON.stringify(value))+'"'
 const safe=text=>clean(text,()=>false)
 const hooks={before(){},after(){}}
 
-function github(method,url,data){
+const installed=String.raw`C:\Program Files\GitHub CLI\gh.exe`
+const gh=process.platform==='win32'&&existsSync(installed)?installed:'gh'
+
+export function github(method,url,data){
   const args=['api','--hostname','github.com','-X',method,url]
   if(data)args.push('--input','-')
-  const result=spawnSync('gh',args,{encoding:'utf8',input:data?JSON.stringify(data):undefined,
+  const result=spawnSync(gh,args,{encoding:'utf8',input:data?JSON.stringify(data):undefined,
     timeout:60000,windowsHide:true,maxBuffer:8*1024*1024})
   check(!result.error,'GitHub CLI unavailable. Install gh, sign in, then retry.')
   if(result.status!==0){
@@ -40,6 +46,9 @@ export function snapshot(id,task,baseline){
   check(migration(entry)&&entry.files.length===4,'Only the four migration 002 delivery files are supported.')
   const review=reviewState(t,entry,tag)
   check(!review.pending.length&&!review.changes&&t.owner===entry.owner,'Both reviewers must approve this version first.')
+  const inputs=dependencies(data.tasks,record.items)
+  check(!inputs.stale(t),"Stale dependencies. Request rework and fresh reviews.")
+  inputs.verify(t)
   const files={}
   for(const name of migrationPaths){
     const value=readOutput(id,entry,entry.files.findIndex(f=>f.path===name))
@@ -54,9 +63,21 @@ export function snapshot(id,task,baseline){
     const sql=readFileSync(file,'utf8')
     check(sql.trim()&&safe(sql),'Empty or unsafe baseline.')
     check(sql.replace(/\r/g,'').trim()!==read('scripts/sql-gate/fixture/db/001.sql').trim(),'Use the project baseline, not the smoke fixture.')
+    const sources=[]
+    for(const dep of t.after){
+      const parent=data.tasks.find(x=>x.project===id&&x.id===dep)
+      const receipt=record.items.find(e=>e.id===dep)
+      check(parent?.status==='done'&&receipt&&parent.result.startsWith('Owner accepted '+receipt.folder+' '),'Missing accepted parent')
+      receipt.files.forEach((f,i)=>{
+        const content=readOutput(id,receipt,i)
+        check(safe(content),'Unsafe dependency')
+        if(/^db\/001(?:_init)?\.sql$/i.test(f.path))sources.push(content)
+      })
+    }
+    check(!t.after.length||sources.length===1&&sources[0].replaceAll('\r\n','\n').trim()===sql.replaceAll('\r\n','\n').trim(),'Baseline differs from accepted dependency')
     files['db/001.sql']=sql
   }else files['db/001.sql']=read('scripts/sql-gate/fixture/db/001.sql')
-  files['ci/verify.ps1']=read('scripts/sql-gate/verify.ps1')
+  files['ci/verify.ps1']=verifier(read('scripts/sql-gate/verify.ps1'))
   files[workflow]=read('scripts/sql-gate/database-check.yml')
   files['ci/delivery.json']=JSON.stringify({task,project:id,digest:fingerprint(entry),
     baseline:baseline?'owner-provided':'synthetic smoke only',
@@ -98,7 +119,26 @@ export function publish(api,owner,id,files){
   return {slug,branch,sha}
 }
 
-export function outcome(api,{slug,branch,sha}){
+export function classifyLog(log){return diagnose(log).code}
+
+export function failedLog(slug,run,job){
+  check(/^[\w-]+\/[\w.-]+$/.test(slug)&&Number.isSafeInteger(run)&&Number.isSafeInteger(job),'Invalid job')
+  const r=spawnSync(gh,['api','--hostname','github.com','repos/'+slug+'/actions/jobs/'+job+'/logs'],
+    {encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:2*1024*1024})
+  return r.status===0?r.stdout:null
+}
+
+function failureCode(slug,run,job){
+  const log=failedLog(slug,run,job)
+  return log===null?'logs-unavailable':classifyLog(log)
+}
+
+function dispatch(id,task){
+  const recovery=spawnSync(process.execPath,[path('scripts/board.mjs'),'recover',id,task],{stdio:'inherit',windowsHide:true})
+  check(recovery.status===0,'Recovery paused. Inspect the board.')
+}
+
+export function outcome(api,{slug,branch,sha},diagnose){
   const base='repos/'+slug+'/actions'
   const runs=api('GET',base+'/workflows/database-check.yml/runs?head_sha='+sha+'&per_page=20')
   const run=runs.workflow_runs.find(r=>r.head_sha===sha&&r.head_branch===branch&&r.path===workflow&&
@@ -107,6 +147,8 @@ export function outcome(api,{slug,branch,sha}){
   const jobs=api('GET',base+'/runs/'+run.id+'/jobs').jobs
   const passed=run.conclusion==='success'&&jobs.some(j=>j.name==='verify-migration'&&j.head_sha===sha&&
     j.conclusion==='success'&&j.steps.some(s=>s.name==='Run isolated migration and recovery checks'&&s.conclusion==='success'))
+  const failed=jobs.find(j=>j.name==='verify-migration'&&j.head_sha===sha&&j.conclusion==='failure'&&Number.isSafeInteger(j.id))
+  if(!passed&&failed&&diagnose)return {result:'failed',run:run.id,failure:diagnose(slug,run.id,failed.id)}
   return {result:passed?'success':'failed',run:run.id}
 }
 
@@ -115,6 +157,9 @@ async function main(){
   check(flags.every(f=>['--publish','--baseline'].includes(f)),'Unknown option.')
   const baseline=flags.includes('--baseline')
   const {entry,project,files}=snapshot(id,task,baseline)
+  const issues=conflicts(files)
+  if(issues.length&&baseline&&gate(id,entry,project.repo)?.status==='failed')dispatch(id,task)
+  check(!issues.length,issues.join(' | '))
   console.log(baseline?'Owner-provided 001':'Smoke only: synthetic Project.Id INT',Object.keys(files))
   if(!flags.includes('--publish'))return
   const owner=github('GET','user').login
@@ -123,7 +168,7 @@ async function main(){
   check(!project.repo||project.repo===repo,'The project is already linked elsewhere.')
   const target=publish(github,owner,id,files)
   const file=journal(id,entry)
-  const save=status=>change(file,data=>Object.assign(data,{...status,repo,sha:target.sha,
+  const save=status=>change(file,data=>Object.assign(data,{failure:null,...status,repo,sha:target.sha,
     digest:fingerprint(entry),baseline:baseline?'verified':'synthetic'}),{})
   save({result:'pending',run:null})
   reviseTasks(data=>{
@@ -134,11 +179,14 @@ async function main(){
   console.log(repo+'/commit/'+target.sha)
   for(let i=0;i<60;i++){
     await delay(10000)
-    const result=outcome(github,target)
+    const result=outcome(github,target,failureCode)
     save(result)
     if(result.result!=='pending'){
       console.log(result.result,repo+'/actions/runs/'+result.run)
-      if(result.result!=='success')process.exitCode=1
+      if(result.result!=='success'){
+        process.exitCode=1
+        if(baseline)dispatch(id,task)
+      }
       return
     }
   }
