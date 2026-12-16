@@ -5,8 +5,8 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
-type Row={recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
+type Config={ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Row={benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
@@ -145,6 +145,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             <small>{t('الحد لعدد الطلبات. استهلاك التوكنز بيتغير حسب المهمة. الاختيار التلقائي بيستبدل موديلات الخطة للدفعة دي بس.','Counts calls. Token usage varies. Smart overrides planned models for this batch only.')}</small>
             <label className="worker-choice"><input type="checkbox" checked={!!config.antigravity} onChange={e=>edit({antigravity:e.target.checked})}/>{t("استخدم Antigravity للتخطيط والمهام الروتينية قبل Instinct","Use Antigravity first for planning and routine work")}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-shared" checked={config.shared} onChange={e=>edit({shared:e.target.checked})}/>{t('فضّل Instinct للمهام العادية. البوت مشترك، استخدمه للمشاريع غير السرية فقط.','Prefer Instinct for routine work and implementation. Shared bot, non-confidential projects only.')}</label>
+            <label className="worker-choice"><input type="checkbox" data-testid="worker-ci-benchmark" checked={!!config.ciBenchmark} onChange={e=>edit({ciBenchmark:e.target.checked})}/>{t('فضّل Sonnet لو كان أسرع في اختبار تصنيف أخطاء CI أو إعادة المحاولة. كل طلب بيتحسب من حد Claude.','Prefer Sonnet when faster in the CI classification or retry test. Each call counts toward the Claude limit.')}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-opus" checked={config.opus} onChange={e=>edit({opus:e.target.checked})}/>{t('اسمح باستخدام Opus للقرارات الحرجة','Allow Opus for critical decisions')}</label>
           </div>}
           <label className="worker-choice"><input type="checkbox" data-testid="worker-reuse" checked={config.reuse} onChange={e=>edit({reuse:e.target.checked})}/>{t('احفظ آخر رد للموظف المسؤول كملف Markdown لو متاح، من غير طلب جديد.','Reuse the latest assigned employee reply as Markdown when available, without another call.')}</label>
@@ -168,7 +169,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           <strong data-testid="worker-count">{t('مهام','Tasks')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
           <div className="route-counts">{counts.map(c=><bdi key={c.name}>{c.name} × {c.count}</bdi>)}</div>
           {plan.queue.map((row,i)=><details key={i}>
-            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small></summary>
+            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small>{row.benchmark&&<small>{t('عينة تجريبية واحدة','One synthetic sample')} <bdi>{row.benchmark.correct}/{row.benchmark.total} · {row.benchmark.ms} ms</bdi> · {t('الاختيار الأساسي','Default')} <bdi>{row.benchmark.previous}</bdi></small>}</summary>
             <small>{row.provider==='saved'?t('حفظ الرد الحالي','Save existing reply'):JSON.parse(row.payload).acceptance}</small>
             <details><summary>{t('تفاصيل الطلب','Request details')}</summary><pre dir="auto">{row.payload}</pre></details>
             <small>{t('الاعتماديات','Dependencies')} · {row.after.join(', ')||'—'}</small>
