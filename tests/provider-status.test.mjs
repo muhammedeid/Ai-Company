@@ -29,12 +29,22 @@ test('only explicit authenticated provider checks probe the host and never send 
   assert.equal((await probe({extra:true})).statusCode,400)
   const initial=await api.inject({url:'/v1/providers',headers})
   assert.equal(initial.statusCode,200)
+  assert.equal((await api.inject({url:'/v1/providers',headers:{host:headers.host}})).statusCode,401)
+  const history=initial.json().history
+  assert.equal(history.length,8)
+  assert.equal(new Set(history.map(r=>r.probe+'/'+r.model)).size,8)
+  for(const row of history){
+    assert.deepEqual(Object.keys(row).sort(),['model','ms','passed','probe','run','total'])
+    assert.ok(row.ms>0&&row.total>0&&row.passed<=row.total)
+    assert.equal(row.run,row.probe==='implementation'?'50160472479':null)
+  }
   assert.ok(initial.json().providers.every(p=>p.status==='unchecked'))
   assert.equal(calls.length,0)
   const pending=probe().then(r=>r)
   await started
   try{assert.equal((await probe()).statusCode,409)}finally{release()}
   const response=await pending
+  assert.deepEqual(response.json().history,history)
   assert.deepEqual(response.json().providers.map(p=>p.status),['disabled','selectable','disabled'])
   assert.deepEqual(calls,[['http://127.0.0.1:8000/health','GET'],['http://127.0.0.1:8000/v1/models','GET']])
   fail=true

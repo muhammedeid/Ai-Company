@@ -5,7 +5,8 @@ import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
 import { contract, reviewers, reviewState, materials, reviewPrompt, verdict } from './reviews.mjs'
-import { decideBatch } from './ci-routing.mjs'
+import {balancedTasks} from './workload.mjs'
+import {planSmart,sensitiveContext} from './smart-policy.mjs'
 import { existsSync,lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { change,json,path } from '../../../scripts/common.mjs'
@@ -230,7 +231,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const {limit,model,reuse,drafts}=options
     check(Number.isInteger(limit)&&limit>=1&&limit<=16&&typeof reuse==='boolean'&&typeof drafts==='boolean')
     if(model==='smart'){
-      check((!Object.hasOwn(options,'ciBenchmark')||typeof options.ciBenchmark==='boolean')&&
+      check((!Object.hasOwn(options,'balance')||typeof options.balance==='boolean')&&
+        (!Object.hasOwn(options,'ciBenchmark')||typeof options.ciBenchmark==='boolean')&&
         (!Object.hasOwn(options,'antigravity')||typeof options.antigravity==='boolean')&&typeof options.shared==='boolean'&&typeof options.opus==='boolean'&&
         Number.isInteger(options.claudeLimit)&&options.claudeLimit>=0&&options.claudeLimit<=16)
     }
@@ -252,8 +254,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         t.reason==='Review '+entry.folder&&t.after.every(dep=>ready.has(dep))&&
         !inputs.stale(t)&&!reviewState(t,entry,tag).changes)ready.add(t.id)
     }
-    for(const t of tasks){
+    const balance=model==='smart'&&options.balance
+    const order=balance?balancedTasks(tasks,data.tasks,ready,receipts,queue):tasks
+    for(const entry of order){
       if(queue.length>=limit)break
+      const t=balance?entry.task:entry
       if(t.status==='done'||receipts.has(t.id))continue
       // Blocked rows cannot dispatch. Skip room, staff and memory resolution.
       const reviewOnly=t.status==='waiting'&&t.reason==='Review saved kickoff reply'&&reuse&&!t.after.length
@@ -273,7 +278,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         blocked.push({id:t.id,reason:'waiting',provider:'',tier:''})
         continue
       }
-      const decision=model==='smart'&&!copy?decideBatch({...t,acceptance:state.acceptance},state.info.providers,options,used):null
+      const decision=model==='smart'&&!copy?planSmart({...t,acceptance:state.acceptance},state.info.providers,options,used,[
+        state.brief,employee?.persona,memory?.summary,...state.outcomes.map(row=>row.result),
+        ...state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4).map(e=>e.text)
+      ]):null
       const provider=copy?'saved':decision?.provider??(model==='planned'?route(t):model==='antigravity'?(agyProvider()||'antigravity'):model)
       const tier=copy?'reuse':decision?.tier??'fixed'
       const reason=!employee?.active?'inactive':
@@ -291,7 +299,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const writable=employee.tools.includes('Write')||employee.tools.includes('Edit')
       const payload=copy?last.text:JSON.stringify(input)
       check(safe(payload)&&payload.length<=8000,400)
-      queue.push({id:t.id,owner:t.owner,title:t.title,provider,tier,...(decision?.benchmark?{benchmark:decision.benchmark}:{}),after:t.after,payload,writable,memory,
+      queue.push({id:t.id,owner:t.owner,title:t.title,provider,tier,
+        ...(balance&&entry.workload&&!copy?{workload:entry.workload}:{}),...(decision?.policy?{policy:decision.policy}:{}),...(decision?.benchmark?{benchmark:decision.benchmark}:{}),after:t.after,payload,writable,memory,
         fingerprint:tag([t,state.brief,state.room,employee,state.acceptance])})
       if(drafts&&!t.ci&&t.owner!=='database-engineer')ready.add(t.id)
     }
@@ -305,7 +314,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     check(!active,409)
     const options=req.body
     check(options&&Object.keys(options).sort().join()===(options.model==='review'?(Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
-      ['antigravity','ciBenchmark','claudeLimit','drafts','limit','model','opus','reuse','shared'].filter(k=>!['antigravity','ciBenchmark'].includes(k)||Object.hasOwn(options,k)).join():'drafts,limit,model,reuse'))
+      ['antigravity','balance','ciBenchmark','claudeLimit','drafts','limit','model','opus','reuse','shared'].filter(k=>!['antigravity','balance','ciBenchmark'].includes(k)||Object.hasOwn(options,k)).join():'drafts,limit,model,reuse'))
     const {queue,blocked,revision}=plan(id,options)
     const ticket=randomUUID()
     tickets.set(ticket,{id,options,revision,expires:Date.now()+600000})
@@ -458,6 +467,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           const document=['software-architect','business-analyst','technical-writer'].includes(item.owner)
           const render=()=>direction(item.writable,document)+memoryPrompt(item.memory)+'\n'+item.payload+'\nParent context (complete files): '+JSON.stringify(parents)
           const header='Role: '+item.owner+'\n'
+          if(item.provider==='instinct'&&item.policy){
+            ensure(!sensitiveContext([item.payload,memoryPrompt(item.memory),JSON.stringify(parents)]),'unsafe')
+          }
           const prompt=render()
           ensure((header+prompt).length<=48000,'limit')
           ensure(safe(header+prompt),'unsafe')

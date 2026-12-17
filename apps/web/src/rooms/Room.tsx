@@ -1,4 +1,5 @@
 // Office Antigravity integration v1
+import {RouteReason,type Policy} from '../RouteReason'
 import {ExecutionNotice,type Execution} from '../ExecutionNotice'
 import {RoomDefault} from '../Providers'
 import {useContext,useEffect,useRef,useState} from 'react'
@@ -9,7 +10,7 @@ import {Conference,Attendee} from './Conference'
 import './room.css'
 
 type RoomState={
-  suggestion?:{provider:string;tier:'routine'|'planning'|'implementation'|'sensitive'|'critical'}|null
+  suggestion?:{provider:string;policy?:Policy;tier:'routine'|'planning'|'implementation'|'sensitive'|'critical'}|null
   started?:{actor:string;provider:string;at:number}
   start:{reason:'ready'|'answered'|'paused'|'inactive'|'capacity'|'dependencies';blocked:string[];handoff?:{outcomes:{id:string;result:string}[];omitted:string[]};status:string}
   revision:string; participants:string[]; lead:string; providers:string[]; remaining:number
@@ -260,6 +261,7 @@ function Meeting({pin,activity,task,t,data,service,reference,refresh}:Props){
         </div>
         {suggested&&room.providers.includes(suggested.provider)&&<div data-testid="room-suggestion">
           <p>{t('اقتراح المنسّق','Orchestrator suggestion')} · <bdi>{suggested.provider}</bdi> · {reason}</p>
+          <RouteReason policy={suggested.policy} t={t}/>
           {source===suggested.provider?<small>{t('الموديل ده متحدد حاليًا','Already selected')}</small>:
             <button type="button" data-testid="use-suggestion" onClick={()=>{reset();route(suggested.provider)}}>
               {t('اختار للطلب ده فقط','Use for this request')}

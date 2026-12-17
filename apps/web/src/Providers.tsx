@@ -1,10 +1,11 @@
+import {BenchmarkHistory,type Observation} from './BenchmarkHistory'
 import {createContext,useEffect,useState} from 'react'
 import type {Translate} from './dashboard/Projects'
 import {Icon} from './dashboard/icons'
 import './providers.css'
 
 export type Provider={id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
-export type ProviderService=(check:boolean)=>Promise<{providers:Provider[]}>
+export type ProviderService=(check:boolean)=>Promise<{providers:Provider[];history?:Observation[]}>
 export const RoomDefault=createContext('')
 const names={instinct:'Instinct',claude:'Claude',antigravity:'Antigravity'}
 const flags={instinct:'--instinct',claude:'--claude',antigravity:'--agy="MODEL"'}
@@ -25,20 +26,21 @@ function statusText(status:string,t:Translate){
 }
 
 export function Providers({service,t,value,select}:{service:ProviderService;t:Translate;value:string;select:(v:string)=>void}){
+ const [history,setHistory]=useState<Observation[]>([])
  const [rows,set]=useState<Provider[]>([])
  const [phase,change]=useState<'load'|'check'|'ready'|'error'>('load')
  const [time,stamp]=useState(0)
  const busy=phase==='load'||phase==='check'
  useEffect(()=>{
    let active=true
-   service(false).then(result=>{if(active){set(result.providers);change('ready')}},()=>{if(active)change('error')})
+   service(false).then(result=>{if(active){setHistory(result.history??[]);set(result.providers);change('ready')}},()=>{if(active)change('error')})
    return ()=>{active=false}
  },[service])
  async function check(){
    change('check')
    try{
      const result=await service(true)
-     set(result.providers);stamp(Date.now());change('ready')
+     setHistory(result.history??[]);set(result.providers);stamp(Date.now());change('ready')
    }catch{change('error')}
  }
  const models=rows.filter(row=>row.enabled).flatMap(row=>row.models)
@@ -79,6 +81,7 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
     </select>
    </div>
    {value==='instinct'&&<p role="status">{t('لا ترسل معلومات خاصة للبوت المشترك.','Keep private information out of the shared bot.')}</p>}
+   <BenchmarkHistory rows={history} t={t}/>
    <small>{t('أمر التشغيل على السيرفر أو اللابتوب','Host launch command')} <code dir="ltr">node scripts/office-portable.mjs --start</code></small>
  </section>
 }

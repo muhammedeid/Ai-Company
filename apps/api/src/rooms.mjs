@@ -2,7 +2,7 @@
 import {executionFor} from './harness.mjs'
 import {agyProvider} from './antigravity.mjs'
 import { registerWorker } from './worker.mjs'
-import {decideBatch} from './ci-routing.mjs'
+import {planSmart} from './smart-policy.mjs'
 import { existsSync, mkdirSync, lstatSync } from 'node:fs'
 import { change, company, json, path, read } from '../../../scripts/common.mjs'
 import { board, validate, setTask } from '../../../scripts/workflow.mjs'
@@ -145,10 +145,10 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     const acceptance = taskAcceptance(task)
     const revision = tag([task, acceptance, brief, outcomes, archived, room, providers, Array.from(staff.values(),profile)])
     // Only suggest a configured route. The owner still selects and previews the request.
-    const choice=start.reason==='ready'&&remaining>0 ? decideBatch({...task,acceptance},providers,
+    const choice=start.reason==='ready'&&remaining>0 ? planSmart({...task,acceptance},providers,
       {shared:false,antigravity:Boolean(google),opus:false,claudeLimit:1},0) : null
     const suggestion=choice&&!choice.hold&&providers.includes(choice.provider)
-      ? {provider:choice.provider,tier:choice.tier} : null
+      ? {provider:choice.provider,tier:choice.tier,policy:choice.policy} : null
     return { task, acceptance, brief, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start, suggestion } }
   }
 

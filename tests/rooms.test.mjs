@@ -70,7 +70,7 @@ test('durable task rooms, explicit previews and stale provider replies', async t
     room = res.json()
   }
   assert.deepEqual(room.participants,[task.owner])
-  assert.deepEqual(room.suggestion,{provider:'sonnet',tier:'implementation'})
+  assert.deepEqual(room.suggestion,{provider:'sonnet',tier:'implementation',policy:{rule:'standard',call:1,limit:1}})
   assert.equal(prompts.length,0)
   assert.equal(room.events[0].kind,'assignment')
   assert.equal((await post({ kind:'handoff' })).statusCode,409)

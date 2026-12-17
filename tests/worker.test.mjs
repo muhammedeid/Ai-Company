@@ -202,6 +202,41 @@ test('restart reports interrupted stop without issuing another call',async t=>{
 })
 
 const smart={model:'smart',shared:false,opus:false,claudeLimit:1}
+test('smart preview blocks a shared route for private project context without spending calls',async t=>{
+  const {preview,flow,calls,start}=await fixture(t)
+  process.env.AI_COMPANY_ENABLE_INSTINCT='1'
+  const options={...smart,shared:true,claudeLimit:0}
+  const original=await preview(options)
+  assert.equal(original.queue.find(row=>row.id==='T002')?.provider,'instinct')
+  const brief='Confidential customer data'
+  flow.reviseTasks(data=>{data.projects.find(p=>p.id==='monitor').brief=brief})
+  assert.equal(flow.board().projects.find(p=>p.id==='monitor').brief,brief)
+  const plan=await preview(options)
+  assert.equal(plan.blocked.find(row=>row.id==='T002')?.reason,'privateContext')
+  assert.equal((await start(original.ticket)).statusCode,412)
+  assert.ok(!plan.queue.some(row=>row.provider==='instinct'))
+  assert.equal(calls.length,0)
+})
+
+test('smart workload is optional, keeps owners and respects the call limit',async t=>{
+  const {preview,flow,calls,post}=await fixture(t)
+  flow.reviseTasks(data=>{
+    const [first,second,third]=data.tasks
+    second.owner=first.owner
+    second.after=[]
+    third.after=[]
+  })
+  const options={...smart,limit:3,reuse:true,drafts:true}
+  assert.equal((await post('/preview',{...options,balance:1})).statusCode,400)
+  assert.deepEqual((await preview(options)).queue.map(r=>r.id),['T001','T002'])
+  const plan=await preview({...options,balance:true})
+  assert.deepEqual(plan.queue.map(r=>r.id),['T001','T003'])
+  assert.equal(plan.queue[1].owner,'qa-engineer')
+  assert.deepEqual(plan.queue[1].workload,{doing:0,queued:0})
+  assert.equal(plan.blocked.find(r=>r.id==='T002')?.reason,'budget')
+  assert.equal(calls.length,0)
+})
+
 test('smart batch enforces the approved Claude cap and exposes the decision',async t=>{
   const {preview,start,finish,calls,post}=await fixture(t)
   const zero=await preview({...smart,claudeLimit:0})

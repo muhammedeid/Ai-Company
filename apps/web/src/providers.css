@@ -16,4 +16,9 @@
 .provider-choice label {gap:4px;font-weight:600;flex:1 1 290px}
 .provider-choice small {font-weight:400}
 .provider-choice select {flex:1 1 210px;max-width:100%}
+.benchmark-history {min-width:0;overflow-wrap:anywhere}
+.benchmark-history .provider-list {margin-top:14px}
+.benchmark-row {border-top:1px solid var(--line);padding-block:10px}
+.benchmark-row .provider-heading {margin-top:6px}
+.benchmark-row a {color:var(--accent);font-size:.85rem}
 @media(max-width:570px){.provider-intro button{width:100%}.provider-item,.provider-choice{padding:15px}}
