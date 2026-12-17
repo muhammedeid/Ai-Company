@@ -1,0 +1,35 @@
+name: Office isolation probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/harness-probe.yml'
+      - 'scripts/harness-bench.mjs'
+      - 'scripts/check-isolation.mjs'
+      - 'tests/harness-bench.test.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - name: Check benchmark controls without provider access
+        run: |
+          node --test tests/isolation.test.mjs tests/harness.test.mjs tests/harness-bench.test.mjs
+          node scripts/harness-bench.mjs --prepare
+      - name: Prepare the Linux image on the hosted runner only
+        run: docker pull node:22-alpine
+      - name: Run synthetic isolation and grading controls only
+        run: node scripts/harness-bench.mjs --probe
