@@ -148,7 +148,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        {task&&client.rooms?<section className="hub-room">
          <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
          {snippet&&<details><summary>{t('مرجع مرفق','Attached reference')} · {snippet.length}</summary><pre>{snippet}</pre><button onClick={()=>attach('')}>{t('إزالة','Detach')}</button></details>}
-         <Room activity={activity.project===project.id?activity:undefined} refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
+         <Room pin={()=>{locate.current=false;enter(task.id)}} activity={activity.project===project.id?activity:undefined} refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
        </section>:<article><h3>{staff?.role??label(project)}</h3><p>{t('مفيش غرف هنا. اختار مشروع تاني أو ابدأ بتكليف.','No rooms here. Select another project or assign a task.')}</p><button className="primary" onClick={()=>view('assign')}>{t('تكليف جديد','Assign task')}</button></article>}
      </div>
    </>}

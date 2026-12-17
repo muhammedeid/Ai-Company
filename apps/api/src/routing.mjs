@@ -4,6 +4,8 @@ export function classify(task){
   const text=[task.title,task.acceptance].join(' ').normalize('NFKC')
   if(['security-engineer','software-architect','cto'].includes(task.owner) ||
     /\b(security|architecture|threat|oauth|rbac|authentication|authorization|credentials?|secrets?|encryption|production|destructive|data loss)\b|أمن|امن المعلومات|حماية|مصادقة|تشفير|صلاحيات|معمار|إنتاج|انتاج/i.test(text))return 'critical'
+  // Keep explicitly private tasks off the shared bot, even for routine roles.
+  if (/\b(confidential|private|internal[- ]only|personally identifiable|pii|customer data)\b|(?:^|[^\p{L}])(?:ال)?(?:سري(?:ة|ه)?|خاص(?:ة|ه)?|داخلي فقط|بيانات العملاء)(?!\p{L})/iu.test(text)) return 'sensitive'
   if(['devops-engineer','database-engineer','code-reviewer'].includes(task.owner) ||
     /\b(migrations?|deploy\w*|rollback|recovery|permissions?|payments?|infrastructure|integration|schema|privacy|tokens?|passwords?|ci\/cd)\b|ترحيل|استرجاع|نشر|تكامل|خصوصية|الدفع/i.test(text))return 'sensitive'
   if(['business-analyst','project-manager','ui-ux-designer'].includes(task.owner) ||

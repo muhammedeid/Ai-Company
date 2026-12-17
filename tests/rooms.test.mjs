@@ -70,6 +70,8 @@ test('durable task rooms, explicit previews and stale provider replies', async t
     room = res.json()
   }
   assert.deepEqual(room.participants,[task.owner])
+  assert.deepEqual(room.suggestion,{provider:'sonnet',tier:'implementation'})
+  assert.equal(prompts.length,0)
   assert.equal(room.events[0].kind,'assignment')
   assert.equal((await post({ kind:'handoff' })).statusCode,409)
   assert.equal((await post({ target:'unknown' })).statusCode,403)
@@ -153,10 +155,33 @@ test('durable task rooms, explicit previews and stale provider replies', async t
   response='What is the required KPI?'
   await post(start,true)
   await commit({...start,consent:true})
-  assert.equal(room.start.status,'doing')
+  assert.equal(room.start.status,'waiting')
+  assert.equal(room.suggestion,null)
+  const savedTask=(await get('/v1/board')).tasks[0]
+  assert.equal(savedTask.status,'waiting')
+  assert.equal(savedTask.reason,'Review saved kickoff reply')
   assert.equal(room.started.actor,task.owner)
   assert.equal(room.events.at(-1).text,response)
   assert.equal((await post(start,true)).statusCode,409)
+  // Only direct prerequisites, in dependency order. No real provider calls.
+  const parents = ['T021','T022','T023','T024'].map(id=>({
+    ...task,id,title:'Input '+id,status:'done',result:'Reviewed '+id
+  }))
+  const saveInputs = () => writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({
+    version:1,projects:[project],tasks:[...parents,{...task,after:['T023','T021','T022']}]
+  }))
+  saveInputs()
+  room = await get()
+  const expected = ['T023','T021','T022'].map(id=>({id,result:'Reviewed '+id}))
+  assert.deepEqual(room.start.handoff,{outcomes:expected,omitted:[]})
+  const handoffPreview = (await post(question,true)).json().prompt
+  assert.deepEqual(JSON.parse(handoffPreview.slice(handoffPreview.indexOf('{'))).outcomes,expected)
+  assert.ok(!handoffPreview.includes('Reviewed T024'))
+  const sentBefore = prompts.length
+  parents[0].result='Updated input'
+  saveInputs()
+  assert.equal((await post({...question,consent:true})).statusCode,412)
+  assert.equal(prompts.length,sentBefore)
   project.archived = true
   save()
   room = await get()

@@ -129,6 +129,32 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const create=t('مشروع جديد','New project')
  const task=data.tasks.find(x=>x.id===panel)
  function open(id:string){clear();announce(false);show(id)}
+ // Keep external task transitions visible while the board or project is open.
+ useEffect(()=>{
+   if((page!=='projects'&&page!=='board')||panel||busy||planning)return
+   let active=true
+   let reading=false
+   async function syncBoard(){
+     if(!active||reading||document.hidden)return
+     reading=true
+     try{
+       const next=await client.read()
+       if(active&&next.boardTag!==data.boardTag)set(current=>current===data?next:current)
+     }catch{
+       // Keep the current snapshot. Manual refresh reports errors.
+     }finally{reading=false}
+   }
+   void syncBoard()
+   const timer=window.setInterval(syncBoard,15000)
+   window.addEventListener('focus',syncBoard)
+   document.addEventListener('visibilitychange',syncBoard)
+   return ()=>{
+     active=false
+     window.clearInterval(timer)
+     window.removeEventListener('focus',syncBoard)
+     document.removeEventListener('visibilitychange',syncBoard)
+   }
+ },[client,page,panel,busy,planning,data])
  async function refresh(){
  const next=await client.read()
  set(next)

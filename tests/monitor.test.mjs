@@ -79,7 +79,10 @@ test('review a saved monitor plan and start its manually claimed analyst exactly
   assert.equal(answer.statusCode,200)
   assert.equal(answer.json().started.provider,'sonnet')
   assert.equal(answer.json().start.reason,'answered')
-  assert.deepEqual((await get('/v1/board')).json().tasks,rows)
+  assert.equal(find('T019').status,'doing')
+  const expectedRows=rows.map(row=>row.id==='T019'
+    ? {...row,status:'waiting',reason:'Review saved kickoff reply'} : row)
+  assert.deepEqual((await get('/v1/board')).json().tasks,expectedRows)
   assert.equal((await post(url,{...start,consent:true})).statusCode,412)
   assert.equal(calls,1)
 })

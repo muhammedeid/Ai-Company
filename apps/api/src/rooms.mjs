@@ -1,6 +1,7 @@
 // Office Antigravity integration v1
 import {agyProvider,completeAgy} from './antigravity.mjs'
 import { registerWorker } from './worker.mjs'
+import {decideBatch} from './ci-routing.mjs'
 import { existsSync, mkdirSync, lstatSync } from 'node:fs'
 import { change, company, json, path, read } from '../../../scripts/common.mjs'
 import { board, validate, setTask } from '../../../scripts/workflow.mjs'
@@ -33,10 +34,30 @@ function startState(data,task,room,staff,archived) {
   return { reason, blocked, status:task.status }
 }
 
+function collectHandoff(task, rows, clean) {
+  const required = new Set(task.after)
+  const eligible = new Map()
+  for (const row of rows) {
+    if (required.has(row.id) && row.id !== task.id && row.project === task.project &&
+        row.status === 'done' && clean(row.result) && row.result.trim()) {
+      eligible.set(row.id, row.result)
+    }
+  }
+  const outcomes = [], omitted = []
+  for (const id of required) {
+    const result = eligible.get(id)
+    const entry = {id,result}
+    if (result && JSON.stringify([...outcomes,entry]).length <= 1800) outcomes.push(entry)
+    else omitted.push(id)
+  }
+  return {outcomes,omitted}
+}
+
 function instruction({ task, acceptance, brief, outcomes, room, staff }, { kind, target, text, reference }) {
   const { role, persona } = staff.get(target)
   const input = {
     role, persona, brief, task:task.id, title:task.title, acceptance,
+    ...(task.after.some(id=>!outcomes.some(row=>row.id===id)) ? {incompleteHandoff:true} : {}),
     lead:room.lead, outcomes, reference, question:text, historyOmitted:0, latestReplyMissing:false, recent:[]
   }
   const prefix = [
@@ -44,6 +65,7 @@ function instruction({ task, acceptance, brief, outcomes, room, staff }, { kind,
     kind === 'start' ? 'Begin the assigned task now. Deliver a concrete first draft or essential clarification questions. Stay within the acceptance criteria. Label unverified work. Never report execution or approval.' :
     kind === 'review' ? 'Review the work against the task. Identify gaps and suggest checks.'
       : 'Answer the question as the assigned specialist. Suggest a concrete next step.',
+    ...(input.incompleteHandoff ? ['Some prerequisite results are missing. Ask for missing information when needed. Never infer omitted results.'] : []),
     'If latestReplyMissing is true, request the missing work before reviewing it. Never infer omitted content.',
     'Use the language of the question. Reply to greetings in one line. Be concise. Do not claim work was executed.'
   ].join('\n') + '\n'
@@ -116,13 +138,17 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
       events:[{ actor:'Owner', kind:'assignment', text:'Assigned to ' + task.owner, at:0 }]
     }
     check(clean(JSON.stringify(room)) && room.events.every(e => clean(e.text)),500)
-    const outcomes = data.tasks.filter(row=>row.project===task.project && row.id!==task.id && row.status==='done' && clean(row.result))
-      .sort((a,b)=>Number(task.after.includes(a.id))-Number(task.after.includes(b.id)))
-      .slice(-2).map(row=>({id:row.id,result:Array.from(row.result).slice(0,220).join('')}))
-    const start = startState(data,task,room,staff,archived)
+    const handoff = collectHandoff(task,data.tasks,clean)
+    const {outcomes} = handoff
+    const start = {...startState(data,task,room,staff,archived),handoff}
     const acceptance = taskAcceptance(task)
     const revision = tag([task, acceptance, brief, outcomes, archived, room, providers, Array.from(staff.values(),profile)])
-    return { task, acceptance, brief, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start } }
+    // Only suggest a configured route. The owner still selects and previews the request.
+    const choice=start.reason==='ready'&&remaining>0 ? decideBatch({...task,acceptance},providers,
+      {shared:false,antigravity:Boolean(google),opus:false,claudeLimit:1},0) : null
+    const suggestion=choice&&!choice.hold&&providers.includes(choice.provider)
+      ? {provider:choice.provider,tier:choice.tier} : null
+    return { task, acceptance, brief, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start, suggestion } }
   }
 
   const workerBusy=registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied:()=>busy||checking})
@@ -205,8 +231,8 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     },room)
     // Board validation runs under its lock before the after hook. Persist
     // evidence first, so a failed provider or room write cannot claim a task.
-    if (starting && state.task.status === 'todo') {
-      setTask(state.task.id,'doing',undefined,{before:current,after:saveRoom})
+    if (starting) {
+      setTask(state.task.id,'waiting','Review saved kickoff reply',{before:current,after:saveRoom})
     } else saveRoom()
     return context(req.params.id).info
   }

@@ -75,6 +75,30 @@ async function fixture(t){
   return {flow,root,calls,get,post,start,finish,seed,preview,behavior,reopen:async()=>{await api.close();api=open()}}
 }
 
+test('waiting kickoff allows only explicit local reuse of the original reply',async t=>{
+  const {flow,root,calls,preview,start,finish}=await fixture(t)
+  const file=join(root,'office/memory/private/room-monitor-T001.json')
+  const room=JSON.parse(readFileSync(file,'utf8'))
+  room.started={actor:'business-analyst',provider:'sonnet',at:1}
+  writeFileSync(file,JSON.stringify(room))
+  flow.setTask('T001','waiting','Review saved kickoff reply')
+  assert.equal((await preview({reuse:false})).queue.length,0)
+  room.events.at(-1).at=2
+  writeFileSync(file,JSON.stringify(room))
+  assert.equal((await preview()).queue.length,0)
+  room.events.at(-1).at=1
+  writeFileSync(file,JSON.stringify(room))
+  const p=await preview({drafts:false})
+  assert.deepEqual(p.queue.map(row=>row.provider),['saved'])
+  assert.equal((await start(p.ticket)).statusCode,202)
+  const state=await finish()
+  assert.equal(state.state,'complete',state.error)
+  assert.equal(state.calls,0)
+  assert.equal(calls.length,0)
+  assert.equal(state.items[0].provider,'saved')
+  assert.equal(flow.board().tasks[0].status,'waiting')
+})
+
 test('approved batch saves an existing SRS, hands it off, writes code and survives restart',async t=>{
   const {flow,root,calls,get,post,start,finish,seed,preview,reopen}=await fixture(t)
   assert.equal((await preview({drafts:false})).queue.length,1)

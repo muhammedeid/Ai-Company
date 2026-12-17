@@ -31,3 +31,8 @@ projects/*/
 /agy-check-*/
 /agy-verify-*/
 /provider-check-*/
+
+# Local demo and disposable test directories
+/scrum-lab.html
+/rooms-*/
+/worker-test-*/

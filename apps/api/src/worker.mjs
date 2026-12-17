@@ -255,7 +255,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(queue.length>=limit)break
       if(t.status==='done'||receipts.has(t.id))continue
       // Blocked rows cannot dispatch. Skip room, staff and memory resolution.
-      if(t.status==='waiting'||!t.after.every(parent=>ready.has(parent))){
+      const reviewOnly=t.status==='waiting'&&t.reason==='Review saved kickoff reply'&&reuse&&!t.after.length
+      if((t.status==='waiting'&&!reviewOnly)||!t.after.every(parent=>ready.has(parent))){
         blocked.push({id:t.id,reason:t.status==='waiting'?'waiting':'dependencies',provider:'',tier:''})
         continue
       }
@@ -266,6 +267,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const last=state.room.events.filter(e=>e.kind!=='note').at(-1)
       const memory=selected(t,t.owner,records)
       const copy=!memory&&reuse&&!t.after.length&&last?.kind==='reply'&&last.actor===t.owner
+      // A pending kickoff may be saved locally but must never trigger another provider request.
+      if(reviewOnly&&(!copy||state.room.started?.actor!==t.owner||last.at!==state.room.started.at)){
+        blocked.push({id:t.id,reason:'waiting',provider:'',tier:''})
+        continue
+      }
       const decision=model==='smart'&&!copy?decideBatch({...t,acceptance:state.acceptance},state.info.providers,options,used):null
       const provider=copy?'saved':decision?.provider??(model==='planned'?route(t):model==='antigravity'?(agyProvider()||'antigravity'):model)
       const tier=copy?'reuse':decision?.tier??'fixed'
@@ -508,7 +514,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       state.state=job.cancelled?'stopped':'failed'
       state.error=job.cancelled?'stopped':errors.includes(e.message)?e.message:'storage'
     }finally{
-      try{persist(id,state)}catch{}
+      try{persist(id,state)}catch(error){
+        const code=['EEXIST','EBUSY','EPERM','EACCES','ENOSPC','ENOENT','EIO'].includes(error.code)?error.code:'storage'
+        const operation=['open','rename','write','unlink','fsync'].includes(error.syscall)?error.syscall:'journal'
+        console.error('Worker final state could not be saved',operation,code)
+      }
       active=undefined
     }
   }

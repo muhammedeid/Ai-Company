@@ -7,6 +7,28 @@ import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
 
+test('worker journal retries only bounded Windows replacement failures',async()=>{
+  const {replaceJournal}=await import('../scripts/common.mjs')
+  let calls=0
+  const busy=Object.assign(new Error('busy'),{code:'EBUSY'})
+  const rename=(a,b)=>{
+    assert.equal(a,'tmp')
+    assert.equal(b,'dest')
+    if(++calls<3)throw busy
+  }
+  replaceJournal('tmp','dest',rename,'win32')
+  assert.equal(calls,3)
+  calls=0
+  assert.throws(()=>replaceJournal('tmp','dest',()=>{calls++;throw busy},'win32'),/busy/)
+  assert.equal(calls,4)
+  calls=0
+  assert.throws(()=>replaceJournal('tmp','dest',rename,'linux'),/busy/)
+  assert.equal(calls,1)
+  calls=0
+  assert.throws(()=>replaceJournal('tmp','dest',()=>{calls++;throw Error('disk')},'win32'),/disk/)
+  assert.equal(calls,1)
+})
+
 async function fixture(t,chain=false){
   const root=mkdtempSync(path('revision-'))
   const env={...process.env}
