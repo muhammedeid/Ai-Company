@@ -1,13 +1,14 @@
 // Office Antigravity integration v1
-import {agyProvider,completeAgy} from './antigravity.mjs'
+import {executionFor} from './harness.mjs'
+import {agyProvider} from './antigravity.mjs'
 import { registerWorker } from './worker.mjs'
 import {decideBatch} from './ci-routing.mjs'
 import { existsSync, mkdirSync, lstatSync } from 'node:fs'
 import { change, company, json, path, read } from '../../../scripts/common.mjs'
 import { board, validate, setTask } from '../../../scripts/workflow.mjs'
 import { team, profile } from '../../../scripts/team.mjs'
-import { ask, credentials } from './chat.mjs'
-import { checkClaudeLogin, claudeModel, completeClaude } from './claude.mjs'
+import { requestText, credentials } from './chat.mjs'
+import { checkClaudeLogin, claudeModel } from './claude.mjs'
 
 const directory = 'office/memory/private'
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\p{Cs}]/u
@@ -191,11 +192,12 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
       check(prepared)
       const { prompt, full } = prepared
       check(full.length <= 8000 && clean(full))
-      const ticket = tag([revision, kind, provider, full])
+      const execution = executionFor(provider)
+      const ticket = tag([revision, kind, provider, execution, full])
       if (preview) {
         previews.add(ticket)
         if (previews.size > 32) previews.delete(previews.values().next().value)
-        return { prompt:full, omitted:prepared.omitted, latestReplyMissing:prepared.latestReplyMissing }
+        return { execution, prompt:full, omitted:prepared.omitted, latestReplyMissing:prepared.latestReplyMissing }
       }
       check(!busy && !checking && !workerBusy(),409)
       check(remaining > 0,429)
@@ -205,9 +207,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
       events.push({ actor:'Owner', kind, text:target + ' (' + provider + ')\n' + text, at:Date.now() })
       let answer
       try {
-        answer = provider.startsWith('agy:') ? await completeAgy({provider,prompt:full,consent,recheck:current}) : provider === 'instinct'
-          ? await ask(transport,key,target,prompt,current,true)
-          : await completeClaude({ modelId:provider, prompt:full, consent, recheck:current },executeClaude)
+        answer = await requestText({provider,harness:execution.id,role:target,prompt,consent,recheck:current,transport,key,executeClaude})
       } catch {
         current()
         check(false,502)

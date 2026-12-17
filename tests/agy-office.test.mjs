@@ -74,6 +74,8 @@ test('portable provider, smart opt-in, preview, consent and restricted chat',asy
   await call(url,{...data,modelId:'agy:other'},403)
   const preview=await call('/v1/worker/demo/preview',{model:'antigravity',limit:1,drafts:false,reuse:false})
   assert.equal(preview.queue[0].provider,provider)
+  assert.equal(preview.queue[0].execution.id,'antigravity-plan')
+  assert.equal(preview.queue[0].execution.workspaceWrite,false)
   await call('/v1/worker/demo/start',{ticket:preview.ticket,consent:false},403)
   const room='/v1/rooms/T001'
   const {revision}=await call(room)

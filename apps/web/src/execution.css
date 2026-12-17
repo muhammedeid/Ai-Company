@@ -1,0 +1,17 @@
+.execution-notice {
+  display: grid;
+  gap: .25rem;
+  padding: .65rem .9rem;
+  border-inline-start: .2rem solid #299c89;
+  border-radius: .35rem;
+  background: rgba(49, 177, 157, .09);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-align: start;
+  min-width: 0;
+}
+.execution-notice[data-harness="instinct-shared"] {
+  border-inline-start-color: #cb8e21;
+  background: rgba(210, 151, 44, .1);
+}
+.execution-notice span {font-size: .92em}

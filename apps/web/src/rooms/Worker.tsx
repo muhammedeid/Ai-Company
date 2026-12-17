@@ -1,4 +1,5 @@
 // Office Antigravity integration v1
+import {ExecutionNotice,type Execution} from '../ExecutionNotice'
 import {Tree,DocumentView} from './Documents'
 import {useEffect,useRef,useState} from 'react'
 import type {Snapshot} from '../dashboard/client'
@@ -9,7 +10,7 @@ type Config={ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boo
 type Row={benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
-type Plan={ticket:string;queue:(Row & {after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
+type Plan={ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
   preview:(id:string,config:Partial<Config>)=>Promise<Plan>
@@ -168,6 +169,8 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
         {plan&&<div className="worker-list">
           <strong data-testid="worker-count">{t('مهام','Tasks')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
           <div className="route-counts">{counts.map(c=><bdi key={c.name}>{c.name} × {c.count}</bdi>)}</div>
+          {Array.from(new Set(plan.queue.map(row=>row.execution.id))).map(id=>
+            <ExecutionNotice key={id} id={id} t={t} batch/>)}
           {plan.queue.map((row,i)=><details key={i}>
             <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small>{row.benchmark&&<small>{t('عينة تجريبية واحدة','One synthetic sample')} <bdi>{row.benchmark.correct}/{row.benchmark.total} · {row.benchmark.ms} ms</bdi> · {t('الاختيار الأساسي','Default')} <bdi>{row.benchmark.previous}</bdi></small>}</summary>
             <small>{row.provider==='saved'?t('حفظ الرد الحالي','Save existing reply'):JSON.parse(row.payload).acceptance}</small>

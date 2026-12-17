@@ -447,6 +447,7 @@ async function check(child, { code, board, sample, set, add }) {
   await wait('assigned kickoff','el("room-kind")?.value==="start" && el("room-provider")?.value==="sonnet" && el("room-text")?.value.includes("SRS")')
   await click('room-preview')
   await wait('start preview','el("room-prompt")?.textContent.includes("business-analyst")')
+  await wait('restricted execution preview','document.querySelector("[data-testid=execution-notice][data-harness=claude-restricted]") !== null')
   await click('room-consent')
   await fill('room-text','Prepare a concise SRS with one synthetic acceptance case.')
   await wait('edit invalidated consent','!!el("room-preview") && !el("room-send")')

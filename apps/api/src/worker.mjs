@@ -1,5 +1,6 @@
 // Office Antigravity integration v1
-import {agyProvider,completeAgy} from './antigravity.mjs'
+import {planQueue} from './harness.mjs'
+import {agyProvider} from './antigravity.mjs'
 import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
@@ -9,8 +10,7 @@ import { existsSync,lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { change,json,path } from '../../../scripts/common.mjs'
 import { board,validate,setTask,reviseTasks } from '../../../scripts/workflow.mjs'
-import { completeClaude } from './claude.mjs'
-import { ask } from './chat.mjs'
+import { requestText } from './chat.mjs'
 import { clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -140,7 +140,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance])})
       }
     }
-    return {queue,blocked,revision:tag([id,options,queue,record.items,record.run,record.state,tasks])}
+    const planned=planQueue(queue)
+    return {queue:planned,blocked,revision:tag([id,options,planned,record.items,record.run,record.state,tasks])}
   }
 
   async function reviewStep(job,row){
@@ -192,7 +193,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     state.calls++
     persist(id,state)
     let raw
-    try{raw=await completeClaude({artifactContext:true,modelId:'sonnet',consent:true,prompt,recheck:checkCurrent},executeClaude)}
+    try{raw=await requestText({artifactContext:true,provider:'sonnet',harness:row.execution.id,consent:true,prompt,recheck:checkCurrent,executeClaude})}
     catch{checkCurrent();ensure(false,'provider')}
     checkCurrent()
     if(!row.fix){
@@ -294,7 +295,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         fingerprint:tag([t,state.brief,state.room,employee,state.acceptance])})
       if(drafts&&!t.ci&&t.owner!=='database-engineer')ready.add(t.id)
     }
-    return {queue,blocked,revision:tag([id,options,queue,record.items,record.run,record.state,tasks])}
+    const planned=planQueue(queue)
+    return {queue:planned,blocked,revision:tag([id,options,planned,record.items,record.run,record.state,tasks])}
   }
 
   app.get(location,req=>status(scope(req)))
@@ -321,7 +323,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     check(queue.length&&revision===grant.revision,412)
     const record=load(id)
     const state={state:'running',run:randomUUID(),calls:0,current:'',actor:'',error:'',issues:[],items:record.items,
-      queue:queue.map(({id,title,provider,owner,tier})=>({id,title,provider,owner,tier}))}
+      queue:queue.map(({id,title,provider,owner,tier,execution})=>({id,title,provider,owner,tier,execution}))}
     persist(id,state)
     const expected=new Map(board().tasks.filter(t=>t.project===id).map(t=>[t.id,tag(t)]))
     const job={id,state,cancelled:false,expected}
@@ -464,9 +466,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           persist(id,state)
           let raw
           try{
-            raw=item.provider.startsWith('agy:')?await completeAgy({provider:item.provider,prompt:header+prompt,artifactContext:true,consent:true,recheck:current}):
-              item.provider==='instinct'?await ask(transport,key,item.owner,prompt,current,true):
-              await completeClaude({artifactContext:true,modelId:item.provider,consent:true,prompt:header+prompt,recheck:current},executeClaude)
+            raw=await requestText({provider:item.provider,harness:item.execution.id,role:item.owner,prompt,artifactContext:true,
+              consent:true,recheck:current,transport,key,executeClaude})
           }catch{current();ensure(false,'provider')}
           current()
           output=parseFiles(raw,item.writable,outputGuard(item.memory,sensitive))

@@ -213,6 +213,8 @@ test('smart batch enforces the approved Claude cap and exposes the decision',asy
   }
   const p=await preview(smart)
   assert.deepEqual(p.queue.map(r=>r.provider),['saved','sonnet'])
+  assert.deepEqual(p.queue.map(r=>r.execution.id),['local-reuse','claude-restricted'])
+  assert.deepEqual(p.queue.map(r=>r.execution.maxCalls),[0,1])
   assert.equal(p.blocked[0].id,'T003')
   assert.equal(p.blocked[0].reason,'budget')
   assert.equal(calls.length,0)

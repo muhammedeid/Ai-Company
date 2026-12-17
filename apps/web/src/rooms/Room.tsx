@@ -1,4 +1,5 @@
 // Office Antigravity integration v1
+import {ExecutionNotice,type Execution} from '../ExecutionNotice'
 import {RoomDefault} from '../Providers'
 import {useContext,useEffect,useRef,useState} from 'react'
 import type {Task,Snapshot} from '../dashboard/client'
@@ -19,7 +20,7 @@ type Message={
   revision:string; kind:Kind; target:string; text:string
   provider:string; consent:boolean; reference:string
 }
-export type RoomPreview={prompt:string;omitted:number;latestReplyMissing:boolean}
+export type RoomPreview={execution:Execution;prompt:string;omitted:number;latestReplyMissing:boolean}
 export interface RoomService {
   checkLogin():Promise<LoginStatus>
   info(id:string):Promise<RoomState>
@@ -294,6 +295,7 @@ function Meeting({pin,activity,task,t,data,service,reference,refresh}:Props){
               <small>{t('عدد الرسائل الأقدم خارج المعاينة','Older events excluded from preview')} · {notice.omitted}</small>
               {notice.latestReplyMissing&&<p className="alert">{t('آخر رد مش موجود في المعاينة. اختصر المرجع أو انسخ الجزء المطلوب في سؤالك قبل المراجعة.','Latest reply excluded. Shorten the reference or paste the relevant passage into your question before review.')}</p>}
             </div>}
+            {preview?.execution&&<ExecutionNotice id={preview.execution.id} t={t}/>}
             <div className="meeting-prompt" data-testid="room-prompt" dir="auto" tabIndex={0}>{prompt}</div>
             <label className="meeting-check"><input type="checkbox" data-testid="room-consent" checked={consent}
               onChange={e=>approve(e.target.checked)}/>{t('موافق أبعث النص ده مرة واحدة إلى','Send this exact text once to')+' '+source}</label>

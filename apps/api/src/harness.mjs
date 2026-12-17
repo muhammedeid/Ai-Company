@@ -1,0 +1,24 @@
+// Server policy. An adapter is never selected by a client command or file path.
+const define=(id,transport,shared=false)=>Object.freeze({
+  id,transport,shared,mode:id==='local-reuse'?'reuse':'text',
+  maxCalls:id==='local-reuse'?0:1,commandAccess:false,workspaceWrite:false
+})
+const local=define('local-reuse','local')
+const claude=define('claude-restricted','cli')
+const agy=define('antigravity-plan','cli')
+const instinct=define('instinct-shared','http',true)
+
+export function executionFor(provider,requested='auto'){
+  let plan
+  if(provider==='saved')plan=local
+  else if(['sonnet','haiku','opus'].includes(provider))plan=claude
+  else if(provider==='instinct')plan=instinct
+  else if(typeof provider==='string' && provider===provider.trim() &&
+          /^agy:[a-zA-Z0-9][a-zA-Z0-9 ._()-]{0,79}$/.test(provider))plan=agy
+  if(!plan || (requested!=='auto' && requested!==plan.id))throw Error('Unavailable execution policy')
+  return plan
+}
+
+export function planQueue(queue){
+  return queue.map(row=>({...row,execution:executionFor(row.provider)}))
+}

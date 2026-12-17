@@ -111,6 +111,10 @@ test('durable task rooms, explicit previews and stale provider replies', async t
   assert.equal(room.remaining,5)
   const ask = { kind:'ask', provider:'instinct', text:'Example?' }
   const preview = (await post(ask,true)).json()
+  assert.equal(preview.execution.id,'instinct-shared')
+  assert.equal(preview.execution.shared,true)
+  assert.equal(preview.execution.commandAccess,false)
+  assert.equal((await post({...ask,harness:'freehand'},true)).statusCode,400)
   await commit({ ...ask, consent:true })
   assert.equal(prompts[1],preview.prompt)
   assert.ok(!preview.prompt.includes(question.reference))

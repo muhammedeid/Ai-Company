@@ -1,4 +1,5 @@
 // Office Antigravity integration v1
+import {ExecutionNotice} from '../ExecutionNotice'
 import {useState,useEffect,useRef} from 'react'
 import type {Translate} from '../dashboard/Projects'
 import type {ProfileService,Profile,History} from './profiles'
@@ -133,6 +134,7 @@ function Conversation({person,service,t,busy,wait}:Props) {
             {copied&&<small role="status">{copied==='ok'?t('تم النسخ','Copied'):t('حدد النص وانسخه يدويًا.','Select and copy manually.')}</small>}
             <label>{manualLabel}<textarea dir="auto" data-testid="chat-paste" maxLength={10000} value={reply} onChange={e=>paste(e.target.value)}/></label>
           </div>}
+          {remote&&!voiceOnly&&<ExecutionNotice id={google?'antigravity-plan':source==='instinct'?'instinct-shared':'claude-restricted'} t={t}/>}
           {remote&&!voiceOnly&&<label className="chat-check"><input type="checkbox" data-testid="chat-consent" disabled={recording} checked={consent} onChange={e=>allow(e.target.checked)}/>
             {google?t('إرسال الرسالة والدور إلى ','Send text and role to ')+modelId:source==='claude'?t('موافق على إرسال النص ومعرّف الدور لـ Claude','Send this text and role ID to Claude')+' · '+modelId:
               t('موافق على إرسال الرسالة دي ومعرّف الدور للبوت المشترك.','Send this message and role ID to the shared bot.')}</label>}
