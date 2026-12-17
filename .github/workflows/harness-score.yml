@@ -1,0 +1,30 @@
+name: Review synthetic Office submissions
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed:
+        description: Reviewed synthetic submissions only. No secrets.
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  grade:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - name: Verify collection and grading controls
+        run: node --test tests/harness-capture.test.mjs tests/harness-bench.test.mjs tests/isolation.test.mjs
+      - name: Validate inputs without executing submissions
+        run: node scripts/harness-capture.mjs --stage
+      - name: Pull the benchmark runtime
+        run: docker pull node:22-alpine
+      - name: Run controls and grade in separate containers
+        run: node scripts/harness-bench.mjs --score-reviewed
