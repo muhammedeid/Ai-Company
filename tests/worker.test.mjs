@@ -218,6 +218,75 @@ test('smart preview blocks a shared route for private project context without sp
   assert.equal(calls.length,0)
 })
 
+test('focused Smart recovery reserves attempts across restart and never repeats siblings',async t=>{
+  const {preview,start,finish,behavior,calls,reopen,post}=await fixture(t)
+  behavior.respond=async()=>({broken:true})
+  const options={...smart,reuse:false,limit:1,claudeLimit:1,drafts:false}
+  await start((await preview(options)).ticket)
+  const failed=await finish()
+  assert.equal(failed.state,'partial')
+  assert.equal(failed.recovery[0].attempts,0)
+  assert.equal((await preview(options)).blocked[0].reason,'retryPreview')
+  const retry={...options,recover:'T001'}
+  assert.equal((await post('/preview',{...retry,shared:true})).statusCode,400)
+  assert.equal((await post('/preview',{...retry,recover:'T002'})).statusCode,412)
+  assert.equal((await preview({...retry,claudeLimit:0})).blocked[0].reason,'budget')
+  for(const attempt of [1,2]){
+    await reopen()
+    const plan=await preview(retry)
+    assert.deepEqual(plan.queue.map(row=>row.id),['T001'])
+    assert.equal(plan.queue[0].retry.attempt,attempt)
+    assert.equal(plan.queue[0].provider,'sonnet')
+    assert.equal(calls.length,attempt)
+    assert.equal((await start(plan.ticket)).statusCode,202)
+    assert.equal((await finish()).recovery[0].attempts,attempt)
+    assert.equal((await start(plan.ticket)).statusCode,403)
+  }
+  assert.equal((await post('/preview',retry)).statusCode,412)
+  assert.equal((await preview(options)).blocked[0].reason,'retryLimit')
+  assert.equal(calls.length,3)
+})
+
+test('focused Smart recovery clears only a successful delivery after a provider failure',async t=>{
+  const {preview,start,finish,behavior,calls}=await fixture(t)
+  const options={...smart,reuse:false,limit:1,claudeLimit:1,drafts:false}
+  behavior.respond=async()=>{throw Error('test transport failure')}
+  await start((await preview(options)).ticket)
+  const failed=await finish()
+  assert.equal(failed.error,'provider')
+  assert.equal(failed.recovery[0].reason,'provider')
+  behavior.respond=async()=>'# Requirements\nSynthetic user story and acceptance examples'
+  const retry=await preview({...options,recover:'T001'})
+  assert.equal(calls.length,1)
+  await start(retry.ticket)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  assert.deepEqual(result.recovery,[])
+  assert.deepEqual(result.items.map(r=>r.id),['T001'])
+  assert.equal(calls.length,2)
+})
+
+test('combined call limit covers shared routes, excludes saved work and validates input',async t=>{
+  const {preview,post,calls}=await fixture(t)
+  process.env.AI_COMPANY_ENABLE_INSTINCT='1'
+  const options={...smart,shared:true,claudeLimit:0,limit:3,reuse:true,drafts:true}
+  for(const callLimit of [-1,17,0.5,'1',null]){
+    assert.equal((await post('/preview',{...options,callLimit})).statusCode,400)
+  }
+  assert.equal((await post('/preview',{...options,requireEvidence:1})).statusCode,400)
+  const zero=await preview({...options,callLimit:0})
+  assert.deepEqual(zero.limits,{all:0,claude:0})
+  assert.deepEqual(zero.queue.map(row=>row.provider),['saved'])
+  assert.equal(zero.blocked[0].reason,'callLimit')
+  const one=await preview({...options,callLimit:1})
+  assert.deepEqual(one.queue.map(row=>row.provider),['saved','instinct'])
+  assert.equal(one.blocked[0].reason,'callLimit')
+  const claude=await preview({...options,shared:false,claudeLimit:2,callLimit:1})
+  assert.deepEqual(claude.queue.map(row=>row.provider),['saved','sonnet'])
+  assert.equal(claude.blocked[0].reason,'callLimit')
+  assert.equal(calls.length,0)
+})
+
 test('smart workload is optional, keeps owners and respects the call limit',async t=>{
   const {preview,flow,calls,post}=await fixture(t)
   flow.reviseTasks(data=>{
@@ -235,6 +304,24 @@ test('smart workload is optional, keeps owners and respects the call limit',asyn
   assert.deepEqual(plan.queue[1].workload,{doing:0,queued:0})
   assert.equal(plan.blocked.find(r=>r.id==='T002')?.reason,'budget')
   assert.equal(calls.length,0)
+})
+
+test('decision report retains Smart reasons after restart without prompts or extra calls',async t=>{
+  const {preview,start,finish,get,reopen,calls}=await fixture(t)
+  const plan=await preview(smart)
+  const decision=plan.queue.find(row=>row.id==='T002')
+  assert.ok(decision.policy.rule)
+  await start(plan.ticket)
+  const result=await finish()
+  assert.equal(result.state,'complete',result.error)
+  await reopen()
+  const report=await get()
+  const item=report.items.find(row=>row.id==='T002')
+  assert.deepEqual(item.policy,decision.policy)
+  assert.equal(item.provider,decision.provider)
+  assert.equal(report.items.find(row=>row.id==='T001').policy,undefined)
+  for(const field of ['payload','memory','history','prompt'])assert.ok(!Object.hasOwn(item,field))
+  assert.equal(calls.length,1)
 })
 
 test('smart batch enforces the approved Claude cap and exposes the decision',async t=>{

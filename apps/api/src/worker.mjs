@@ -83,7 +83,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const {tasks,projects}=board()
     const repo=projects.find(p=>p.id===id)?.repo
     const inputs=dependencies(tasks,data.items)
-    return {...data,occupied:!!active,items:data.items.map(item=>{
+    return {...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
       const {signature,files,votes,inputVersion,...entry}=item
       const stale=inputs.stale(task)
@@ -218,6 +218,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       ensure(tag(task)===tag(ctx.task),'changed')
       task.reason='Review '+saved.folder
     },{before(){},after(){}})
+    // A review revision replaces the original routing decision.
+    delete entry.policy
     Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:(entry.revisions??0)+1,summary:output.summary,summaryDetail:output.summaryDetail,provider:'sonnet',at:Date.now(),votes:[],signature:''})
     persist(id,state)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder,row.owner)
@@ -231,11 +233,14 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const {limit,model,reuse,drafts}=options
     check(Number.isInteger(limit)&&limit>=1&&limit<=16&&typeof reuse==='boolean'&&typeof drafts==='boolean')
     if(model==='smart'){
-      check((!Object.hasOwn(options,'balance')||typeof options.balance==='boolean')&&
+      check((!Object.hasOwn(options,'callLimit')||(Number.isInteger(options.callLimit)&&options.callLimit>=0&&options.callLimit<=16))&&
+        (!Object.hasOwn(options,'requireEvidence')||typeof options.requireEvidence==='boolean')&&
+        (!Object.hasOwn(options,'balance')||typeof options.balance==='boolean')&&
         (!Object.hasOwn(options,'ciBenchmark')||typeof options.ciBenchmark==='boolean')&&
         (!Object.hasOwn(options,'antigravity')||typeof options.antigravity==='boolean')&&typeof options.shared==='boolean'&&typeof options.opus==='boolean'&&
         Number.isInteger(options.claudeLimit)&&options.claudeLimit>=0&&options.claudeLimit<=16)
     }
+    if(Object.hasOwn(options,'recover'))check(model==='smart'&&typeof options.recover==='string'&&limit===1&&!reuse&&!options.shared)
     let used=0
     check(['smart','planned','sonnet','haiku','opus','instinct','antigravity'].includes(model))
     const record=load(id)
@@ -254,11 +259,19 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         t.reason==='Review '+entry.folder&&t.after.every(dep=>ready.has(dep))&&
         !inputs.stale(t)&&!reviewState(t,entry,tag).changes)ready.add(t.id)
     }
+    const failures=record.recovery??[]
+    const target=failures.find(f=>f.id===options.recover)
+    const cap=json('office/company.json').maxRetries
+    if(options.recover!==undefined){
+      check(target&&tasks.some(t=>t.id===target.id&&t.owner===target.owner&&t.status!=='done')&&!receipts.has(target.id),412)
+      check(['provider',...recoverable].includes(target.reason)&&Number.isSafeInteger(target.attempts)&&target.attempts>=0&&target.attempts<cap,412)
+    }
     const balance=model==='smart'&&options.balance
     const order=balance?balancedTasks(tasks,data.tasks,ready,receipts,queue):tasks
     for(const entry of order){
       if(queue.length>=limit)break
       const t=balance?entry.task:entry
+      if(target&&target.id!==t.id)continue
       if(t.status==='done'||receipts.has(t.id))continue
       // Blocked rows cannot dispatch. Skip room, staff and memory resolution.
       const reviewOnly=t.status==='waiting'&&t.reason==='Review saved kickoff reply'&&reuse&&!t.after.length
@@ -278,14 +291,23 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         blocked.push({id:t.id,reason:'waiting',provider:'',tier:''})
         continue
       }
-      const decision=model==='smart'&&!copy?planSmart({...t,acceptance:state.acceptance},state.info.providers,options,used,[
+      const failure=failures.find(f=>f.id===t.id)
+      if(model==='smart'&&failure&&!target&&!copy){
+        blocked.push({id:t.id,reason:failure.attempts>=cap?'retryLimit':'retryPreview',provider:'',tier:''})
+        continue
+      }
+      // Never transfer a retry to a shared bot. Apply the current risk rules and budget again.
+      const routing=target?{...options,shared:false,ciBenchmark:false,opus:false,
+        antigravity:options.antigravity===true&&!target.provider.startsWith('agy:')}:options
+      const decision=model==='smart'&&!copy?planSmart({...t,acceptance:state.acceptance},state.info.providers,routing,used,[
         state.brief,employee?.persona,memory?.summary,...state.outcomes.map(row=>row.result),
         ...state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4).map(e=>e.text)
       ]):null
       const provider=copy?'saved':decision?.provider??(model==='planned'?route(t):model==='antigravity'?(agyProvider()||'antigravity'):model)
       const tier=copy?'reuse':decision?.tier??'fixed'
       const reason=!employee?.active?'inactive':
-        decision?.hold||(!copy&&!state.info.providers.includes(provider)?'provider':'')
+        decision?.hold||(!copy&&!state.info.providers.includes(provider)?'provider':
+          model==='smart'&&!copy&&queue.filter(r=>r.provider!=='saved').length>=(options.callLimit??16)?'callLimit':'')
       if(reason){blocked.push({id:t.id,reason,provider,tier});continue}
       if(['haiku','sonnet','opus'].includes(provider))used++
       const recent=state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4)
@@ -300,6 +322,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const payload=copy?last.text:JSON.stringify(input)
       check(safe(payload)&&payload.length<=8000,400)
       queue.push({id:t.id,owner:t.owner,title:t.title,provider,tier,
+        ...(target?{retry:{previous:target.provider,attempt:target.attempts+1,cap,reason:target.reason}}:{}),
         ...(balance&&entry.workload&&!copy?{workload:entry.workload}:{}),...(decision?.policy?{policy:decision.policy}:{}),...(decision?.benchmark?{benchmark:decision.benchmark}:{}),after:t.after,payload,writable,memory,
         fingerprint:tag([t,state.brief,state.room,employee,state.acceptance])})
       if(drafts&&!t.ci&&t.owner!=='database-engineer')ready.add(t.id)
@@ -314,12 +337,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     check(!active,409)
     const options=req.body
     check(options&&Object.keys(options).sort().join()===(options.model==='review'?(Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
-      ['antigravity','balance','ciBenchmark','claudeLimit','drafts','limit','model','opus','reuse','shared'].filter(k=>!['antigravity','balance','ciBenchmark'].includes(k)||Object.hasOwn(options,k)).join():'drafts,limit,model,reuse'))
+      ['antigravity','balance','callLimit','ciBenchmark','claudeLimit','drafts','limit','model','opus','recover','requireEvidence','reuse','shared'].filter(k=>!['antigravity','balance','callLimit','ciBenchmark','recover','requireEvidence'].includes(k)||Object.hasOwn(options,k)).join():'drafts,limit,model,reuse'))
     const {queue,blocked,revision}=plan(id,options)
     const ticket=randomUUID()
     tickets.set(ticket,{id,options,revision,expires:Date.now()+600000})
     if(tickets.size>20)tickets.delete(tickets.keys().next().value)
-    return {ticket,blocked,queue:queue.map(({fingerprint,memory,...rest})=>memory?{...rest,payload:JSON.stringify({...JSON.parse(rest.payload),memory:{summary:memory.summary,omitted:memory.omitted}})}:rest)}
+    return {ticket,blocked,...(options.model==='smart'?{limits:{all:options.callLimit??16,claude:options.claudeLimit}}:{}),queue:queue.map(({fingerprint,memory,...rest})=>memory?{...rest,payload:JSON.stringify({...JSON.parse(rest.payload),memory:{summary:memory.summary,omitted:memory.omitted}})}:rest)}
   })
 
   app.post(location+'/start',(req,reply)=>{
@@ -331,8 +354,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const {queue,revision}=plan(id,grant.options)
     check(queue.length&&revision===grant.revision,412)
     const record=load(id)
-    const state={state:'running',run:randomUUID(),calls:0,current:'',actor:'',error:'',issues:[],items:record.items,
-      queue:queue.map(({id,title,provider,owner,tier,execution})=>({id,title,provider,owner,tier,execution}))}
+    const state={state:'running',run:randomUUID(),calls:0,current:'',actor:'',error:'',issues:[],items:record.items,recovery:record.recovery??[],
+      queue:queue.map(({id,title,provider,owner,tier,execution,policy})=>({id,title,provider,owner,tier,execution,policy}))}
     persist(id,state)
     const expected=new Map(board().tasks.filter(t=>t.project===id).map(t=>[t.id,tag(t)]))
     const job={id,state,cancelled:false,expected}
@@ -412,7 +435,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           persist(id,state)
           continue
         }
-        let claimed=false
+        let claimed=false,reservation
         try{
         const current=()=>{
           ensure(!job.cancelled,'stopped')
@@ -474,6 +497,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           ensure((header+prompt).length<=48000,'limit')
           ensure(safe(header+prompt),'unsafe')
           current()
+          if(item.policy){
+            reservation={id:item.id,owner:item.owner,provider:item.provider,attempts:item.retry?.attempt??0,reason:'pending'}
+            state.recovery=state.recovery.filter(f=>f.id!==item.id)
+            state.recovery.push(reservation)
+          }
           state.calls++
           persist(id,state)
           let raw
@@ -496,7 +524,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           after(data){
             current()
             const saved=saveFiles(id,item.id,output.files)
-            receipt={...saved,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,at:Date.now()}
+            receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,at:Date.now()}
             data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
             change(ctx.file,room=>{
               for(const role of reviewers(ctx.task))if(!room.participants.includes(role))room.participants.push(role)
@@ -507,7 +535,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         })
         job.expected.set(item.id,tag(board().tasks.find(t=>t.id===item.id)))
         state.items.push(receipt)
+        state.recovery=state.recovery.filter(f=>f.id!==item.id)
         }catch(error){
+          if(reservation&&!job.cancelled&&['provider',...recoverable].includes(error.message))reservation.reason=error.message
           if(claimed){
             reviseTasks(data=>{
               const task=data.tasks.find(t=>t.id===item.id)

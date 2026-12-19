@@ -6,6 +6,22 @@ const agy='agy:gemini-4-hydrogen-medium'
 const providers=['instinct',agy,'sonnet','haiku','opus']
 const opts={ciBenchmark:true,shared:true,antigravity:true,opus:true,claudeLimit:1}
 const task={owner:'qa-engineer',title:'Test CI retry conditions'}
+test('strict CI sample requirement holds unmeasured routes without expanding access',()=>{
+  const strict={...opts,requireEvidence:true}
+  const unmeasured=decideBatch(task,['agy:other','sonnet'],strict,0)
+  assert.equal(unmeasured.hold,'evidence')
+  assert.equal(unmeasured.provider,'agy:other')
+  const fast=decideBatch(task,providers,strict,0)
+  assert.equal(fast.evidence.model,fast.provider)
+  assert.equal(fast.provider,'sonnet')
+  const original=decideBatch(task,providers,{...strict,ciBenchmark:false},0)
+  assert.equal(original.evidence.model,agy)
+  assert.equal(original.provider,agy)
+  const risk={...task,owner:'security-engineer'}
+  assert.deepEqual(decideBatch(risk,providers,strict,0),decide(risk,providers,strict,0))
+  assert.equal(decideBatch(task,['sonnet'],{...strict,antigravity:false,shared:false},1).hold,'budget')
+})
+
 test('CI evidence is opt-in, scoped and tied to a measured model',()=>{
   for(const [t,p,o] of [
     [task,providers,{...opts,ciBenchmark:false}],

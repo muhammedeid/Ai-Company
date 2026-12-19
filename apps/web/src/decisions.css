@@ -1,0 +1,10 @@
+.decisions {min-width:0;margin-block:0 16px;padding:14px 18px;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+.decisions summary {cursor:pointer;color:var(--accent);font-weight:700;padding-block:6px}
+.decisions label,.decisions article {display:grid;gap:7px;margin-block:12px}
+.decisions select,.decisions button {max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.decisions article {border-top:1px solid var(--line);padding-block-start:12px}
+.decisions article button {justify-self:start;text-align:start}
+.decisions small {display:block;color:var(--muted);line-height:1.6}
+.decision-head,.decision-metrics {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-block:14px}
+.decision-metrics span {flex:1 1 160px;background:var(--soft);padding:12px;border-radius:10px}
+.decision-metrics b {display:block;font-size:1.35rem}

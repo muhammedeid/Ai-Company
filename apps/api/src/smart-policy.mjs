@@ -17,6 +17,10 @@ export function planSmart(task,providers,options,used,parts=[]){
     provider.startsWith('agy:')?'plan':provider==='opus'?'opus':provider==='haiku'?'routine':
     ['critical','sensitive'].includes(tier)?'risk':'standard'
   const policy={rule}
+  if(decision.evidence){
+    const {passed,total}=decision.evidence
+    policy.evidence={passed,total}
+  }
   if(['sonnet','haiku','opus'].includes(provider)){
     policy.call=used+1
     policy.limit=options.claudeLimit

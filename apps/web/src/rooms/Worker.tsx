@@ -7,11 +7,11 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
-type Row={workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
-type State={actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
-type Plan={ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
+type Config={callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Row={retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
+type Delivery={policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
+type State={retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
+type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
   preview:(id:string,config:Partial<Config>)=>Promise<Plan>
@@ -85,6 +85,10 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     passed:t('نجح الاختبار على نسخة 001 المقدمة','Passed with the supplied 001 baseline')
   }
   const why:Record<string,string>={
+    callLimit:t('وصلت لحد كل الطلبات في الدفعة','Batch call limit reached'),
+    evidence:t('الموديل ملوش عينة CI مطابقة ناجحة بالكامل','No fully passing CI sample for this model'),
+    retryLimit:t('وصلت لحد إعادة المحاولة في Smart. راجع المهمة يدويًا.','Smart retry limit reached. Review manually.'),
+    retryPreview:t('راجع آخر محاولة قبل إعادة الإرسال.','Review the last attempt before resending.'),
     rework:t('مطلوب تعديل. فعّل التصحيح أو راجع حد المحاولات','Changes required. Enable revision or check the retry limit'),
     unchanged:t('الموظف رجّع نفس الملفات. النسخة القديمة محفوظة','No file changes. Previous delivery retained.'),
     capacity:t('وصلنا لحد المهام اللي شغالة مع بعض','Concurrent task limit reached'),
@@ -140,6 +144,12 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             </select></label>
           </div>
           {config.model==='smart'&&<div className="smart-policy">
+            <label>{t('حد الطلبات لكل المزوّدين معًا','Combined call limit per batch')}
+              <select data-testid="worker-all-cap" value={config.callLimit??16} onChange={e=>edit({callLimit:Number(e.target.value)})}>
+                {Array.from({length:17},(_,i)=><option key={i}>{i}</option>)}
+              </select>
+            </label>
+            <small>{t('صفر يسمح بحفظ الردود السابقة فقط. الحد للدفعة الحالية ولا يقيس التكلفة أو رصيد الحساب.','Zero allows only saved replies. This batch limit cannot measure spending or account balance.')}</small>
             <label>{t('حد طلبات Claude في الدفعة','Claude call limit per batch')}
               <select data-testid="worker-cap" value={config.claudeLimit} onChange={e=>edit({claudeLimit:Number(e.target.value)})}>
                 {Array.from({length:17},(_,i)=><option key={i}>{i}</option>)}
@@ -149,11 +159,24 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             <label className="worker-choice"><input type="checkbox" checked={!!config.antigravity} onChange={e=>edit({antigravity:e.target.checked})}/>{t("استخدم Antigravity للتخطيط والمهام الروتينية قبل Instinct","Use Antigravity first for planning and routine work")}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-shared" checked={config.shared} onChange={e=>edit({shared:e.target.checked})}/>{t('فضّل Instinct للمهام العادية. البوت مشترك، استخدمه للمشاريع غير السرية فقط.','Prefer Instinct for routine work and implementation. Shared bot, non-confidential projects only.')}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-balance" checked={!!config.balance} onChange={e=>edit({balance:e.target.checked})}/>{t('قدّم المهام الجاهزة المتجاورة لأصحاب الحمل الأقل عبر المشاريع، مع تثبيت المسؤول.','Prioritize adjacent ready tasks by workload across projects. Keep assigned specialists.')}</label>
+            <label className="worker-choice"><input type="checkbox" data-testid="worker-evidence" checked={!!config.requireEvidence} onChange={e=>edit({requireEvidence:e.target.checked})}/>{t('لمهام CI العادية والتنفيذية الخاصة بالتصنيف أو إعادة المحاولة، أوقف الموديل لو مفيش عينة مطابقة ناجحة بالكامل. عينة واحدة لا تضمن الجودة.','For routine and implementation CI classification or retry tasks, hold models without a fully passing sample. One sample cannot guarantee quality.')}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-ci-benchmark" checked={!!config.ciBenchmark} onChange={e=>edit({ciBenchmark:e.target.checked})}/>{t('فضّل Sonnet لو كان أسرع في اختبار تصنيف أخطاء CI أو إعادة المحاولة. كل طلب بيتحسب من حد Claude.','Prefer Sonnet when faster in the CI classification or retry test. Each call counts toward the Claude limit.')}</label>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-opus" checked={config.opus} onChange={e=>edit({opus:e.target.checked})}/>{t('اسمح باستخدام Opus للقرارات الحرجة','Allow Opus for critical decisions')}</label>
           </div>}
           <label className="worker-choice"><input type="checkbox" data-testid="worker-reuse" checked={config.reuse} onChange={e=>edit({reuse:e.target.checked})}/>{t('احفظ آخر رد للموظف المسؤول كملف Markdown لو متاح، من غير طلب جديد.','Reuse the latest assigned employee reply as Markdown when available, without another call.')}</label>
           <label className="worker-choice"><input type="checkbox" data-testid="worker-drafts" checked={config.drafts} onChange={e=>edit({drafts:e.target.checked})}/>{t('اسمح ببناء مسودات على تسليمات سابقة قبل اعتمادها.','Allow dependent drafts before owner acceptance.')}</label>
+          {config.model==='smart'&&state?.recovery?.map(f=>{
+            if(!tasks.some(task=>task.id===f.id&&task.owner===f.owner&&task.status!=='done'))return null
+            return <div key={f.id} className="smart-policy">
+              <strong><bdi>{f.id} · {f.provider}</bdi></strong>
+              <small>{f.reason==='pending'?t('النتيجة غير مؤكدة. راجع المهمة يدويًا.','Outcome uncertain. Review manually.'):why[f.reason]}</small>
+              <small>{t('الطلب السابق ممكن يكون استهلك من الكوتة. المعاينة تستبعد البوت المشترك.','The previous call may count against quota. Recovery excludes shared bots.')}</small>
+              {f.attempts>=(state?.retryLimit??0)&&<small>{why.retryLimit}</small>}
+              {f.reason!=='pending'&&f.attempts<(state?.retryLimit??0)&&<button data-testid={'recover-'+f.id}
+                onClick={()=>run(async()=>{agree(false);preview(undefined);preview(await service.preview(id,{...config,recover:f.id,limit:1,reuse:false,shared:false,opus:false,ciBenchmark:false}))})}>
+                {t('معاينة إعادة المحاولة لمهمة واحدة','Preview single-task retry')}</button>}
+            </div>
+          })}
           <button data-testid="worker-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,config.model==='smart'?config:{model:config.model,limit:config.limit,drafts:config.drafts,reuse:config.reuse}))})}>{t('معاينة الدفعة','Preview batch')}</button>
           {state?.items.some(e=>e.required.length>0&&tasks.some(task=>task.id===e.id&&task.status==='waiting'))&&<div className="smart-policy">
             <strong>{t('مراجعة الفريق','Team review')} · Sonnet</strong>
@@ -172,11 +195,13 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
         {plan&&<div className="worker-list">
           <strong data-testid="worker-count">{t('مهام','Tasks')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
           <div className="route-counts">{counts.map(c=><bdi key={c.name}>{c.name} × {c.count}</bdi>)}</div>
+          {plan.limits&&<small data-testid="worker-limits">{t('كل الطلبات','All calls')} <bdi>{calls}/{plan.limits.all}</bdi> · <bdi>Claude {plan.queue.filter(row=>['sonnet','haiku','opus'].includes(row.provider)).length}/{plan.limits.claude}</bdi> · {t('ردود محفوظة','Saved replies')} {plan.queue.length-calls}</small>}
           {Array.from(new Set(plan.queue.map(row=>row.execution.id))).map(id=>
             <ExecutionNotice key={id} id={id} t={t} batch/>)}
           {plan.queue.map((row,i)=><details key={i}>
             <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small>{row.benchmark&&<small>{t('عينة تجريبية واحدة','One synthetic sample')} <bdi>{row.benchmark.correct}/{row.benchmark.total} · {row.benchmark.ms} ms</bdi> · {t('الاختيار الأساسي','Default')} <bdi>{row.benchmark.previous}</bdi></small>}</summary>
             {row.workload&&<small>{t('قيد التنفيذ عبر المشاريع','Active across projects')} {row.workload.doing} · {t('مهام جديدة سابقة للمسؤول في الدفعة','Earlier new tasks for this specialist in batch')} {row.workload.queued}</small>}
+            {row.retry&&<small>{t('إعادة المحاولة','Retry')} {row.retry.attempt}/{row.retry.cap} · <bdi>{row.retry.previous} → {row.provider}</bdi></small>}
             <RouteReason policy={row.policy} t={t} batch/>
             <small>{row.provider==='saved'?t('حفظ الرد الحالي','Save existing reply'):JSON.parse(row.payload).acceptance}</small>
             <details><summary>{t('تفاصيل الطلب','Request details')}</summary><pre dir="auto">{row.payload}</pre></details>

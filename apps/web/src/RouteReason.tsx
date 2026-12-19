@@ -4,6 +4,7 @@ export type Policy={
   rule:'ciSample'|'shared'|'plan'|'opus'|'routine'|'risk'|'standard'
   call?:number
   limit?:number
+  evidence?:{passed:number;total:number}
   sample?:{run:string;passed:number;total:number;ms:number}
 }
 
@@ -21,6 +22,7 @@ export function RouteReason({policy,t,batch=false}:{policy?:Policy;t:Translate;b
   const s=policy.sample
   return <div data-testid="route-reason">
     <small>{reasons[policy.rule]}</small>
+    {policy.evidence&&<small>{t('اجتاز عينة CI المطلوبة','Required CI sample passed')} · <bdi>{policy.evidence.passed}/{policy.evidence.total}</bdi></small>}
     {batch&&policy.call!==undefined&&<div><small>{t('طلب Claude ضمن حد الدفعة','Claude call within batch cap')} <bdi>{policy.call} / {policy.limit}</bdi> · {t('الحصة الفعلية غير معروفة','Live quota unknown')}</small></div>}
     {s&&<div><small>{t('تجربة مشابهة واحدة للمعلومة فقط','One related sample for reference only')} · <bdi>{s.passed}/{s.total} · {s.ms} ms</bdi> · GitHub #{s.run}</small></div>}
   </div>

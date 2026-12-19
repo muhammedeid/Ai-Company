@@ -476,6 +476,36 @@ async function check(child, { code, board, sample, set, add }) {
   await viewport(1360)
   await click('worker-toggle')
   await wait('kickoff retained after refresh','!!el("start-evidence") && !el("task-start")')
+  await click('nav-planner')
+  await wait('CEO project selector', '!!el("ceo-decisions")?.querySelector("select")')
+  await evaluate(`(() => {
+    const panel=el('ceo-decisions')
+    panel.querySelector('summary').click()
+    const projects=panel.querySelector('select')
+    projects.value='shipping'
+    projects.dispatchEvent(new Event('change',{bubbles:true}))
+    return true
+  })()`)
+  const reportReady=`(() => {
+    const panel=el('ceo-decisions')
+    return panel?.open && panel.querySelector('.decision-metrics b')?.textContent==='0'
+      && panel.querySelector('article')?.textContent.includes('${planned[0].id}')
+      && !panel.textContent.includes('Which users')
+  })()`
+  await wait('saved delivery with zero new calls and no reply body',reportReady)
+  const reportDirection=await evaluate('document.documentElement.dir')
+  for(const direction of [reportDirection,reportDirection==='rtl'?'ltr':'rtl']){
+    await wait('CEO report direction '+direction,'document.documentElement.dir==="'+direction+'"')
+    await wait('retained CEO report',reportReady)
+    await viewport(320,640)
+    await wait('CEO report fits phone','el("ceo-decisions").scrollWidth<=el("ceo-decisions").clientWidth+1')
+    await viewport(1360)
+    await click('lang')
+  }
+  await wait('restore report language','document.documentElement.dir==="'+reportDirection+'"')
+  await evaluate('el("ceo-decisions").querySelector("select").value="demo"')
+  await evaluate('el("ceo-decisions").querySelector("select").dispatchEvent(new Event("change",{bubbles:true}))')
+  await wait('switch clears previous project deliveries',`!!el("ceo-decisions")?.querySelector(".decision-metrics") && !el("ceo-decisions").textContent.includes('${planned[0].id}')`)
   await click('board')
   await click('task-'+planned[0].id)
   await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')

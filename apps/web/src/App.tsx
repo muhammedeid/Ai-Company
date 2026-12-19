@@ -3,6 +3,7 @@ import {Projects} from './rooms/Projects'
 import {useRuns,RunActivity} from './work/RunActivity'
 import {Run} from './work/Run'
 import {Planner} from './planner/Planner'
+import {Decisions} from './Decisions'
 import {useActivity} from './work/activity'
 import {Thread} from './work/Thread'
 import {Reviews} from './approvals/Reviews'
@@ -192,6 +193,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<RunActivity events={events} t={t}/>}
  {page==='board'&&<Board {...editor} data={visible} selected={selected} select={select}/>}
+ {page==='planner'&&client.worker&&<Decisions data={visible} service={client.worker} t={t} visit={visit} busy={busy||planning}/>}
  {page==='planner'&&<Planner t={t} client={client} busy={busy||planning} wait={planBusy}
    first={id=>{
      const first=data.tasks.find(row=>row.project===id&&row.status==='todo'&&!row.after.length)
