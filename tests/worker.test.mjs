@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {cpSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync,symlinkSync} from 'node:fs'
 import {join} from 'node:path'
-import {pathToFileURL} from 'node:url'
+import {pathToFileURL,fileURLToPath} from 'node:url'
+import {spawnSync} from 'node:child_process'
 import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
 import {parseFiles} from '../apps/api/src/artifacts.mjs'
@@ -202,6 +203,31 @@ test('restart reports interrupted stop without issuing another call',async t=>{
 })
 
 const smart={model:'smart',shared:false,opus:false,claudeLimit:1}
+test('abrupt exit after Smart dispatch holds the uncertain task without replay',async t=>{
+  const {root,get,reopen,preview,post,calls}=await fixture(t)
+  const child=spawnSync(process.execPath,[fileURLToPath(new URL('./fixtures/interrupt-smart.mjs',import.meta.url))],{
+    cwd:root,timeout:30000,encoding:'utf8',env:{...process.env,NODE_TEST_CONTEXT:undefined,
+      AI_COMPANY_ENABLE_INSTINCT:'0',AI_COMPANY_ENABLE_AGY:'0'}
+  })
+  assert.ifError(child.error)
+  assert.equal(child.status,71,child.stderr)
+  assert.equal(readFileSync(join(root,'mock-dispatched'),'utf8'),'T001')
+  const options={...smart,limit:1,callLimit:1,reuse:false,drafts:false}
+  for(let cycle=0;cycle<2;cycle++){
+    await reopen()
+    const report=await get()
+    assert.equal(report.state,'interrupted')
+    assert.equal(report.calls,1)
+    assert.equal(report.recovery.find(f=>f.id==='T001')?.reason,'pending')
+    assert.equal(report.items.length,0)
+    const plan=await preview(options)
+    assert.equal(plan.queue.length,0)
+    assert.equal(plan.blocked.find(row=>row.id==='T001')?.reason,'uncertain')
+    assert.equal((await post('/preview',{...options,recover:'T001'})).statusCode,412)
+    assert.equal(calls.length,0)
+  }
+})
+
 test('smart preview blocks a shared route for private project context without spending calls',async t=>{
   const {preview,flow,calls,start}=await fixture(t)
   process.env.AI_COMPANY_ENABLE_INSTINCT='1'

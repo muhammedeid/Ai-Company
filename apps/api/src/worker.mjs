@@ -293,7 +293,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       }
       const failure=failures.find(f=>f.id===t.id)
       if(model==='smart'&&failure&&!target&&!copy){
-        blocked.push({id:t.id,reason:failure.attempts>=cap?'retryLimit':'retryPreview',provider:'',tier:''})
+        blocked.push({id:t.id,reason:failure.reason==='pending'?'uncertain':failure.attempts>=cap?'retryLimit':'retryPreview',provider:'',tier:''})
         continue
       }
       // Never transfer a retry to a shared bot. Apply the current risk rules and budget again.

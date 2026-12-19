@@ -88,6 +88,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     callLimit:t('وصلت لحد كل الطلبات في الدفعة','Batch call limit reached'),
     evidence:t('الموديل ملوش عينة CI مطابقة ناجحة بالكامل','No fully passing CI sample for this model'),
     retryLimit:t('وصلت لحد إعادة المحاولة في Smart. راجع المهمة يدويًا.','Smart retry limit reached. Review manually.'),
+    uncertain:t('نتيجة الطلب غير مؤكدة. Smart أوقف إعادة الإرسال. راجع سجل المزوّد أولًا.','Outcome unknown. Smart blocked replay. Check provider activity first.'),
     retryPreview:t('راجع آخر محاولة قبل إعادة الإرسال.','Review the last attempt before resending.'),
     rework:t('مطلوب تعديل. فعّل التصحيح أو راجع حد المحاولات','Changes required. Enable revision or check the retry limit'),
     unchanged:t('الموظف رجّع نفس الملفات. النسخة القديمة محفوظة','No file changes. Previous delivery retained.'),
