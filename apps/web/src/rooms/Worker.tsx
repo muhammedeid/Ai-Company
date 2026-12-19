@@ -11,7 +11,7 @@ type Config={callLimit?:number;requireEvidence?:boolean;recover?:string;balance?
 type Row={retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
-type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string}[]}
+type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
   preview:(id:string,config:Partial<Config>)=>Promise<Plan>
@@ -209,7 +209,16 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             <details><summary>{t('تفاصيل الطلب','Request details')}</summary><pre dir="auto">{row.payload}</pre></details>
             <small>{t('الاعتماديات','Dependencies')} · {row.after.join(', ')||'—'}</small>
           </details>)}
-          {plan.blocked.map((b,i)=><small key={i}>{b.id} · {why[b.reason]} {['budget','provider'].includes(b.reason)&&<bdi>{b.provider} · {tiers[b.tier]}</bdi>}</small>)}
+          {plan.blocked.map(({alternative,...b},i)=><div key={i}>
+            <small>{b.id} · {why[b.reason]} {['budget','provider','cooldown'].includes(b.reason)&&<bdi>{b.provider} · {tiers[b.tier]}</bdi>}</small>
+            {alternative&&<div>
+              <small>{t('بديل محتمل','Possible alternative')} · <bdi>{alternative.provider}</bdi>
+                {' · '}{t('يوقف تفضيل البوت المشترك ونتائج CI للدفعة كلها. راجع المعاينة الجديدة قبل الموافقة.','Disables shared bot and CI speed preferences for the whole batch. Review a fresh preview before approving.')}</small>
+              <button type="button" disabled={busy} onClick={()=>edit({shared:false,ciBenchmark:false,antigravity:alternative.antigravity})}>
+                {t('تعديل تفضيلات الدفعة فقط','Change batch preferences only')} · {alternative.antigravity?'Antigravity':t('بدون تفضيل Antigravity','Antigravity preference off')}
+              </button>
+            </div>}
+          </div>)}
           {plan.queue.some(r=>r.provider.startsWith('agy:'))&&<p role='alert'>{t('راجع حصة Antigravity. حد Claude لا ينطبق عليه.','Check Antigravity quota. The Claude limit only counts Claude calls.')}</p>}
           {plan.queue.some(r=>r.provider==='instinct')&&<p role="alert">{t('Instinct متصل ببوت مشترك. متبعتش أي بيانات خاصة.','Instinct uses a shared bot. Do not include private data.')}</p>}
           {!!plan.queue.length&&<>

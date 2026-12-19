@@ -8,6 +8,15 @@ export function sensitiveContext(parts){
   return ['sensitive','critical'].includes(classify({title}))
 }
 
+// Preview only. Narrow batch preferences without allowing a new shared route.
+export function suggestAlternative(task,providers,options,used,calls,paused,isPaused){
+  if(options.recover!==undefined||calls>=(options.callLimit??16)||!isPaused(paused))return
+  const antigravity=options.antigravity===true&&!paused.startsWith('agy:')
+  const fallback=planSmart(task,providers,{...options,shared:false,ciBenchmark:false,antigravity},used)
+  if(fallback.hold||fallback.provider==='instinct'||isPaused(fallback.provider))return
+  return {provider:fallback.provider,antigravity}
+}
+
 export function planSmart(task,providers,options,used,parts=[]){
   const decision=decideBatch(task,providers,options,used)
   const {provider,tier}=decision

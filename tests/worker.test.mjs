@@ -406,6 +406,28 @@ test('smart batch enforces the approved Claude cap and exposes the decision',asy
   assert.equal((await preview(smart)).queue[0].provider,'haiku')
 })
 
+test('Office exposes a suggestion only in blocked rows until preferences are previewed again',async t=>{
+  const {gateway,preview,calls}=await fixture(t)
+  process.env.AI_COMPANY_ENABLE_INSTINCT='1'
+  const g=await gateway()
+  for(let i=0;i<3;i++)await assert.rejects(g.request({
+    provider:'instinct',role:'qa-engineer',prompt:'fixture',consent:true,recheck:()=>{},
+    transport:async()=>{throw Error('mock unavailable')}
+  }))
+  const plan=await preview({...smart,shared:true})
+  assert.deepEqual(plan.queue.map(row=>row.provider),['saved'])
+  const row=plan.blocked.find(item=>item.id==='T002')
+  assert.equal(row.reason,'cooldown')
+  assert.deepEqual(row.alternative,{provider:'sonnet',antigravity:false})
+  const limited=await preview({...smart,shared:true,claudeLimit:0})
+  assert.equal(limited.blocked.find(item=>item.id==='T002').alternative,undefined)
+  const revised=await preview(smart)
+  assert.notEqual(revised.ticket,plan.ticket)
+  assert.equal(revised.queue[1].provider,'sonnet')
+  assert.equal(g.snapshot('instinct').attempts,3)
+  assert.equal(calls.length,0)
+})
+
 test('smart preview requires explicit shared route opt-in and rechecks it at start',async t=>{
   const {preview,start,calls}=await fixture(t)
   process.env.AI_COMPANY_ENABLE_INSTINCT='1'

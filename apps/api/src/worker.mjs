@@ -6,7 +6,7 @@ import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
 import { contract, reviewers, reviewState, materials, reviewPrompt, verdict } from './reviews.mjs'
 import {balancedTasks} from './workload.mjs'
-import {planSmart,sensitiveContext} from './smart-policy.mjs'
+import {planSmart,sensitiveContext,suggestAlternative} from './smart-policy.mjs'
 import { existsSync,lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { change,json,path } from '../../../scripts/common.mjs'
@@ -244,6 +244,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         Number.isInteger(options.claudeLimit)&&options.claudeLimit>=0&&options.claudeLimit<=16)
     }
     if(Object.hasOwn(options,'recover'))check(model==='smart'&&typeof options.recover==='string'&&limit===1&&!reuse&&!options.shared)
+    const suggestions=[]
     let used=0
     check(['smart','planned','sonnet','haiku','opus','instinct','antigravity'].includes(model))
     const record=load(id)
@@ -312,7 +313,14 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         decision?.hold||(!copy&&!state.info.providers.includes(provider)?'provider':
           !copy&&isPaused(provider)?'cooldown':
           model==='smart'&&!copy&&queue.filter(r=>r.provider!=='saved').length>=(options.callLimit??16)?'callLimit':'')
-      if(reason){blocked.push({id:t.id,reason,provider,tier});continue}
+      if(reason){
+        const row={id:t.id,reason,provider,tier}
+        blocked.push(row)
+        if(reason==='cooldown'&&decision&&!target){
+          suggestions.push({row,task:{title:t.title,owner:t.owner,acceptance:state.acceptance},providers:state.info.providers})
+        }
+        continue
+      }
       if(['haiku','sonnet','opus'].includes(provider))used++
       const recent=state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4)
       const history=[]
@@ -330,6 +338,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         ...(balance&&entry.workload&&!copy?{workload:entry.workload}:{}),...(decision?.policy?{policy:decision.policy}:{}),...(decision?.benchmark?{benchmark:decision.benchmark}:{}),after:t.after,payload,writable,memory,
         fingerprint:tag([t,state.brief,state.room,employee,state.acceptance])})
       if(drafts&&!t.ci&&t.owner!=='database-engineer')ready.add(t.id)
+    }
+    const calls=queue.filter(item=>item.provider!=='saved').length
+    for(const {row,task,providers} of suggestions){
+      const alternative=suggestAlternative(task,providers,options,used,calls,row.provider,isPaused)
+      if(alternative)row.alternative=alternative
     }
     const planned=planQueue(queue)
     return {queue:planned,blocked,revision:tag([id,options,planned,record.items,record.run,record.state,tasks])}
