@@ -6,7 +6,16 @@ import {path,root} from './common.mjs'
 import {providerChecks} from './provider-checks.mjs'
 import {agyProvider,checkAgy,findAgy} from '../apps/api/src/antigravity.mjs'
 
-const args=process.argv.slice(2)
+import {launchArgs,saveProfile} from './provider-profile.mjs'
+
+const input=process.argv.slice(2)
+if(input.includes('--save-profile')){
+  if(input[0]!=='--save-profile')throw Error('Put --save-profile first, followed by provider flags only')
+  saveProfile(root,input.slice(1))
+  console.log('Created .local/providers.json. Run node scripts/office-portable.mjs --profile --check')
+  process.exit(0)
+}
+const args=launchArgs(root,input,process.env)
 const options=new Set(['--setup','--check','--start','--claude','--instinct'])
 for(const arg of args){
   if(arg.startsWith('--agy=')){
@@ -32,7 +41,7 @@ if(args.includes('--check')||!args.length){
   run(path('scripts/connect-agy.mjs'))
   run(path('scripts/connect-provider-settings.mjs'))
   console.log('Provider status on this host and flags for this launch:')
-  for(const {name,enabled,status} of await providerChecks(args))console.log(name+' | '+status+' | '+(enabled?'requested':'disabled'))
+  for(const {name,enabled,status} of await providerChecks(args,undefined,input.includes('--profile')))console.log(name+' | '+status+' | '+(enabled?'requested':'disabled'))
   console.log('Office checks do not send prompts or verify quota.')
 }
 if(args.includes('--start')){

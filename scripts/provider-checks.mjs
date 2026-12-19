@@ -20,8 +20,9 @@ export async function providerChecks(args,checks=[
     const status=await checkAgy()
     return status==='signed-in'&&!agyProvider()&&process.env.AI_COMPANY_ENABLE_AGY==='1'?'signed-in, check model':status
   }]
-]){
+],onlyEnabled=false){
   return Promise.all(checks.map(async ([name,enabled,check])=>{
+    if(onlyEnabled&&!enabled)return {name,enabled,status:'disabled'}
     let status
     try{status=await check()}catch{status='unavailable'}
     return {name,enabled,status}
