@@ -73,8 +73,8 @@ export async function ask(transport, key, id, prompt, recheck, preserveWhitespac
 }
 
 export function registerChat(app, { check, text, now, transport, key, sensitive }) {
-  const {request:requestText,snapshot}=gatewayFor(app)
-  registerProviderStatus(app,{check,sensitive,transport,key,credentials,snapshot})
+  const {request:requestText,snapshot,circuit}=gatewayFor(app)
+  registerProviderStatus(app,{check,sensitive,transport,key,credentials,snapshot,circuit})
   const enabled = process.env.AI_COMPANY_ENABLE_INSTINCT === '1'
   let busy = false
   function channel(id) {

@@ -74,7 +74,8 @@ async function fixture(t){
   ]}
   writeFileSync(join(root,'office/memory/private/room-monitor-T001.json'),JSON.stringify(room))
   const activity=async()=> (await api.inject({method:'GET',url:'/v1/providers',headers})).json().providers.find(p=>p.id==='claude').activity
-  return {activity,flow,root,calls,get,post,start,finish,seed,preview,behavior,reopen:async()=>{await api.close();api=open()}}
+  const gateway=async()=> (await load('apps/api/src/chat.mjs')).gatewayFor(api)
+  return {gateway,activity,flow,root,calls,get,post,start,finish,seed,preview,behavior,reopen:async()=>{await api.close();api=open()}}
 }
 
 test('waiting kickoff allows only explicit local reuse of the original reply',async t=>{
@@ -331,6 +332,19 @@ test('smart workload is optional, keeps owners and respects the call limit',asyn
   assert.deepEqual(plan.queue[1].workload,{doing:0,queued:0})
   assert.equal(plan.blocked.find(r=>r.id==='T002')?.reason,'budget')
   assert.equal(calls.length,0)
+})
+
+test('Office exposes provider cooldown in previews without blocking saved work',async t=>{
+  const {gateway,preview,activity}=await fixture(t)
+  const g=await gateway()
+  for(let i=0;i<3;i++)await assert.rejects(g.request({
+    provider:'sonnet',prompt:'fixture',consent:true,recheck:()=>{},
+    executeClaude:async()=>{throw Error('mock unavailable')}
+  }))
+  const plan=await preview(smart)
+  assert.ok(plan.blocked.some(row=>row.id==='T002'&&row.reason==='cooldown'))
+  assert.deepEqual(plan.queue.map(row=>row.provider),['saved'])
+  assert.equal((await activity()).attempts,3)
 })
 
 test('Office exposes per-instance worker activity without counting preview, reuse or status reads',async t=>{

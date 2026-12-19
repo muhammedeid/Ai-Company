@@ -24,7 +24,7 @@ function ciState(task,item,repo){
 const base='office/memory/private/'
 const journal=id=>base+'worker-'+id+'.json'
 const recoverable=['format','file-count','summary','readonly','content','duplicate','invalid-output']
-const errors=[...recoverable,'unchanged','capacity','unsafe','path','invalid-output','provider','modified','changed','storage','limit','stopped']
+const errors=[...recoverable,'cooldown','unchanged','capacity','unsafe','path','invalid-output','provider','modified','changed','storage','limit','stopped']
 function localFile(file){
   const s=lstatSync(path(file))
   ensure(s.isFile() && !s.isSymbolicLink() && s.nlink===1,'path')
@@ -59,7 +59,7 @@ function direction(writable,document){
 }
 
 export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied}){
-  const {request:requestText}=gatewayFor(app)
+  const {request:requestText,isPaused}=gatewayFor(app)
   let active
   const tickets=new Map()
   const safe=value=>clean(value,sensitive)
@@ -132,6 +132,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(follow)roles.push(...required)
       const reason=parents.some(p=>p?.status!=='done')?'dependencies':
         !ctx.info.providers.includes('sonnet')?'provider':
+        isPaused('sonnet')?'cooldown':
         required.some(role=>!ctx.staff.get(role)?.active)||!ctx.staff.get(t.owner)?.active?'inactive':''
       if(reason){blocked.push({id:t.id,reason,provider:'sonnet',tier:'sensitive'});continue}
       for(const role of roles){
@@ -188,6 +189,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         if(room.events.length>101)room.events.splice(1,room.events.length-101)
       },ctx.room)
     }
+    ensure(!isPaused('sonnet'),'cooldown')
     state.current=row.id
     if(row.ciFix)entry.ciAttempts=(entry.ciAttempts??0)+1
     state.actor=row.owner
@@ -308,6 +310,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const tier=copy?'reuse':decision?.tier??'fixed'
       const reason=!employee?.active?'inactive':
         decision?.hold||(!copy&&!state.info.providers.includes(provider)?'provider':
+          !copy&&isPaused(provider)?'cooldown':
           model==='smart'&&!copy&&queue.filter(r=>r.provider!=='saved').length>=(options.callLimit??16)?'callLimit':'')
       if(reason){blocked.push({id:t.id,reason,provider,tier});continue}
       if(['haiku','sonnet','opus'].includes(provider))used++
@@ -498,6 +501,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           ensure((header+prompt).length<=48000,'limit')
           ensure(safe(header+prompt),'unsafe')
           current()
+          ensure(!isPaused(item.provider),'cooldown')
           if(item.policy){
             reservation={id:item.id,owner:item.owner,provider:item.provider,attempts:item.retry?.attempt??0,reason:'pending'}
             state.recovery=state.recovery.filter(f=>f.id!==item.id)

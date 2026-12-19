@@ -4,7 +4,7 @@ import type {Translate} from './dashboard/Projects'
 import {Icon} from './dashboard/icons'
 import './providers.css'
 
-export type Provider={activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
+export type Provider={circuit?:{state:'closed'|'ready'|'paused'|'probing';retryMs:number};activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
 export type ProviderService=(check:boolean)=>Promise<{providers:Provider[];history?:Observation[]}>
 export const RoomDefault=createContext('')
 const names={instinct:'Instinct',claude:'Claude',antigravity:'Antigravity'}
@@ -60,6 +60,11 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
      <div className="provider-heading"><strong dir="ltr">{names[row.id]}</strong>
      <span data-enabled={row.enabled}>{row.enabled?t('مفعّل','Enabled'):t('متوقف','Off')}</span></div>
      <p>{phase==='error'?t('الحالة غير متاحة','Status unavailable'):statusText(row.status,t)}</p>
+     {phase==='ready'&&row.circuit&&row.circuit.state!=='closed'&&<p role="status">
+       {row.circuit.state==='paused'?t('وقت الفحص، المزوّد متوقف مؤقتًا. الثواني المتبقية','Paused at last check. Seconds remaining')+' '+Math.ceil(row.circuit.retryMs/1000):
+        row.circuit.state==='probing'?t('طلب الاستعادة قيد التنفيذ','Recovery request in progress'):
+        t('جاهز لطلب واحد بموافقتك','Ready for one approved request')}
+     </p>}
      {row.activity&&phase==='ready'&&<details data-testid={'activity-'+row.id}>
        <summary>{t('نشاط المزوّد','Adapter activity')} · {row.activity.attempts}</summary>
        <p>{t('طلبات المحادثات والغرف والدفعات منذ تشغيل المكتب، عند آخر تحديث. لا تقيس الرصيد أو جودة الرد.','Chat, room and batch attempts since Office started, as of last refresh. Quota and answer quality are unknown.')}</p>

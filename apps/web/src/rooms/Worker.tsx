@@ -85,6 +85,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     passed:t('نجح الاختبار على نسخة 001 المقدمة','Passed with the supplied 001 baseline')
   }
   const why:Record<string,string>={
+    cooldown:t('المزوّد متوقف مؤقتًا. راجع الإعدادات وأعد المعاينة بعد دقيقة.','Provider paused. Check Settings and preview again in a minute.'),
     callLimit:t('وصلت لحد كل الطلبات في الدفعة','Batch call limit reached'),
     evidence:t('الموديل ملوش عينة CI مطابقة ناجحة بالكامل','No fully passing CI sample for this model'),
     retryLimit:t('وصلت لحد إعادة المحاولة في Smart. راجع المهمة يدويًا.','Smart retry limit reached. Review manually.'),
