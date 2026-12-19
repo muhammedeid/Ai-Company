@@ -686,6 +686,80 @@ test('database revision preserves four files and long notes in one call across r
   for(const [i,path] of paths.entries())assert.equal((await get('/files/T002/'+i)).content,'-- mock updated '+path)
 })
 
+// Only this isolated fixture supplies CI events and model responses. TypeScript
+// checks the actual saved file. No generated program is executed or published.
+for(const succeeds of [true,false])test('TypeScript CI recovery '+(succeeds?'requires fresh evidence and owner acceptance':'stops after two fixes across restart'),async t=>{
+  const {flow,root,behavior,preview,start,finish,post,get,reopen,calls}=await fixture(t)
+  const {default:ts}=await import('typescript')
+  const {diagnose}=await import('../scripts/ci-diagnostics.mjs')
+  const {fingerprint}=await import('../apps/api/src/sql-evidence.mjs')
+  const repo='owner/monitor'
+  const revise=fn=>flow.reviseTasks(fn,{before(){},after(){}})
+  revise(data=>{
+    data.projects[0].repo='https://github.com/'+repo
+    Object.assign(data.tasks[0],{owner:'frontend-developer',status:'todo',title:'Expose build state',acceptance:'Export ready as a boolean.'})
+  })
+  const output=value=>({summary:'Build state',files:[{path:'src/status.ts',content:'export const ready: boolean = '+value} ]})
+  behavior.respond=async()=>output('1')
+  await start((await preview({limit:1,reuse:false})).ticket)
+  assert.equal((await finish()).state,'complete')
+  const receipt=()=>JSON.parse(readFileSync(join(root,'office/memory/private/worker-monitor.json'),'utf8')).items.find(e=>e.id==='T001')
+  function compile(){
+    const entry=receipt()
+    const file=join(root,entry.folder,'src/status.ts')
+    const program=ts.createProgram([file],{noEmit:true,strict:true,types:[],skipLibCheck:true,target:ts.ScriptTarget.ES2022})
+    const source=program.getSourceFile(file)
+    assert.ok(source)
+    const errors=ts.getPreEmitDiagnostics(program).filter(d=>d.category===ts.DiagnosticCategory.Error)
+    const ci={repo,digest:fingerprint(entry),status:errors.length?'failed':'passed'}
+    if(errors.length){
+      assert.deepEqual(errors.map(e=>e.code),[2322])
+      const log=ts.formatDiagnostics(errors,{getCurrentDirectory:()=>root,getCanonicalFileName:s=>s,getNewLine:()=>'\n'})
+      ci.failure=diagnose(log)
+      assert.equal(ci.failure.code,'frontend-compile')
+      assert.equal(ci.failure.owner,entry.owner)
+      ci.action='rework'
+    }
+    revise(data=>{data.tasks[0].ci=ci})
+    return ci
+  }
+  const review=async()=> (await post('/preview',{model:'review',focus:'T001',claudeLimit:3,rework:true})).json()
+  const accept=async()=> (await post('/accept',{task:'T001',folder:receipt().folder,approved:true})).statusCode
+  assert.equal(compile().status,'failed')
+  for(const attempt of [1,2]){
+    const plan=await review()
+    assert.deepEqual(plan.queue.map(r=>r.owner),['frontend-developer','code-reviewer','qa-engineer'])
+    assert.equal(plan.queue[0].ciFix,true)
+    const value=succeeds&&attempt===2?'true':String(attempt+1)
+    behavior.respond=async input=>{
+      if(input.startsWith('Role: frontend-developer'))return output(value)
+      assert.ok(input.includes('ready: boolean = '+value))
+      return {verdict:'approve',finding:'Reviewed the draft. Compiler evidence required.'}
+    }
+    assert.equal((await start(plan.ticket)).statusCode,202)
+    const done=await finish()
+    assert.equal(done.state,'complete',done.error)
+    assert.equal(done.items[0].votes.length,2)
+    assert.equal(done.items[0].ci,'pending')
+    assert.equal(await accept(),409)
+    assert.equal(compile().status,succeeds&&attempt===2?'passed':'failed')
+    await reopen()
+    assert.equal(receipt().ciAttempts,attempt)
+  }
+  assert.equal(flow.board().tasks[0].status,'waiting')
+  if(succeeds){
+    assert.equal((await get()).items[0].ci,'passed')
+    assert.equal(await accept(),200)
+    assert.equal(flow.board().tasks[0].status,'done')
+  }else{
+    const blocked=await review()
+    assert.equal(blocked.queue.length,0)
+    assert.ok(blocked.blocked.some(r=>r.reason==='ci-limit'))
+    assert.equal(await accept(),409)
+  }
+  assert.equal(calls.length,7)
+})
+
 test('reviewed SQL files require passing evidence for this exact revision and a supplied baseline',async t=>{
   const {flow,behavior,preview,start,finish,post,root,get}=await fixture(t)
   const load=file=>import(pathToFileURL(join(root,file)).href)

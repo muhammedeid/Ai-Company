@@ -121,11 +121,18 @@ export function publish(api,owner,id,files){
 
 export function classifyLog(log){return diagnose(log).code}
 
-export function failedLog(slug,run,job){
-  check(/^[\w-]+\/[\w.-]+$/.test(slug)&&Number.isSafeInteger(run)&&Number.isSafeInteger(job),'Invalid job')
-  const r=spawnSync(gh,['api','--hostname','github.com','repos/'+slug+'/actions/jobs/'+job+'/logs'],
-    {encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:2*1024*1024})
-  return r.status===0?r.stdout:null
+export function failedLog(slug,run,job,execute=spawnSync){
+  check(/^[\w-]+\/[\w.-]+$/.test(slug)&&Number.isSafeInteger(run)&&run>0&&Number.isSafeInteger(job)&&job>0,'Invalid job')
+  // Both reads refer to the failed job selected by outcome. Never rerun a workflow.
+  const sources=[
+    ['api','--hostname','github.com','repos/'+slug+'/actions/jobs/'+job+'/logs'],
+    ['run','view',String(run),'--repo','github.com/'+slug,'--job',String(job),'--log-failed']
+  ]
+  for(const args of sources){
+    const r=execute(gh,args,{encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:2*1024*1024,shell:false})
+    if(!r.error&&r.status===0&&r.stdout?.trim())return r.stdout
+  }
+  return null
 }
 
 function failureCode(slug,run,job){

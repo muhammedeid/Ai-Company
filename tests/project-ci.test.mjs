@@ -1,6 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {publish,outcome} from '../scripts/project-ci.mjs'
+import {publish,outcome,failedLog,classifyLog} from '../scripts/project-ci.mjs'
+
+test('CI log fallback reads only the selected failed job and never retries a workflow',()=>{
+  const args=[]
+  const read=(_file,argv,options)=>{
+    args.push(argv)
+    assert.equal(options.shell,false)
+    assert.equal(options.maxBuffer,2097152)
+    return argv[0]==='api'?{status:1,stdout:'error CS1002'}:{status:0,stdout:'error TS2322: fixture'}
+  }
+  assert.equal(classifyLog(failedLog('owner/monitor',123,456,read)),'frontend-compile')
+  assert.deepEqual(args,[
+    ['api','--hostname','github.com','repos/owner/monitor/actions/jobs/456/logs'],
+    ['run','view','123','--repo','github.com/owner/monitor','--job','456','--log-failed']
+  ])
+  assert.throws(()=>failedLog('owner/monitor',0,456,read),/Invalid job/)
+  assert.equal(args.length,2)
+})
+
+test('CI log lookup stops on usable output and rejects incomplete reads',()=>{
+  let reads=0
+  const direct=()=>{reads++;return {status:0,stdout:'error CS1002'}}
+  assert.equal(failedLog('owner/monitor',123,456,direct),'error CS1002')
+  assert.equal(reads,1)
+  const missing=()=>++reads===2?{status:0,stdout:'  '}:{status:0,error:Error('timeout'),stdout:'partial'}
+  assert.equal(failedLog('owner/monitor',123,456,missing),null)
+  assert.equal(reads,3)
+})
 
 test('private bootstrap uses one non-forced commit and refuses public or unrelated destinations',()=>{
   const repo={full_name:'owner/monitor',private:true,default_branch:'main'}
