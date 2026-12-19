@@ -4,7 +4,7 @@ import type {Translate} from './dashboard/Projects'
 import {Icon} from './dashboard/icons'
 import './providers.css'
 
-export type Provider={id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
+export type Provider={activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
 export type ProviderService=(check:boolean)=>Promise<{providers:Provider[];history?:Observation[]}>
 export const RoomDefault=createContext('')
 const names={instinct:'Instinct',claude:'Claude',antigravity:'Antigravity'}
@@ -60,6 +60,12 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
      <div className="provider-heading"><strong dir="ltr">{names[row.id]}</strong>
      <span data-enabled={row.enabled}>{row.enabled?t('مفعّل','Enabled'):t('متوقف','Off')}</span></div>
      <p>{phase==='error'?t('الحالة غير متاحة','Status unavailable'):statusText(row.status,t)}</p>
+     {row.activity&&phase==='ready'&&<details data-testid={'activity-'+row.id}>
+       <summary>{t('نشاط المزوّد','Adapter activity')} · {row.activity.attempts}</summary>
+       <p>{t('طلبات المحادثات والغرف والدفعات منذ تشغيل المكتب، عند آخر تحديث. لا تقيس الرصيد أو جودة الرد.','Chat, room and batch attempts since Office started, as of last refresh. Quota and answer quality are unknown.')}</p>
+       <p>{t('قيد التنفيذ','Active')} {row.activity.active} · {t('أخطاء الاتصال أو التنفيذ','Adapter errors')} {row.activity.failures}</p>
+       <p>{t('متوسط مدة المحاولات المكتملة','Mean completed attempt time')} <bdi>{row.activity.meanMs===null?'—':row.activity.meanMs+' ms'}</bdi></p>
+     </details>}
      <div className="provider-models">{row.models.map(m=><bdi key={m}>{m}</bdi>)}</div>
      {row.id==='instinct'&&<small>{t('بوت Telegram مشترك. استخدم بيانات غير سرية فقط.','Shared Telegram bot. Use non-confidential data only.')}</small>}
      <details><summary>{t('إعداد الاتصال','Connection setup')}</summary>

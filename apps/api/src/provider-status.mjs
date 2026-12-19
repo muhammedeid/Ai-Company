@@ -9,7 +9,7 @@ const statuses = new Set([
   'login-or-cli-check-failed','unavailable'
 ])
 
-export function registerProviderStatus(app,{check,sensitive,transport,key,credentials}) {
+export function registerProviderStatus(app,{check,sensitive,transport,key,credentials,snapshot}) {
   let busy = false
   function configured() {
     const claude = ['sonnet','haiku','opus'].filter(modelId=>
@@ -35,7 +35,7 @@ export function registerProviderStatus(app,{check,sensitive,transport,key,creden
       return (await checkLocalWrapper({fetchImpl:transport,apiKey:key})).status
     } catch { return 'unavailable' }
   }
-  app.get('/v1/providers',async()=>({history,providers:configured().map(p=>({...p,status:'unchecked'}))}))
+  app.get('/v1/providers',async()=>({history,providers:configured().map(p=>({...p,activity:snapshot(p.id),status:'unchecked'}))}))
   app.post('/v1/providers/check',{bodyLimit:32},async req=>{
     check(req.body && typeof req.body==='object' && !Array.isArray(req.body) && !Object.keys(req.body).length)
     check(!busy,409)
@@ -43,7 +43,7 @@ export function registerProviderStatus(app,{check,sensitive,transport,key,creden
     try {
       const providers=await Promise.all(configured().map(async p=>{
         const status=await diagnose(p)
-        return {...p,status:statuses.has(status)?status:'unavailable'}
+        return {...p,activity:snapshot(p.id),status:statuses.has(status)?status:'unavailable'}
       }))
       return {providers,history}
     } finally { busy=false }

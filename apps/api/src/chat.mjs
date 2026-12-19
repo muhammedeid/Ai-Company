@@ -1,5 +1,6 @@
 // Office Antigravity integration v1
 import { registerProviderStatus } from './provider-status.mjs'
+import {createGateway} from './provider-gateway.mjs'
 import { textDispatcher } from './text-dispatch.mjs'
 import {agyProvider,completeAgy} from './antigravity.mjs'
 import { claudeModel, completeClaude } from './claude.mjs'
@@ -8,7 +9,13 @@ import { change, json, path } from '../../../scripts/common.mjs'
 import { team } from '../../../scripts/team.mjs'
 import { board, validate } from '../../../scripts/workflow.mjs'
 
-export const requestText=textDispatcher({claude:completeClaude,antigravity:completeAgy,instinct:ask})
+const adapters={claude:completeClaude,antigravity:completeAgy,instinct:ask}
+export const requestText=textDispatcher(adapters)
+const gateways=new WeakMap()
+export function gatewayFor(app){
+  if(!gateways.has(app))gateways.set(app,createGateway(adapters))
+  return gateways.get(app)
+}
 const endpoint = 'http://127.0.0.1:8000/v1/'
 const directory = 'office/memory/private'
 export const credentials = /(?:\bbearer\s+|(?:password|api[_-]?key|token|secret)\s*[:=]|-----BEGIN .*PRIVATE KEY|(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA)[\w-]{12,}|\b[a-f0-9]{64}\b)/i
@@ -66,7 +73,8 @@ export async function ask(transport, key, id, prompt, recheck, preserveWhitespac
 }
 
 export function registerChat(app, { check, text, now, transport, key, sensitive }) {
-  registerProviderStatus(app,{check,sensitive,transport,key,credentials})
+  const {request:requestText,snapshot}=gatewayFor(app)
+  registerProviderStatus(app,{check,sensitive,transport,key,credentials,snapshot})
   const enabled = process.env.AI_COMPANY_ENABLE_INSTINCT === '1'
   let busy = false
   function channel(id) {

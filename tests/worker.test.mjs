@@ -73,7 +73,8 @@ async function fixture(t){
     {kind:'reply',actor:'business-analyst',text:'# SRS · المتطلبات',at:1}
   ]}
   writeFileSync(join(root,'office/memory/private/room-monitor-T001.json'),JSON.stringify(room))
-  return {flow,root,calls,get,post,start,finish,seed,preview,behavior,reopen:async()=>{await api.close();api=open()}}
+  const activity=async()=> (await api.inject({method:'GET',url:'/v1/providers',headers})).json().providers.find(p=>p.id==='claude').activity
+  return {activity,flow,root,calls,get,post,start,finish,seed,preview,behavior,reopen:async()=>{await api.close();api=open()}}
 }
 
 test('waiting kickoff allows only explicit local reuse of the original reply',async t=>{
@@ -330,6 +331,23 @@ test('smart workload is optional, keeps owners and respects the call limit',asyn
   assert.deepEqual(plan.queue[1].workload,{doing:0,queued:0})
   assert.equal(plan.blocked.find(r=>r.id==='T002')?.reason,'budget')
   assert.equal(calls.length,0)
+})
+
+test('Office exposes per-instance worker activity without counting preview, reuse or status reads',async t=>{
+  const {activity,preview,start,finish,reopen,calls}=await fixture(t)
+  const plan=await preview(smart)
+  assert.equal((await activity()).attempts,0)
+  await start(plan.ticket)
+  assert.equal((await finish()).state,'complete')
+  const value=await activity()
+  assert.equal(value.attempts,1)
+  assert.equal(value.active,0)
+  assert.equal(value.failures,0)
+  assert.ok(Number.isInteger(value.meanMs))
+  assert.deepEqual(await activity(),value)
+  await reopen()
+  assert.equal((await activity()).attempts,0)
+  assert.equal(calls.length,1)
 })
 
 test('decision report retains Smart reasons after restart without prompts or extra calls',async t=>{

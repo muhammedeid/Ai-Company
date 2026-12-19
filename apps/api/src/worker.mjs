@@ -11,7 +11,7 @@ import { existsSync,lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { change,json,path } from '../../../scripts/common.mjs'
 import { board,validate,setTask,reviseTasks } from '../../../scripts/workflow.mjs'
-import { requestText } from './chat.mjs'
+import { gatewayFor } from './chat.mjs'
 import { clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -59,6 +59,7 @@ function direction(writable,document){
 }
 
 export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied}){
+  const {request:requestText}=gatewayFor(app)
   let active
   const tickets=new Map()
   const safe=value=>clean(value,sensitive)

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, lstatSync } from 'node:fs'
 import { change, company, json, path, read } from '../../../scripts/common.mjs'
 import { board, validate, setTask } from '../../../scripts/workflow.mjs'
 import { team, profile } from '../../../scripts/team.mjs'
-import { requestText, credentials } from './chat.mjs'
+import { gatewayFor, credentials } from './chat.mjs'
 import { checkClaudeLogin, claudeModel } from './claude.mjs'
 
 const directory = 'office/memory/private'
@@ -92,6 +92,7 @@ function instruction({ task, acceptance, brief, outcomes, room, staff }, { kind,
 }
 
 export function registerRooms(app, { check, tag, sensitive, transport, key, executeClaude }) {
+  const {request:requestText}=gatewayFor(app)
   const previews = new Set()
   let busy = false
   let remaining = 6
