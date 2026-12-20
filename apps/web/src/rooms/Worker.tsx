@@ -7,9 +7,9 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Config={externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
+type Delivery={ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
@@ -85,6 +85,9 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     passed:t('نجح الاختبار على نسخة 001 المقدمة','Passed with the supplied 001 baseline')
   }
   const why:Record<string,string>={
+    'ci-limit':t('وصلنا لحد محاولات إصلاح CI','CI repair limit reached'),
+    'ci-rework':t('فعّل التصحيح وعاين المهمة','Enable revision and preview the task'),
+    'ci-repository':t('راجع مستودع المشروع','Check project repository'),
     cooldown:t('المزوّد متوقف مؤقتًا. راجع الإعدادات وأعد المعاينة بعد دقيقة.','Provider paused. Check Settings and preview again in a minute.'),
     callLimit:t('وصلت لحد كل الطلبات في الدفعة','Batch call limit reached'),
     evidence:t('الموديل ملوش عينة CI مطابقة ناجحة بالكامل','No fully passing CI sample for this model'),
@@ -191,6 +194,14 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             <label>{t('أقصى عدد طلبات للمراجعة','Review call limit')}<select data-testid="review-cap" value={config.claudeLimit} onChange={e=>edit({claudeLimit:Number(e.target.value)})}>{Array.from({length:17},(_,i)=><option key={i}>{i}</option>)}</select></label>
             <label className="worker-choice"><input type="checkbox" checked={rework} onChange={e=>{repair(e.target.checked);edit({})}}/>{t('اسمح لصاحب المهمة بالتعديل عند طلب تغييرات، بحد أقصى نسختين جديدتين','Allow the author to revise on request, up to two new versions')}</label>
             <button data-testid="review-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,{model:'review',rework,claudeLimit:config.claudeLimit,...(focus?{focus}:{})}))})}>{t('معاينة المراجعات','Preview reviews')}</button>
+            {focus&&rework&&state.items.some(e=>e.id===focus&&e.owner==='frontend-developer'&&e.ciCode==='frontend-compile')&&<>
+              <small>{t('خيار إضافي لمهمة واحدة. Sonnet يصلح ويراجع الجودة، وAntigravity يراجع الملفات المعدلة وسياق المتطلبات. ارفع حد المراجعة إلى ٣ على الأقل.','Optional for one task. Sonnet handles revision and QA review. Antigravity reviews revised files and prerequisite context. Set the review limit to at least 3.')}</small>
+              <button data-testid="ci-independent-preview" onClick={()=>run(async()=>{
+                agree(false)
+                preview(undefined)
+                preview(await service.preview(id,{model:'review',focus,rework:true,externalReview:true,claudeLimit:config.claudeLimit}))
+              })}>{t('معاينة إصلاح CI بمراجع Antigravity','Preview CI repair with Antigravity review')}</button>
+            </>}
           </div>}
         </fieldset>
         {state?.occupied&&<p>{t('في مشروع تاني شغّال.','Another project is running.')}</p>}
@@ -223,7 +234,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           {plan.queue.some(r=>r.provider==='instinct')&&<p role="alert">{t('Instinct متصل ببوت مشترك. متبعتش أي بيانات خاصة.','Instinct uses a shared bot. Do not include private data.')}</p>}
           {!!plan.queue.length&&<>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-consent" checked={confirm} onChange={e=>agree(e.target.checked)}/>
-              {plan.queue[0]?.review?t('موافق على إرسال ملفات المهام ومتطلبات القبول وسياق الاعتماديات لـ Sonnet وتنفيذ المراجعات والتعديلات المعروضة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Send task files, criteria and prerequisite context to Sonnet for the listed reviews and revisions. I checked the quota and disabled extra usage.'):calls?t('موافق على كتابة الملفات وإرسال السياق المعروض ومقتطفات من مخرجات الاعتماديات للموديلات المحددة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Approve file creation and sending the displayed context plus prerequisite excerpts to the listed models. I checked quota and disabled extra usage.'):t('موافق على حفظ الردود المعروضة كملفات محلية.','Save the displayed replies as local files.')}</label>
+              {plan.queue.some(r=>r.review&&r.provider.startsWith('agy:'))?t('أوافق على إرسال الملفات والسياق للمزوّدين المعروضين، بما فيها النسخة المعدلة للمراجعة. راجعت الحصتين وعطّلت الاستخدام الإضافي.','Send files and context to both listed providers, including the revised delivery for review. I checked both quotas and disabled extra usage.'):plan.queue[0]?.review?t('موافق على إرسال ملفات المهام ومتطلبات القبول وسياق الاعتماديات لـ Sonnet وتنفيذ المراجعات والتعديلات المعروضة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Send task files, criteria and prerequisite context to Sonnet for the listed reviews and revisions. I checked the quota and disabled extra usage.'):calls?t('موافق على كتابة الملفات وإرسال السياق المعروض ومقتطفات من مخرجات الاعتماديات للموديلات المحددة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Approve file creation and sending the displayed context plus prerequisite excerpts to the listed models. I checked quota and disabled extra usage.'):t('موافق على حفظ الردود المعروضة كملفات محلية.','Save the displayed replies as local files.')}</label>
             <button className="primary" disabled={!confirm||busy} data-testid="worker-start" onClick={()=>run(async()=>{
               update(await service.action(id,'start',{ticket:plan.ticket,consent:true}));edit({})
             })}>{t('تشغيل الدفعة','Run batch')}</button>
@@ -236,16 +247,20 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
       {state.items.map(entry=>{
         const task=tasks.find(row=>row.id===entry.id)
         const reviewed=!entry.changes&&entry.required.every(role=>entry.votes.some(v=>v.role===role&&v.verdict==='approve'))
-        const tested=!entry.sql||entry.sql.status==='passed'
+        const ciReady=!entry.ci||entry.ci==='passed'
+        const tested=ciReady&&(!entry.sql||entry.sql.status==='passed')
         const ready=reviewed&&tested&&task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
           <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
           {entry.tier&&<small>{tiers[entry.tier]}</small>}
           <div dir="auto">{entry.summary}</div>
+          {entry.ci&&<div className="smart-policy"><bdi>CI · {entry.ci} {entry.ciCode}</bdi>
+            <small>{t('محاولات الإصلاح','Repair attempts')} <bdi>{entry.ciAttempts??0}/{state.retryLimit}</bdi></small>
+          </div>}
           {entry.sql&&<div className="smart-policy">
             <strong>{sqlLabels[entry.sql.status]}</strong>
             {entry.sql.link&&<a href={entry.sql.link} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a>}
-            {!tested&&reviewed&&<><small>{t('راجع قائمة الملفات محليًا قبل الرفع','Check the local file list before publishing')}</small>
+            {entry.sql.status!=='passed'&&reviewed&&<><small>{t('راجع قائمة الملفات محليًا قبل الرفع','Check the local file list before publishing')}</small>
             <code dir="ltr">npm run project:ci -- {id} {entry.id}</code>
             <button disabled={busy} onClick={()=>run(async()=>{update(await service.status(id));await latest.current()})}>{t('تحديث النتيجة','Refresh evidence')}</button></>}
           </div>}
@@ -254,7 +269,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             <strong>{t('المراجعين','Reviewers')}</strong>
             {entry.required.map(role=>{
               const vote=entry.votes.find(v=>v.role===role)
-              return <div key={role}><bdi>{name(role)} · {role}</bdi> · {vote?.verdict==='approve'?t('وافق','Approved'):vote?t('طلب تعديل','Changes requested'):t('في الانتظار','Pending')}
+              return <div key={role}><bdi>{name(role)} · {role}{vote?.provider&&" · "+vote.provider}</bdi> · {vote?.verdict==='approve'?t('وافق','Approved'):vote?t('طلب تعديل','Changes requested'):t('في الانتظار','Pending')}
                 {vote&&<p dir="auto">{vote.finding}</p>}</div>
             })}
             <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):t('شغّل معاينة المراجعات من إدارة التشغيل.','Use Preview reviews in Manage runs & files.')}</small>
@@ -264,7 +279,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}/>}
           {task?.status==='waiting'&&<button disabled={busy||!ready||state.occupied} data-testid={'accept-'+entry.id} onClick={()=>run(async()=>{
             update(await service.action(id,'accept',{task:entry.id,folder:entry.folder,approved:true}));await latest.current();edit({})
-          })}>{!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):!tested?t('مستني اختبار SQL','Waiting for SQL evidence'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
+          })}>{!ciReady?t('مستني نجاح CI للنسخة دي','Waiting for CI on this revision'):!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):!tested?t('مستني اختبار SQL','Waiting for SQL evidence'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
         </details></article>
       })}
     </>}

@@ -1,4 +1,5 @@
 // Office Antigravity integration v1
+import {diagnosticLesson} from '../../../scripts/ci-diagnostics.mjs'
 import {planQueue} from './harness.mjs'
 import {agyProvider} from './antigravity.mjs'
 import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
@@ -90,7 +91,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const stale=inputs.stale(task)
       const review=task?reviewState(task,item,tag):null
       const ci=ciState(task,item,repo)
-      return {...entry,stale,ci,sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
+      const code=task?.ci?.failure?.code
+      const ciCode=ci==='failed'&&diagnosticLesson(code)?code:undefined
+      return {...entry,stale,ci,ciCode,sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
     })}
   }
 
@@ -101,6 +104,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const tasks=data.tasks.filter(t=>t.project===id)
     const repo=data.projects.find(p=>p.id===id)?.repo
     const records=readRecords(id)
+    if(options.externalReview===true){
+      check(typeof options.focus==='string'&&options.rework===true)
+      const selectedTask=tasks.find(t=>t.id===options.focus)
+      check(selectedTask?.owner==='frontend-developer'&&selectedTask.ci?.failure?.code==='frontend-compile'&&selectedTask.ci.action==='rework')
+    }
     if(options.focus!==undefined)check(typeof options.focus==='string'&&record.items.some(e=>e.id===options.focus))
     const inputs=dependencies(tasks,record.items)
     for(const entry of record.items){
@@ -112,6 +120,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const stale=inputs.stale(t)
       if(t.ci&&repo!=='https://github.com/'+t.ci.repo){blocked.push({id:t.id,reason:'ci-repository'});continue}
       const failed=ciState(t,entry,repo)==='failed'
+      if(options.externalReview&&!failed){blocked.push({id:t.id,reason:'changed',provider:'',tier:'sensitive'});continue}
       if(failed&&(!options.rework||t.ci.action!=='rework')){
         blocked.push({id:t.id,reason:'ci-'+t.ci.action});continue
       }
@@ -135,10 +144,19 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         isPaused('sonnet')?'cooldown':
         required.some(role=>!ctx.staff.get(role)?.active)||!ctx.staff.get(t.owner)?.active?'inactive':''
       if(reason){blocked.push({id:t.id,reason,provider:'sonnet',tier:'sensitive'});continue}
+      const reviewer=options.externalReview?agyProvider():'sonnet'
+      if(options.externalReview){
+        const hold=!reviewer||!ctx.info.providers.includes(reviewer)?'provider':
+          isPaused(reviewer)?'cooldown':roles.length>options.claudeLimit?'budget':''
+        if(hold){
+          blocked.push({id:t.id,reason:hold,provider:reviewer||'antigravity',tier:'sensitive'})
+          continue
+        }
+      }
       for(const role of roles){
         if(queue.length>=options.claudeLimit){blocked.push({id:t.id,reason:'budget',provider:'sonnet',tier:'sensitive'});break}
         const fix=role===t.owner
-        queue.push({id:t.id,owner:role,memory:selected(t,role,records),provider:'sonnet',tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
+        queue.push({id:t.id,owner:role,memory:selected(t,role,records),provider:role==='code-reviewer'?reviewer:'sonnet',tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
           title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
           fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance])})
       }
@@ -157,7 +175,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       confirmMemory(next.task,row)
       const tasks=board().tasks
       const parents=row.after.map(dep=>tasks.find(t=>t.id===dep&&t.project===id))
-      ensure(!next.archived&&next.info.providers.includes('sonnet')&&
+      ensure(!next.archived&&next.info.providers.includes(row.provider)&&
         next.task.reason==='Review '+entry.folder&&tag([{...next.task,reason:undefined},parents,next.staff.get(row.owner),next.brief,next.acceptance])===row.fingerprint,'changed')
       if(existsSync(path(next.file)))localFile(next.file)
       const inputs=dependencies(tasks,state.items)
@@ -189,7 +207,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         if(room.events.length>101)room.events.splice(1,room.events.length-101)
       },ctx.room)
     }
-    ensure(!isPaused('sonnet'),'cooldown')
+    ensure(!isPaused(row.provider),'cooldown')
     state.current=row.id
     if(row.ciFix)entry.ciAttempts=(entry.ciAttempts??0)+1
     state.actor=row.owner
@@ -197,11 +215,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     state.calls++
     persist(id,state)
     let raw
-    try{raw=await requestText({artifactContext:true,provider:'sonnet',harness:row.execution.id,consent:true,prompt,recheck:checkCurrent,executeClaude})}
+    try{raw=await requestText({artifactContext:true,provider:row.provider,harness:row.execution.id,consent:true,prompt,recheck:checkCurrent,executeClaude})}
     catch{checkCurrent();ensure(false,'provider')}
     checkCurrent()
     if(!row.fix){
-      const vote={role:row.owner,...verdict(raw,outputGuard(row.memory,sensitive))}
+      const vote={role:row.owner,provider:row.provider,...verdict(raw,outputGuard(row.memory,sensitive))}
       const lead=vote.verdict==='changes'||changes?ctx.task.owner:pending[1]??ctx.task.owner
       roomEvent(row.owner,'assessment',vote.verdict+' · '+vote.finding,lead)
       entry.signature=signature
@@ -353,7 +371,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const id=scope(req)
     check(!active,409)
     const options=req.body
-    check(options&&Object.keys(options).sort().join()===(options.model==='review'?(Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
+    check(options&&Object.keys(options).sort().join()===(options.model==='review'?(options.externalReview===true?'claudeLimit,externalReview,focus,model,rework':Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
       ['antigravity','balance','callLimit','ciBenchmark','claudeLimit','drafts','limit','model','opus','recover','requireEvidence','reuse','shared'].filter(k=>!['antigravity','balance','callLimit','ciBenchmark','recover','requireEvidence'].includes(k)||Object.hasOwn(options,k)).join():'drafts,limit,model,reuse'))
     const {queue,blocked,revision}=plan(id,options)
     const ticket=randomUUID()

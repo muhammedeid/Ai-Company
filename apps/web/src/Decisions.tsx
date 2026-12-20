@@ -49,6 +49,9 @@ function ReportView({id,data,service,t,visit,busy}:Props&{id:string}){
   for(const row of report?.recovery??[]){
     if(!live||report?.current!==row.id)issues.set(row.id,row.reason)
   }
+  for(const item of report?.items??[]){
+    if(item.ci&&item.ci!=='passed'&&!issues.has(item.id))issues.set(item.id,item.ciCode??('CI · '+item.ci))
+  }
   function link(taskId:string){
     const task=tasks.get(taskId)
     return task?<button type="button" disabled={busy} onClick={()=>visit(task.owner,taskId)}><bdi>{taskId}</bdi> · {task.title}</button>:<bdi>{taskId}</bdi>
@@ -86,6 +89,8 @@ function ReportView({id,data,service,t,visit,busy}:Props&{id:string}){
         {[...report.items].reverse().map(row=><article key={row.id}>
           {link(row.id)}
           <bdi>{row.owner} · {row.provider==='saved'?t('رد محفوظ','Saved reply'):row.provider}</bdi>
+          {row.ci&&<small><bdi>CI · {row.ci} {row.ciCode}</bdi> · {t('محاولات الإصلاح','Repair attempts')} <bdi>{row.ciAttempts??0}/{report.retryLimit}</bdi></small>}
+          {row.ci&&row.votes.map(v=><small key={v.role}><bdi>{v.role} · {v.provider??'—'} · {v.verdict}</bdi></small>)}
           <RouteReason t={t} policy={row.policy}/>
         </article>)}
       </section>}

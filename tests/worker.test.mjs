@@ -760,6 +760,69 @@ for(const succeeds of [true,false])test('TypeScript CI recovery '+(succeeds?'req
   assert.equal(calls.length,7)
 })
 
+test('focused CI review pins Antigravity and saves independent votes after restart',async t=>{
+  const {flow,root,behavior,preview,start,finish,post,get,reopen,calls}=await fixture(t)
+  const {default:child}=await import('node:child_process')
+  const {syncBuiltinESMExports}=await import('node:module')
+  const {fingerprint}=await import('../apps/api/src/sql-evidence.mjs')
+  const {diagnose}=await import('../scripts/ci-diagnostics.mjs')
+  const exe=join(root,process.platform==='win32'?'agy.exe':'agy')
+  writeFileSync(exe,'mock')
+  process.env.AI_COMPANY_AGY_PATH=exe
+  process.env.AI_COMPANY_AGY_MODEL='demo'
+  process.env.AI_COMPANY_ENABLE_AGY='1'
+  const reviews=[]
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  t.mock.method(child,'execFile',(file,args,opts,cb)=>{
+    assert.equal(file,exe)
+    return {stdin:{on(){},end(input){
+      if(args[0]==='login')return cb(null,'')
+      reviews.push(JSON.parse(input).message.content)
+      const result={status:'SUCCESS',num_turns:1,response:'APPROVE\nBoolean mapping corrected.'}
+      cb(null,[{event:'init',init:{permission_mode:'strict'}},{event:'result',result}].map(r=>JSON.stringify(r)).join('\n'))
+    }}}
+  })
+  syncBuiltinESMExports()
+  const revise=fn=>flow.reviseTasks(fn,{before(){},after(){}})
+  revise(data=>{
+    data.projects[0].repo='https://github.com/owner/monitor'
+    Object.assign(data.tasks[0],{owner:'frontend-developer',status:'todo',title:'Build badge'})
+  })
+  const output=value=>({summary:'Mapping',files:[{path:'src/status.ts',content:'export const ready: boolean = '+value}]})
+  behavior.respond=async()=>output('1')
+  await start((await preview({limit:1,reuse:false})).ticket)
+  assert.equal((await finish()).state,'complete')
+  const entry=JSON.parse(readFileSync(join(root,'office/memory/private/worker-monitor.json'),'utf8')).items[0]
+  const options={model:'review',focus:'T001',rework:true,externalReview:true,claudeLimit:3}
+  assert.equal((await post('/preview',options)).statusCode,400)
+  revise(data=>{data.tasks[0].ci={repo:'owner/monitor',digest:fingerprint(entry),status:'failed',
+    action:'rework',failure:diagnose('error TS2322: synthetic')}})
+  assert.equal((await get()).items[0].ciCode,'frontend-compile')
+  const plan=async changes=>(await post('/preview',{...options,...changes})).json()
+  assert.equal((await plan({claudeLimit:2})).queue.length,0)
+  const first=await plan()
+  assert.deepEqual(first.queue.map(r=>r.provider),['sonnet','agy:demo','sonnet'])
+  process.env.AI_COMPANY_ENABLE_AGY='0'
+  assert.equal((await start(first.ticket)).statusCode,412)
+  assert.equal((await plan()).queue.length,0)
+  assert.equal(calls.length,1)
+  process.env.AI_COMPANY_ENABLE_AGY='1'
+  behavior.respond=async input=>input.startsWith('Role: frontend-developer')?output('true'):{verdict:'approve',finding:'Reviewed new mapping.'}
+  assert.equal((await start((await plan()).ticket)).statusCode,202)
+  const done=await finish()
+  assert.equal(done.state,'complete',done.error)
+  assert.equal(reviews.length,1)
+  assert.match(reviews[0],/^Role: code-reviewer/)
+  assert.match(reviews[0],/ready: boolean = true/)
+  assert.equal(calls.length,3)
+  await reopen()
+  const item=(await get()).items[0]
+  assert.deepEqual(item.votes.map(v=>v.provider),['agy:demo','sonnet'])
+  assert.equal(item.ci,'pending')
+  assert.equal(item.ciCode,undefined)
+  assert.equal((await post('/accept',{task:item.id,folder:item.folder,approved:true})).statusCode,409)
+})
+
 test('reviewed SQL files require passing evidence for this exact revision and a supplied baseline',async t=>{
   const {flow,behavior,preview,start,finish,post,root,get}=await fixture(t)
   const load=file=>import(pathToFileURL(join(root,file)).href)
