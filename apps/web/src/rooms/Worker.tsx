@@ -9,13 +9,13 @@ import './worker.css'
 
 type Config={externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
+type Delivery={ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
   preview:(id:string,config:Partial<Config>)=>Promise<Plan>
-  action:(id:string,action:'start'|'stop'|'accept',body:object)=>Promise<State>
+  action:(id:string,action:'start'|'stop'|'accept'|'ci-check',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
 type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>}
@@ -29,6 +29,8 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const [busy,wait]=useState(false)
   const [file,show]=useState<{name:string;text:string}>()
   const [expanded,toggle]=useState(false)
+  const panel=useRef<HTMLElement>(null)
+  const [checking,checkTask]=useState('')
   const latest=useRef(refresh)
   latest.current=refresh
   const active=state?.state==='running'||state?.state==='stopping'
@@ -119,7 +121,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const calls=plan?.queue.filter(row=>row.provider!=='saved').length??0
   const counts=Array.from(new Set(plan?.queue.map(row=>row.provider)??[])).map(name=>({name,count:plan?.queue.filter(r=>r.provider===name).length??0})).filter(x=>x.count)
   const tasks=data.tasks.filter(row=>row.project===id)
-  return <section className="worker" data-testid="worker">
+  return <section ref={panel} className="worker" data-testid="worker">
     <div className="worker-head">
       <div><strong>{t('التشغيل في الخلفية','Background work')}</strong>
         <span role="status" data-testid="worker-state">{state&&status[state.state]} {active&&state?.current} · {t('تسليمات','Deliveries')} {state?.items.length??0} · {t('طلبات آخر دفعة','Batch calls')} {state?.calls??0}</span>
@@ -255,6 +257,22 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           {entry.tier&&<small>{tiers[entry.tier]}</small>}
           <div dir="auto">{entry.summary}</div>
           {entry.ci&&<div className="smart-policy"><bdi>CI · {entry.ci} {entry.ciCode}</bdi>
+            {entry.ciLink&&<a href={entry.ciLink} target="_blank" rel="noopener noreferrer"><bdi>GitHub Actions · {entry.ciRevision} ↗</bdi></a>}
+            {entry.ciCheck&&<>
+              <small>{t('يفحص آخر تشغيل للنسخة الحالية ويسجل النتيجة. الفشل ممكن يفتح مهمة تحقيق. مفيش رفع أو إرسال للموديلات.','Checks the latest run and records evidence. Failure may open an investigation. No push or model calls.')}</small>
+              <button type="button" disabled={busy||state.occupied} data-testid={'ci-check-'+entry.id} onClick={()=>run(async()=>{
+                edit({});checkTask(entry.id)
+                try{
+                  update(await service.action(id,'ci-check',{task:entry.id,folder:entry.folder,approved:true}))
+                  await latest.current()
+                }catch{throw Error(t('راجع اكتمال الفحص وتطابق الملفات وتسجيل دخول GitHub على السيرفر.','Check run completion, matching files and GitHub login on the host.'))}
+                finally{checkTask('')}
+              })}>{checking===entry.id?t('جاري التحقق…','Checking…'):t('فحص GitHub مرة واحدة','Check GitHub once')}</button>
+              {entry.ciRepair&&<button type="button" disabled={busy||state.occupied} onClick={()=>{
+                toggle(true);selectFocus(entry.id);repair(true);edit({})
+                requestAnimationFrame(()=>panel.current?.querySelector<HTMLButtonElement>('[data-testid="ci-independent-preview"]')?.focus())
+              }}>{t('إعداد إصلاح المهمة ومراجعتها','Set up focused repair and review')}</button>}
+            </>}
             <small>{t('محاولات الإصلاح','Repair attempts')} <bdi>{entry.ciAttempts??0}/{state.retryLimit}</bdi></small>
           </div>}
           {entry.sql&&<div className="smart-policy">

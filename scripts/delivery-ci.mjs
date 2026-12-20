@@ -171,3 +171,14 @@ export function syncCI(id,task,run,get=url=>github('GET',url),logs=failedLog){
     return recordResult(data,current.t,result)
   },hooks)
 }
+
+export async function checkTracked(id,task,folder,read){
+  const input=snapshot(board(),id,task)
+  check(input.t.reason==='Review '+folder&&input.t.ci?.repo===input.slug,'Refresh tracked delivery')
+  const result=await read(input)
+  return reviseTasks(data=>{
+    const current=snapshot(data,id,task)
+    check(JSON.stringify(current)===JSON.stringify(input),'Delivery changed during check')
+    return recordResult(data,current.t,result)
+  },hooks)
+}

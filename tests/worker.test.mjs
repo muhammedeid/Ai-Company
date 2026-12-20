@@ -793,11 +793,28 @@ test('focused CI review pins Antigravity and saves independent votes after resta
   await start((await preview({limit:1,reuse:false})).ticket)
   assert.equal((await finish()).state,'complete')
   const entry=JSON.parse(readFileSync(join(root,'office/memory/private/worker-monitor.json'),'utf8')).items[0]
+  const probe={task:'T001',folder:entry.folder,approved:true}
+  assert.equal((await post('/ci-check',probe)).statusCode,409)
+  assert.equal((await post('/ci-check',{...probe,approved:false})).statusCode,403)
+  assert.equal((await post('/ci-check',{...probe,folder:'stale'})).statusCode,403)
   const options={model:'review',focus:'T001',rework:true,externalReview:true,claudeLimit:3}
   assert.equal((await post('/preview',options)).statusCode,400)
   revise(data=>{data.tasks[0].ci={repo:'owner/monitor',digest:fingerprint(entry),status:'failed',
-    action:'rework',failure:diagnose('error TS2322: synthetic')}})
+    run:321,sha:'a'.repeat(40),attempt:1,action:'rework',failure:diagnose('error TS2322: synthetic')}})
   assert.equal((await get()).items[0].ciCode,'frontend-compile')
+  const failedItem=(await get()).items[0]
+  assert.equal(failedItem.ciCheck,true)
+  assert.equal(failedItem.ciRepair,true)
+  assert.equal(failedItem.ciLink,'https://github.com/owner/monitor/actions/runs/321')
+  const {checkTracked}=await import(pathToFileURL(join(root,'scripts/delivery-ci.mjs')).href)
+  await assert.rejects(checkTracked('monitor','T001',entry.folder,async input=>{
+    revise(data=>{data.tasks[0].ci.attempt=2})
+    return {...input.t.ci,run:322,status:'passed'}
+  }),/Delivery changed/)
+  assert.equal(flow.board().tasks[0].ci.run,321)
+  const refreshed=await checkTracked('monitor','T001',entry.folder,async input=>({...input.t.ci,run:322}))
+  assert.equal(refreshed.status,'failed')
+  assert.equal((await get()).items[0].ciLink,'https://github.com/owner/monitor/actions/runs/322')
   const plan=async changes=>(await post('/preview',{...options,...changes})).json()
   assert.equal((await plan({claudeLimit:2})).queue.length,0)
   const first=await plan()
@@ -820,6 +837,8 @@ test('focused CI review pins Antigravity and saves independent votes after resta
   assert.deepEqual(item.votes.map(v=>v.provider),['agy:demo','sonnet'])
   assert.equal(item.ci,'pending')
   assert.equal(item.ciCode,undefined)
+  assert.equal(item.ciLink,undefined)
+  assert.equal(item.ciRepair,false)
   assert.equal((await post('/accept',{task:item.id,folder:item.folder,approved:true})).statusCode,409)
 })
 

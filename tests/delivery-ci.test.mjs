@@ -1,3 +1,4 @@
+import {probeOnce} from '../scripts/delivery-probe.mjs'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import test from 'node:test'
@@ -167,4 +168,19 @@ test('a newer failed or pending run invalidates earlier green evidence on the sa
   f.runs.total_count++
   f.runs.workflow_runs.push({...f.run,id:32,status:'in_progress',conclusion:null})
   assert.throws(f.check,/latest workflow/)
+})
+
+test('single CI check verifies the latest revision and never waits for an unfinished run',async()=>{
+  const f=fixture('failure','error TS2322: synthetic')
+  const input={manifest:f.manifest,slug:f.repo.full_name,files:[[f.file.path,f.file.sha]]}
+  let reads=0
+  const logs=()=>{reads++;return 'error TS2322: synthetic'}
+  f.run.status='in_progress'
+  await assert.rejects(probeOnce(input,f.get,logs),/No completed run/)
+  assert.equal(reads,0)
+  f.run.status='completed'
+  const result=await probeOnce(input,f.get,logs)
+  assert.equal(result.failure.code,'frontend-compile')
+  assert.equal(result.run,31)
+  assert.equal(reads,1)
 })

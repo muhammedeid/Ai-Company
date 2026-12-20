@@ -61,7 +61,7 @@ function direction(writable,document){
 
 export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied}){
   const {request:requestText,isPaused}=gatewayFor(app)
-  let active
+  let active,probing=false
   const tickets=new Map()
   const safe=value=>clean(value,sensitive)
   const location='/v1/worker/:id'
@@ -85,7 +85,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const {tasks,projects}=board()
     const repo=projects.find(p=>p.id===id)?.repo
     const inputs=dependencies(tasks,data.items)
-    return {...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active,items:data.items.map(item=>{
+    return {...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active||probing,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
       const {signature,files,votes,inputVersion,...entry}=item
       const stale=inputs.stale(task)
@@ -93,7 +93,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const ci=ciState(task,item,repo)
       const code=task?.ci?.failure?.code
       const ciCode=ci==='failed'&&diagnosticLesson(code)?code:undefined
-      return {...entry,stale,ci,ciCode,sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
+      const proof=task?.ci
+      const ciLink=!stale&&['failed','passed'].includes(ci)&&Number.isSafeInteger(proof?.run)&&proof.run>0&&
+        /^[\w-]+\/[\w.-]+$/.test(proof.repo)&&!['.','..'].includes(proof.repo.split('/')[1])&&
+        /^[a-f0-9]{40}$/.test(proof.sha)?'https://github.com/'+proof.repo+'/actions/runs/'+proof.run:undefined
+      const ciCheck=!!ci&&!stale&&task.status==='waiting'&&repo==='https://github.com/'+proof.repo&&task.reason==='Review '+item.folder&&!gate(id,item,repo)
+      return {...entry,stale,ci,ciCode,ciCheck,ciLink,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
     })}
   }
 
@@ -369,7 +374,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.get(location,req=>status(scope(req)))
   app.post(location+'/preview',req=>{
     const id=scope(req)
-    check(!active,409)
+    check(!active&&!probing,409)
     const options=req.body
     check(options&&Object.keys(options).sort().join()===(options.model==='review'?(options.externalReview===true?'claudeLimit,externalReview,focus,model,rework':Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
       ['antigravity','balance','callLimit','ciBenchmark','claudeLimit','drafts','limit','model','opus','recover','requireEvidence','reuse','shared'].filter(k=>!['antigravity','balance','callLimit','ciBenchmark','recover','requireEvidence'].includes(k)||Object.hasOwn(options,k)).join():'drafts,limit,model,reuse'))
@@ -382,7 +387,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
 
   app.post(location+'/start',(req,reply)=>{
     const id=scope(req)
-    check(!active&&!occupied(),409)
+    check(!active&&!probing&&!occupied(),409)
     const grant=tickets.get(req.body?.ticket)
     check(req.body?.consent===true && grant?.id===id && grant.expires>Date.now(),403)
     tickets.delete(req.body.ticket)
@@ -419,9 +424,26 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return {content}
   })
 
+  app.post(location+'/ci-check',async req=>{
+    const id=scope(req)
+    check(!active&&!probing&&!occupied(),409)
+    const {task,folder,approved}=req.body??{}
+    const entry=load(id).items.find(item=>item.id===task)
+    check(approved===true&&entry&&entry.folder===folder,403)
+    check(status(id).items.some(item=>item.id===task&&item.ciCheck),409)
+    probing=true
+    try{
+      const {checkTracked}=await import('../../../scripts/delivery-ci.mjs')
+      const {readEvidence}=await import('../../../scripts/delivery-probe.mjs')
+      await checkTracked(id,task,folder,readEvidence)
+    }catch{check(false,409)}
+    finally{probing=false}
+    return status(id)
+  })
+
   app.post(location+'/accept',req=>{
     const id=scope(req)
-    check(!active,409)
+    check(!active&&!probing,409)
     const record=load(id)
     const entry=record.items.find(e=>e.id===req.body?.task)
     check(entry&&req.body?.folder===entry.folder&&req.body?.approved===true,403)
@@ -601,5 +623,5 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       active=undefined
     }
   }
-  return ()=>!!active
+  return ()=>!!active||probing
 }
