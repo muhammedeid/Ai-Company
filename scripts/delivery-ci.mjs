@@ -122,6 +122,45 @@ export function recordResult(data,t,next){
   return next
 }
 
+// Discover only. No workflow dispatch, model calls or board edits while waiting.
+export async function waitForDelivery(slug,get,pause,current){
+  const base='repos/'+slug
+  const repo=get(base)
+  const branch=repo.default_branch
+  check(repo.full_name===slug&&repo.private===true&&!repo.archived&&/^[\w.-]+$/.test(branch)&&
+    !['.','..'].includes(branch),'Expected an active private repository')
+  const head=()=>get(base+'/git/ref/heads/'+branch).object.sha
+  const sha=head()
+  check(/^[a-f0-9]{40}$/.test(sha),'Invalid branch head')
+  const url=base+'/actions/workflows/delivery-check.yml/runs?head_sha='+sha+'&per_page=100'
+  for(let poll=0;poll<20;poll++){
+    if(poll)await pause(15000)
+    current()
+    if(poll)check(head()===sha,'Branch changed. Start a new watch.')
+    const list=get(url)
+    check(list.total_count===list.workflow_runs.length,'Incomplete workflow history')
+    const matches=list.workflow_runs.filter(r=>r.head_sha===sha&&r.head_branch===branch&&r.path===workflow&&
+      ['push','workflow_dispatch'].includes(r.event)&&r.repository?.full_name===slug)
+    check(matches.every(r=>positive(r.id)),'Invalid workflow ID')
+    const latest=matches.sort((a,b)=>b.id-a.id)[0]
+    if(!latest)continue
+    check(latest.head_repository?.full_name===slug,'Unexpected source repository')
+    if(latest.status!=='completed')continue
+    check(['success','failure'].includes(latest.conclusion),'No usable conclusion')
+    return latest.id
+  }
+  throw Error('No completed delivery run after 20 checks. No result recorded.')
+}
+
+export async function watchCI(id,task,get=url=>github('GET',url),logs=failedLog){
+  const input=snapshot(board(),id,task)
+  check(input.t.ci?.repo===input.slug,'Run ci-track first')
+  const current=()=>check(JSON.stringify(snapshot(board(),id,task))===JSON.stringify(input),'Delivery changed during watch')
+  const run=await waitForDelivery(input.slug,get,ms=>new Promise(resolve=>setTimeout(resolve,ms)),current)
+  current()
+  return syncCI(id,task,run,get,logs)
+}
+
 export function syncCI(id,task,run,get=url=>github('GET',url),logs=failedLog){
   const input=snapshot(board(),id,task)
   check(input.t.ci?.repo===input.slug,'Run ci-track first')

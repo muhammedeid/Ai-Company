@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import test from 'node:test'
-import {inspect,recordResult} from '../scripts/delivery-ci.mjs'
+import {inspect,recordResult,waitForDelivery} from '../scripts/delivery-ci.mjs'
 
 function fixture(conclusion='success',log=''){
   const slug='demo/monitor',sha='a'.repeat(40),hash='b'.repeat(40)
@@ -35,8 +35,48 @@ function fixture(conclusion='success',log=''){
   const check=()=>inspect(input,31,get,(...args)=>{logs.push(args);return log})
   const t={id:'T002',owner:'backend-developer',after:['T001'],project:'monitor',status:'waiting',ci:{repo:slug,status:'pending'}}
   const data={tasks:[t]}
-  return {runs,manifest,repo,run,job,jobs,tree,file,latest,head,blob,check,logs,data,t}
+  return {get,runs,manifest,repo,run,job,jobs,tree,file,latest,head,blob,check,logs,data,t}
 }
+
+test('watch waits for the newest matching run before verifying failure evidence',async()=>{
+  const f=fixture('failure','error TS2322: synthetic')
+  f.runs.workflow_runs.unshift({...f.run,id:30,conclusion:'success'})
+  f.runs.total_count=2
+  f.run.status='in_progress'
+  let polls=0
+  const id=await waitForDelivery(f.repo.full_name,f.get,async ms=>{
+    assert.equal(ms,15000)
+    f.run.status='completed'
+  },()=>{polls++})
+  assert.equal(id,31)
+  assert.equal(polls,2)
+  assert.equal(f.logs.length,0)
+  assert.equal(f.check().failure.code,'frontend-compile')
+})
+
+test('watch stops on a changed revision, incomplete history or untrusted source',async()=>{
+  for(const reason of ['head','delivery','history','fork','cancelled','public']){
+    const f=fixture()
+    if(reason==='history')f.runs.total_count=101
+    if(reason==='fork')f.run.head_repository={full_name:'other/monitor'}
+    if(reason==='cancelled')f.run.conclusion='cancelled'
+    if(reason==='public')f.repo.private=false
+    if(reason==='head')f.run.status='queued'
+    await assert.rejects(waitForDelivery(f.repo.full_name,f.get,async()=>{f.head.object.sha='d'.repeat(40)},()=>{
+      if(reason==='delivery')throw Error('Delivery changed')
+    }),/Branch changed|Delivery changed|Incomplete workflow|Unexpected source|No usable conclusion|active private/)
+    assert.equal(f.logs.length,0)
+  }
+})
+
+test('watch has a hard polling limit even if no run appears',async()=>{
+  const f=fixture()
+  f.runs.workflow_runs=[]
+  f.runs.total_count=0
+  let waits=0
+  await assert.rejects(waitForDelivery(f.repo.full_name,f.get,async()=>{waits++},()=>{}),/20 checks/)
+  assert.equal(waits,19)
+})
 
 test('verified success requires the exact delivery and does not approve the task or fetch logs',()=>{
   const {check,logs,t,data,manifest}=fixture()

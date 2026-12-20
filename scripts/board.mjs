@@ -1,4 +1,4 @@
-const deliveryCI=['ci-track','ci-sync'].includes(process.argv[2])?await import('./delivery-ci.mjs'):null
+const deliveryCI=['ci-track','ci-sync','ci-watch'].includes(process.argv[2])?await import('./delivery-ci.mjs'):null
 const recover=process.argv[2]==='recover'?(await import('./ci-recovery.mjs')).recover:null
 import { entry, requireThat } from './common.mjs'
 import { addTask, board, charter, describe, seed, setTask, validate } from './workflow.mjs'
@@ -6,6 +6,7 @@ import { addTask, board, charter, describe, seed, setTask, validate } from './wo
 const usage = `node scripts/board.mjs
   ci-track PROJECT TASK
   ci-sync PROJECT TASK RUN_ID
+  ci-watch PROJECT TASK
   recover PROJECT TASK
   list [PROJECT]
   preview PROJECT TEMPLATE "Brief"
@@ -16,7 +17,12 @@ const usage = `node scripts/board.mjs
   set ID waiting "Reason"
   done ID "Result and evidence"
   seed`
-entry(() => {
+if(process.argv[2]==='ci-watch'&&process.argv.length===5){
+  try{
+    const result=await deliveryCI.watchCI(process.argv[3],process.argv[4])
+    console.log('Verified',result.repo,result.run,result.status,result.action??'',result.followup??'',result.duplicate?'already recorded':'')
+  }catch(error){console.error(error.message);process.exitCode=1}
+}else entry(() => {
   const [cmd='list',...args] = process.argv.slice(2)
   const [id,state,note] = args
   if(cmd==='ci-track'&&args.length===2)return console.log(JSON.stringify(deliveryCI.track(id,state),null,2))

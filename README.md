@@ -44,6 +44,25 @@ Open **Project files** to inspect team deliveries by task and imported snapshots
 
 The private journal lives in `office/memory/private/worker-<project>.json`. Keep it with the board, rooms and generated folders. Editing delivered files in place invalidates integrity checks. Copy files into your working tree after review. The worker never executes, merges or deploys generated code.
 
+## Watch one tracked delivery
+
+For a non-SQL delivery awaiting review in a linked private GitHub repository, run
+`node scripts/board.mjs ci-track PROJECT TASK` once to require CI. This blocks
+acceptance until matching evidence passes. The command prints the manifest.
+Use your normal approved publication process to place it at `ci/delivery.json`
+alongside the exact delivered files at their original paths on the default branch.
+The repository must already have `.github/workflows/delivery-check.yml` with
+job name `verify-delivery` and step name `Verify delivery` on push or manual dispatch.
+
+After publication, with GitHub CLI signed in and the Office worker idle, run
+`node scripts/board.mjs ci-watch PROJECT TASK`. The process checks the current
+default branch revision up to 20 times with 15 seconds between checks.
+It exits after one result or a hold. A changed branch or local delivery requires a
+new watch. Stop with Ctrl+C. This is an explicit foreground command.
+It reads GitHub and can update local task evidence or add an investigation.
+It never publishes files, triggers workflows, sends prompts or accepts tasks.
+Use the dedicated migration checks for SQL migration 002.
+
 ## Review existing deliveries
 
 Reviewers give an explicit decision on the first line and evidence below. Legacy JSON votes are supported. A malformed vote leaves only that reviewer pending, without an automatic retry. The batch reports the role and reason. Select the delivery and preview pending reviews before spending another call. Findings longer than 550 characters may be excerpted for revision prompts.
