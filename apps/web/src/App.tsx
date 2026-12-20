@@ -45,7 +45,7 @@ function preference(key:string) {
 export default function App(){
  const [ar,language]=useState(()=>preference('lang')!=='en')
  const [dark,theme]=useState(()=>preference('theme')==='dark')
- const [session,set]=useState<Session>()
+ const [session,set]=useState<Session|null>()
  const t:Translate=(a,b)=>ar?a:b
  const {run,busy,feedback}=useAction(t)
  useEffect(()=>{
@@ -76,12 +76,14 @@ export default function App(){
  const code=field.value.trim()
  field.value=''
  run(async()=>{
- const client=await connect(code)
+ set(undefined)
+ const client:Client=await connect(code,()=>set(current=>current?.client===client?null:current))
  set({client,initial:await client.read()})
  })
  }}>
  <span className="seal"><Icon name="lock"/></span>
  <h1>{t('دخول المالك','Owner sign-in')}</h1>
+ {session===null&&<p role="alert" data-testid="session-expired">{t('انتهت الجلسة. سجّل الدخول برمز جديد وراجع آخر عملية قبل تكرارها.','Session expired. Sign in with a fresh code and check the last action before retrying.')}</p>}
  <p id="hint">{t('اكتب رمز الـ ٨ أرقام من نافذة التشغيل أو الصق مفتاح المالك.','Enter the 8-digit code from the launcher or paste your owner key.')}</p>
  <label>{t('رمز الدخول','Access code')}
  <input name="code" data-testid="code" type="password" dir="ltr" autoComplete="off" aria-describedby="hint" required maxLength={64} disabled={busy} placeholder="••••••••"/></label>

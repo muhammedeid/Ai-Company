@@ -45,13 +45,25 @@ export interface Client {
  update(id:string,status:Phase,note:string,tag:string):Promise<void>
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
-async function request<T>(path:string,token:string,method='GET',body?:object,tag?:string){
+async function transport<T>(path:string,token:string,method='GET',body?:object,tag?:string){
  const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}
 }
-export async function connect(code:string):Promise<Client>{
+export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
+ let expired=false
+ async function request<T>(path:string,key:string,method='GET',body?:object,tag?:string){
+   if(expired)throw Error('401')
+   try{return await transport<T>(path,key,method,body,tag)}
+   catch(error){
+     if(key&&!expired&&error instanceof Error&&error.message==='401'){
+       expired=true
+       onExpired?.()
+     }
+     throw error
+   }
+ }
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  const base=(id:string)=>'/v1/worker/'+encodeURIComponent(id)

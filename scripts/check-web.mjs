@@ -689,6 +689,14 @@ async function check(child, { code, board, sample, set, add }) {
   if(JSON.parse(readFileSync(join(dir,'office/board/tasks.json'),'utf8')).tasks.length)throw Error('Tracked seed was modified')
   await click('lang')
   await wait('remember display','localStorage.getItem("office.display.lang")==="en" && localStorage.getItem("office.display.theme")==="dark"')
+  await click('board')
+  await wait('simulate expired provider session',`(() => {
+    const real=window.fetch
+    window.fetch=(url,opts)=>url==='/v1/providers'?Promise.resolve(new Response('{}',{status:401})):real(url,opts)
+    return true
+  })()`)
+  await click('settings')
+  await wait('expired provider session returns to owner sign-in','!!el("session-expired") && !!el("code") && !el("settings") && !el("code").value')
   await page('Page.reload', {ignoreCache:true})
   await sleep(420)
   await wait('reload locks session but retains theme','!!el("code") && document.documentElement.lang==="en" && document.documentElement.dataset.theme==="dark"')
