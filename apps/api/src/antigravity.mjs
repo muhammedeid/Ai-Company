@@ -58,6 +58,37 @@ function trusted(file){
   return pinned===key
 }
 export function agyProvider(){
+  return agyHold() ? null : configuredAgy()
+}
+
+export function agyHold(){
+  if(process.env.AI_COMPANY_ENABLE_AGY!=='1')return ''
+  const reason=process.env.AI_COMPANY_AGY_HOLD
+  return ['missing','signed-out','unknown-model','login-or-cli-check-failed'].includes(reason)?reason:''
+}
+
+export async function refreshAgy(check=checkAgy,configured=configuredAgy,find=findAgy){
+  if(process.env.AI_COMPANY_ENABLE_AGY!=='1')return 'disabled'
+  let reason='login-or-cli-check-failed'
+  try{
+    const file=find()
+    const model=file&&configured()
+    if(!file)reason='missing'
+    else if(!model)reason='unknown-model'
+    else {
+      const status=await check()
+      if(status==='signed-in'&&file===find()&&model===configured()){
+        delete process.env.AI_COMPANY_AGY_HOLD
+        return status
+      }
+      if(status==='signed-out'||status==='missing')reason=status
+    }
+  }catch{ /* Keep unexpected CLI details out of the UI. */ }
+  process.env.AI_COMPANY_AGY_HOLD=reason
+  return reason
+}
+
+function configuredAgy(){
   if(process.env.AI_COMPANY_ENABLE_AGY!=='1')return null
   const file=findAgy()
   const model=process.env.AI_COMPANY_AGY_MODEL

@@ -33,3 +33,17 @@ test('routing prioritizes risk over job title and never escalates without opt-in
     assert.equal(decide(task,models,policy,2).hold,'budget')
   }
 })
+
+test('implementation with fixture-based acceptance retains implementation routing',()=>{
+  const models=['haiku','sonnet']
+  const task={owner:'frontend-developer',title:'Implement React frontend with charts and role-aware UI',acceptance:'Verify responsive screens, role-based flows and component tests against agreed fixtures.'}
+  const route=(overrides={})=>decide({...task,...overrides},models,{claudeLimit:2},0)
+  assert.deepEqual(route(),{tier:'implementation',provider:'sonnet',hold:''})
+  assert.equal(route({acceptance:'Verify RBAC with fixtures'}).tier,'critical')
+  assert.equal(route({acceptance:'Private fixtures'}).tier,'sensitive')
+  assert.equal(route({title:'Prepare React component fixtures'}).tier,'routine')
+  assert.equal(route({title:'Implement fixtures for React frontend'}).tier,'routine')
+  assert.equal(route({title:'تطوير واجهة المستخدم',acceptance:'اختبارات الوحدة'}).tier,'implementation')
+  assert.equal(route({owner:'backend-developer',title:'Build ASP.NET Core 8 backend',acceptance:'Unit tests'}).tier,'implementation')
+  assert.equal(route({owner:'qa-engineer'}).tier,'routine')
+})

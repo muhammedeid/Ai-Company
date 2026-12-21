@@ -17,7 +17,7 @@ import {Team} from './employees/Team'
 import './shell.css'
 import './scrollbars.css'
 
-function useAction(t:Translate){
+function useAction(t:Translate,signIn=false){
  const [busy,wait]=useState(false)
  const [error,fail]=useState('')
  async function run(action:()=>Promise<void>){
@@ -29,7 +29,9 @@ function useAction(t:Translate){
  const messages:Record<string,string>={
  '400':t('راجع البيانات المدخلة.','Check the fields and try again.'),
  '401':t('رمز الدخول غير صحيح أو انتهت صلاحيته.','Invalid or expired access code.'),
- '403':t('افتح الرابط المحلي من المشغّل.','Open the local URL from the launcher.'),
+ '403':signIn
+   ? t('راجع رابط التشغيل. رمز الدخول صالح لمرة واحدة خلال ٥ دقائق. لو اتستخدم أو انتهى، أعد تشغيل المكتب بعد انتهاء المهام للحصول على رمز جديد.','Check the launcher URL. Pairing codes work once within 5 minutes. If yours was used or expired, restart Office when idle for a new code.')
+   : t('افتح الرابط المحلي من المشغّل.','Open the local URL from the launcher.'),
  '409':t('راجع معرّف المشروع وحالة المهام وحد العمل المتزامن.','Conflict. Check project ID, task state and capacity.'),
  '412':t('البيانات اتغيّرت. حدّث وراجع قبل الحفظ.','Data changed. Refresh and review before saving.')}
  const feedback=(retry?:()=>void)=>busy?<p role="status">{t('جاري التحميل…','Loading…')}</p>:error?
@@ -47,7 +49,7 @@ export default function App(){
  const [dark,theme]=useState(()=>preference('theme')==='dark')
  const [session,set]=useState<Session|null>()
  const t:Translate=(a,b)=>ar?a:b
- const {run,busy,feedback}=useAction(t)
+ const {run,busy,feedback}=useAction(t,true)
  useEffect(()=>{
  document.documentElement.dir=ar?'rtl':'ltr'
  document.documentElement.lang=ar?'ar':'en'

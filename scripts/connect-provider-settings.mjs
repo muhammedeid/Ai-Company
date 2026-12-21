@@ -23,7 +23,7 @@ update('App.tsx',[
 update('dashboard/client.ts',[
  ["export interface Client {","import type {ProviderService} from '../Providers'\nexport interface Client {\n providers?:ProviderService"],
  ["path==='/v1/providers/claude/check'?45000","path.startsWith('/v1/providers/')?55000"],
- [" return {\n worker:{"," return {\n async providers(check){\n   const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check?{}:undefined)\n   return result.data\n },\n worker:{"]
+ [" return {\n worker:{"," return {\n async providers(check){\n   const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check==='antigravity'?{reconnect:check}:check?{}:undefined)\n   return result.data\n },\n worker:{"]
 ])
 update('rooms/Room.tsx',[
  ["import {useEffect,useRef,useState}", "import {RoomDefault} from '../Providers'\nimport {useContext,useEffect,useRef,useState}"],

@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { change,json,path } from '../../../scripts/common.mjs'
 import { board,validate,setTask,reviseTasks } from '../../../scripts/workflow.mjs'
 import { gatewayFor } from './chat.mjs'
-import { clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
+import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
 
 function ciState(task,item,repo){
   const ci=task?.ci
@@ -102,6 +102,24 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     })}
   }
 
+  function extension(options,entry,t,record){
+    const spec=options.extend
+    check(options.rework===false&&options.focus===entry.id&&spec&&
+      Object.keys(spec).sort().join()==='goal,paths'&&typeof spec.goal==='string'&&
+      spec.goal.trim().length>0&&spec.goal.length<=360&&safe(spec.goal))
+    check(t.owner===entry.owner&&['frontend-developer','backend-developer'].includes(t.owner))
+    check(Array.isArray(spec.paths)&&spec.paths.length>0&&spec.paths.length<=3)
+    const existing=record.items.flatMap(item=>item.files.map(f=>f.path.toLowerCase()))
+    for(const path of spec.paths){
+      check(safeName(path)&&safe(path)&&/\.(cs|csproj|js|ts|tsx|jsx|css|json|html|scss)$/i.test(path))
+      const key=path.toLowerCase()
+      check(!existing.some(p=>p===key||p.startsWith(key+'/')||key.startsWith(p+'/')))
+      existing.push(key)
+    }
+    check(entry.files.length+spec.paths.length<=12)
+    return spec
+  }
+
   function reviewPlan(id,options){
     const record=load(id)
     const queue=[],blocked=[]
@@ -115,6 +133,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       check(selectedTask?.owner==='frontend-developer'&&selectedTask.ci?.failure?.code==='frontend-compile'&&selectedTask.ci.action==='rework')
     }
     if(options.focus!==undefined)check(typeof options.focus==='string'&&record.items.some(e=>e.id===options.focus))
+    const extending=Object.hasOwn(options,'extend')
+    if(extending)check(typeof options.focus==='string'&&options.rework===false)
     const inputs=dependencies(tasks,record.items)
     for(const entry of record.items){
       if(options.focus&&entry.id!==options.focus)continue
@@ -133,8 +153,15 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         blocked.push({id:t.id,reason:'ci-limit'});continue
       }
       if(stale&&!options.rework){blocked.push({id:t.id,reason:"stale-dependencies"});continue}
+      const extend=extending?extension(options,entry,t,record):undefined
+      if(extend){
+        check(!changes&&!entry.ciAttempts&&!t.ci&&pending.length===required.length,409)
+        if((entry.extensionAttempts??0)>=json('office/company.json').maxRetries){
+          blocked.push({id:t.id,reason:'extensionLimit',provider:'sonnet',tier:'sensitive'});continue
+        }
+      }
       if(!failed&&!stale&&(!required.length||(!pending.length&&!changes)))continue
-      const roles=stale||failed?[]:[...pending]
+      const roles=extend?[t.owner]:stale||failed?[]:[...pending]
       if(options.rework&&(failed||stale||changes||pending.length)&&(entry.revisions??0)<json('office/company.json').maxRetries)roles.push(t.owner)
       if(!roles.length){blocked.push({id:t.id,reason:'rework'});continue}
       const parents=t.after.map(dep=>tasks.find(t=>t.id===dep))
@@ -161,8 +188,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       for(const role of roles){
         if(queue.length>=options.claudeLimit){blocked.push({id:t.id,reason:'budget',provider:'sonnet',tier:'sensitive'});break}
         const fix=role===t.owner
-        queue.push({id:t.id,owner:role,memory:selected(t,role,records),provider:role==='code-reviewer'?reviewer:'sonnet',tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
-          title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
+        queue.push({id:t.id,owner:role,extend,memory:selected(t,role,records),provider:role==='code-reviewer'?reviewer:'sonnet',tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
+          title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,extend,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
           fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance])})
       }
     }
@@ -196,7 +223,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     }
     const {body,refs}=checkCurrent()
     const {votes,pending,changes,signature,required}=reviewState(ctx.task,entry,tag)
-    if(row.fix&&!row.ciFix&&!row.refresh&&(!changes||pending.length))return
+    if(row.fix&&!row.extend&&!row.ciFix&&!row.refresh&&(!changes||pending.length))return
     if(!row.fix)ensure(pending.includes(row.owner),'changed')
     const findings=row.refresh?[{role:"coordinator",finding:"Prerequisite files changed or were unversioned. Reconcile every file with the current prerequisites and summarize the compatibility checks."}]:[...votes]
     if(row.ciFix)findings.push({role:"ci",finding:ctx.task.ci.failure.finding})
@@ -214,9 +241,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     }
     ensure(!isPaused(row.provider),'cooldown')
     state.current=row.id
+    if(row.extend)entry.extensionAttempts=(entry.extensionAttempts??0)+1
     if(row.ciFix)entry.ciAttempts=(entry.ciAttempts??0)+1
     state.actor=row.owner
-    roomEvent(ctx.task.owner,'handoff',(row.fix?'Revising delivery':'Assigned review to '+row.owner),row.owner)
+    roomEvent(ctx.task.owner,'handoff',(row.extend?'Adding files: '+row.extend.paths.join(', '):row.fix?'Revising delivery':'Assigned review to '+row.owner),row.owner)
     state.calls++
     persist(id,state)
     let raw
@@ -234,10 +262,22 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const staff=ctx.staff.get(row.owner)
     const output=parseFiles(raw,staff.tools.includes('Write')||staff.tools.includes('Edit'),outputGuard(row.memory,sensitive))
     if(output.files.length===1&&entry.files.length===1&&output.files[0].path==='deliverable.md'&&/\.md$/i.test(entry.files[0].path))output.files[0].path=entry.files[0].path
+    if(row.extend||entry.extended){
+      const delta=new Map(output.files.map(f=>[f.path,f]))
+      if(row.extend){
+        ensure(delta.size===row.extend.paths.length&&row.extend.paths.every(name=>delta.has(name)),'file-count')
+      }else{
+        ensure(output.files.every(f=>entry.files.some(old=>old.path===f.path)),'file-count')
+      }
+      const previous=entry.files.map((file,i)=>({path:file.path,content:readOutput(id,entry,i)}))
+      output.files=row.extend?[...previous,...output.files]:previous.map(f=>delta.get(f.path)??f)
+      ensure(output.files.reduce((sum,f)=>sum+f.content.length,0)<=24000,'limit')
+    }
     const added=output.files.filter(f=>!entry.files.some(old=>old.path===f.path))
     ensure(entry.files.every(old=>output.files.some(file=>old.path===file.path))&&
-      (!added.length||(contract(ctx.task)&&added.length===1&&added[0].path==='docs/openapi.yaml')),'file-count')
+      (row.extend||!added.length||(contract(ctx.task)&&added.length===1&&added[0].path==='docs/openapi.yaml')),'file-count')
     ensure(row.refresh||output.files.some(file=>entry.files.every((old,i)=>old.path!==file.path||readOutput(id,entry,i)!==file.content)),'unchanged')
+    if(row.extend)ensure(prompt.length+output.files.slice(entry.files.length).reduce((n,f)=>n+f.content.length+f.path.length+3,0)<47000,'limit')
     const saved=saveFiles(id,row.id,output.files)
     reviseTasks(data=>{
       const task=data.tasks.find(t=>t.id===row.id&&t.project===id)
@@ -246,7 +286,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     },{before(){},after(){}})
     // A review revision replaces the original routing decision.
     delete entry.policy
-    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:(entry.revisions??0)+1,summary:output.summary,summaryDetail:output.summaryDetail,provider:'sonnet',at:Date.now(),votes:[],signature:''})
+    if(row.extend)entry.extended=true
+    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,provider:'sonnet',at:Date.now(),votes:[],signature:''})
     persist(id,state)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder,row.owner)
   }
@@ -376,7 +417,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const id=scope(req)
     check(!active&&!probing,409)
     const options=req.body
-    check(options&&Object.keys(options).sort().join()===(options.model==='review'?(options.externalReview===true?'claudeLimit,externalReview,focus,model,rework':Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
+    check(options&&Object.keys(options).sort().join()===(options.model==='review'?(Object.hasOwn(options,'extend')?'claudeLimit,extend,focus,model,rework':options.externalReview===true?'claudeLimit,externalReview,focus,model,rework':Object.hasOwn(options,'focus')?'claudeLimit,focus,model,rework':'claudeLimit,model,rework'):options.model==='smart'?
       ['antigravity','balance','callLimit','ciBenchmark','claudeLimit','drafts','limit','model','opus','recover','requireEvidence','reuse','shared'].filter(k=>!['antigravity','balance','callLimit','ciBenchmark','recover','requireEvidence'].includes(k)||Object.hasOwn(options,k)).join():'drafts,limit,model,reuse'))
     const {queue,blocked,revision}=plan(id,options)
     const ticket=randomUUID()
@@ -417,9 +458,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.get(location+'/files/:task/:index',req=>{
     const id=scope(req)
     const entry=load(id).items.find(e=>e.id===req.params.task)
-    check(entry&&/^[0-5]$/.test(req.params.index),404)
+    const index=Number(req.params.index)
+    check(entry&&Number.isSafeInteger(index)&&index>=0&&String(index)===req.params.index&&index<entry.files.length,404)
     let content
-    try{content=readOutput(id,entry,Number(req.params.index))}catch{check(false,409)}
+    try{content=readOutput(id,entry,index)}catch{check(false,409)}
     check(safe(content),409)
     return {content}
   })

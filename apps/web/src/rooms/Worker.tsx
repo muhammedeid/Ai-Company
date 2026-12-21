@@ -7,9 +7,9 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 
-type Config={externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
-type Row={retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
+type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
+type Row={extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
+type Delivery={extensionAttempts?:number;stale?:boolean;ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
@@ -77,6 +77,11 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     fixed:t('حسب الخطة أو اختيارك','Planned or selected model')
   }
   const [focus,selectFocus]=useState('')
+  const [goal,setGoal]=useState('')
+  const [paths,setPaths]=useState('')
+  const additions=paths.split(',').map(s=>s.trim()).filter(Boolean)
+  const draft=state?.items.find(e=>e.id===focus&&!e.stale&&!e.ci&&!e.votes.length&&['backend-developer','frontend-developer'].includes(e.owner))
+  useEffect(()=>{setGoal('');setPaths('');preview(undefined);agree(false)},[focus,id])
   const [rework,repair]=useState(false)
   const name=(role:string)=>data.employees.find(e=>e.id===role)?.role??role
   const sqlLabels:Record<string,string>={
@@ -87,6 +92,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     passed:t('نجح الاختبار على نسخة 001 المقدمة','Passed with the supplied 001 baseline')
   }
   const why:Record<string,string>={
+    extensionLimit:t('وصلت لحد محاولات الاستكمال','Extension attempt limit reached'),
     'ci-limit':t('وصلنا لحد محاولات إصلاح CI','CI repair limit reached'),
     'ci-rework':t('فعّل التصحيح وعاين المهمة','Enable revision and preview the task'),
     'ci-repository':t('راجع مستودع المشروع','Check project repository'),
@@ -195,6 +201,16 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
             {focus&&<small>{t('لو المراجعين طلبوا تعديل، ممكن تحجز طلب للتصحيح وطلب لكل مراجع للنسخة الجديدة ضمن الحد.','After changes are requested, reserve one revision call plus one per reviewer within the cap.')}</small>}
             <label>{t('أقصى عدد طلبات للمراجعة','Review call limit')}<select data-testid="review-cap" value={config.claudeLimit} onChange={e=>edit({claudeLimit:Number(e.target.value)})}>{Array.from({length:17},(_,i)=><option key={i}>{i}</option>)}</select></label>
             <label className="worker-choice"><input type="checkbox" checked={rework} onChange={e=>{repair(e.target.checked);edit({})}}/>{t('اسمح لصاحب المهمة بالتعديل عند طلب تغييرات، بحد أقصى نسختين جديدتين','Allow the author to revise on request, up to two new versions')}</label>
+            {draft&&tasks.some(task=>task.id===focus&&task.status==='waiting')&&<details className="smart-policy">
+              <summary>{t('استكمال التسليم بملفات جديدة','Extend delivery with new files')} · <bdi>{draft.extensionAttempts??0}/{state.retryLimit}</bdi></summary>
+              <small>{t('طلب واحد لصاحب المهمة عبر Sonnet. الملفات الحالية والاعتماديات هتتبعت كاملة. كل محاولة بتتحسب حتى لو فشلت. النسخة الجديدة تحتاج مراجعة.','One Sonnet request to the author, including existing files and prerequisites. Failed attempts count. The new version requires fresh review.')}</small>
+              <label>{t('هدف الجزء الجديد','Scope of this addition')}<input maxLength={360} value={goal} onChange={e=>{setGoal(e.target.value);edit({})}}/></label>
+              <label>{t('من مسار لثلاثة، افصل بفاصلة إنجليزية','1–3 new paths, comma separated')}<input dir="ltr" value={paths} maxLength={362} placeholder="src/Builds.cs, tests/BuildsTests.cs" onChange={e=>{setPaths(e.target.value);edit({})}}/></label>
+              <button type="button" data-testid="extend-preview" disabled={!goal.trim()||!additions.length||additions.length>3||!config.claudeLimit||(draft.extensionAttempts??0)>=(state.retryLimit??0)} onClick={()=>run(async()=>{
+                edit({})
+                preview(await service.preview(id,{model:'review',focus,rework:false,claudeLimit:1,extend:{goal:goal.trim(),paths:additions}}))
+              })}>{t('معاينة الاستكمال فقط','Preview addition only')}</button>
+            </details>}
             <button data-testid="review-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,{model:'review',rework,claudeLimit:config.claudeLimit,...(focus?{focus}:{})}))})}>{t('معاينة المراجعات','Preview reviews')}</button>
             {focus&&rework&&state.items.some(e=>e.id===focus&&e.owner==='frontend-developer'&&e.ciCode==='frontend-compile')&&<>
               <small>{t('خيار إضافي لمهمة واحدة. Sonnet يصلح ويراجع الجودة، وAntigravity يراجع الملفات المعدلة وسياق المتطلبات. ارفع حد المراجعة إلى ٣ على الأقل.','Optional for one task. Sonnet handles revision and QA review. Antigravity reviews revised files and prerequisite context. Set the review limit to at least 3.')}</small>
@@ -214,7 +230,8 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           {Array.from(new Set(plan.queue.map(row=>row.execution.id))).map(id=>
             <ExecutionNotice key={id} id={id} t={t} batch/>)}
           {plan.queue.map((row,i)=><details key={i}>
-            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small>{row.benchmark&&<small>{t('عينة تجريبية واحدة','One synthetic sample')} <bdi>{row.benchmark.correct}/{row.benchmark.total} · {row.benchmark.ms} ms</bdi> · {t('الاختيار الأساسي','Default')} <bdi>{row.benchmark.previous}</bdi></small>}</summary>
+            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.extend?t('إضافة ملفات','Add files'):row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small>{row.benchmark&&<small>{t('عينة تجريبية واحدة','One synthetic sample')} <bdi>{row.benchmark.correct}/{row.benchmark.total} · {row.benchmark.ms} ms</bdi> · {t('الاختيار الأساسي','Default')} <bdi>{row.benchmark.previous}</bdi></small>}</summary>
+            {row.extend&&<p dir="auto">{row.extend.goal} · <bdi>{row.extend.paths.join(', ')}</bdi></p>}
             {row.workload&&<small>{t('قيد التنفيذ عبر المشاريع','Active across projects')} {row.workload.doing} · {t('مهام جديدة سابقة للمسؤول في الدفعة','Earlier new tasks for this specialist in batch')} {row.workload.queued}</small>}
             {row.retry&&<small>{t('إعادة المحاولة','Retry')} {row.retry.attempt}/{row.retry.cap} · <bdi>{row.retry.previous} → {row.provider}</bdi></small>}
             <RouteReason policy={row.policy} t={t} batch/>
@@ -236,7 +253,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           {plan.queue.some(r=>r.provider==='instinct')&&<p role="alert">{t('Instinct متصل ببوت مشترك. متبعتش أي بيانات خاصة.','Instinct uses a shared bot. Do not include private data.')}</p>}
           {!!plan.queue.length&&<>
             <label className="worker-choice"><input type="checkbox" data-testid="worker-consent" checked={confirm} onChange={e=>agree(e.target.checked)}/>
-              {plan.queue.some(r=>r.review&&r.provider.startsWith('agy:'))?t('أوافق على إرسال الملفات والسياق للمزوّدين المعروضين، بما فيها النسخة المعدلة للمراجعة. راجعت الحصتين وعطّلت الاستخدام الإضافي.','Send files and context to both listed providers, including the revised delivery for review. I checked both quotas and disabled extra usage.'):plan.queue[0]?.review?t('موافق على إرسال ملفات المهام ومتطلبات القبول وسياق الاعتماديات لـ Sonnet وتنفيذ المراجعات والتعديلات المعروضة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Send task files, criteria and prerequisite context to Sonnet for the listed reviews and revisions. I checked the quota and disabled extra usage.'):calls?t('موافق على كتابة الملفات وإرسال السياق المعروض ومقتطفات من مخرجات الاعتماديات للموديلات المحددة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Approve file creation and sending the displayed context plus prerequisite excerpts to the listed models. I checked quota and disabled extra usage.'):t('موافق على حفظ الردود المعروضة كملفات محلية.','Save the displayed replies as local files.')}</label>
+              {plan.queue[0]?.extend?t('أوافق على إرسال الملفات وسياق الاعتماديات إلى Sonnet وحفظ الإضافات المحددة في نسخة جديدة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Send files and prerequisite context to Sonnet and save the listed additions in a new revision. I checked quota and disabled extra usage.'):plan.queue.some(r=>r.review&&r.provider.startsWith('agy:'))?t('أوافق على إرسال الملفات والسياق للمزوّدين المعروضين، بما فيها النسخة المعدلة للمراجعة. راجعت الحصتين وعطّلت الاستخدام الإضافي.','Send files and context to both listed providers, including the revised delivery for review. I checked both quotas and disabled extra usage.'):plan.queue[0]?.review?t('موافق على إرسال ملفات المهام ومتطلبات القبول وسياق الاعتماديات لـ Sonnet وتنفيذ المراجعات والتعديلات المعروضة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Send task files, criteria and prerequisite context to Sonnet for the listed reviews and revisions. I checked the quota and disabled extra usage.'):calls?t('موافق على كتابة الملفات وإرسال السياق المعروض ومقتطفات من مخرجات الاعتماديات للموديلات المحددة. راجعت الحصة وعطّلت الاستخدام الإضافي.','Approve file creation and sending the displayed context plus prerequisite excerpts to the listed models. I checked quota and disabled extra usage.'):t('موافق على حفظ الردود المعروضة كملفات محلية.','Save the displayed replies as local files.')}</label>
             <button className="primary" disabled={!confirm||busy} data-testid="worker-start" onClick={()=>run(async()=>{
               update(await service.action(id,'start',{ticket:plan.ticket,consent:true}));edit({})
             })}>{t('تشغيل الدفعة','Run batch')}</button>

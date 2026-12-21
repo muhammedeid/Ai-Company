@@ -16,7 +16,7 @@ export function clean(text,sensitive){
 export function projectId(id){
   return typeof id==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(id) && !device.test(id) && id!=='company'
 }
-function safeName(name){
+export function safeName(name){
   return typeof name==='string' && name.length<=120 && ext.test(name) &&
     name.split('/').length<=6 && name.split('/').every(s=>/^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9_-]+)*$/.test(s) &&
       !device.test(s) && !/^(node_modules|bin|obj|autorun|desktop\.ini|secrets?|credentials|appsettings\.production\.json)$/i.test(s))

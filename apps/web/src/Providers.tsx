@@ -4,8 +4,8 @@ import type {Translate} from './dashboard/Projects'
 import {Icon} from './dashboard/icons'
 import './providers.css'
 
-export type Provider={circuit?:{state:'closed'|'ready'|'paused'|'probing';retryMs:number};activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
-export type ProviderService=(check:boolean)=>Promise<{providers:Provider[];history?:Observation[]}>
+export type Provider={pausedReason?:string;circuit?:{state:'closed'|'ready'|'paused'|'probing';retryMs:number};activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
+export type ProviderService=(check:boolean|'antigravity')=>Promise<{providers:Provider[];history?:Observation[]}>
 export const RoomDefault=createContext('')
 const names={instinct:'Instinct',claude:'Claude',antigravity:'Antigravity'}
 const flags={instinct:'--instinct',claude:'--claude',antigravity:'--agy="MODEL"'}
@@ -20,6 +20,7 @@ function statusText(status:string,t:Translate){
   missing:t('أداة التشغيل غير موجودة','CLI missing on host'),
   'other-auth':t('راجع نوع الحساب','Check account type'),
   'unknown-model':t('راجع اسم الموديل','Check model name'),
+  'login-or-cli-check-failed':t('تعذّر فحص تسجيل الدخول. راجع agy login --status على جهاز التشغيل.','Login check failed. Run agy login --status on the host.'),
   timeout:t('انتهت مهلة الفحص','Check timed out')
  }
  return labels[status]??t('تعذر الاتصال. راجع الإعدادات على جهاز التشغيل.','Check failed. Review the host configuration.')
@@ -36,11 +37,15 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
    service(false).then(result=>{if(active){setHistory(result.history??[]);set(result.providers);change('ready')}},()=>{if(active)change('error')})
    return ()=>{active=false}
  },[service])
- async function check(){
+ async function check(mode:true|'antigravity'=true){
    change('check')
    try{
-     const result=await service(true)
-     setHistory(result.history??[]);set(result.providers);stamp(Date.now());change('ready')
+     const result=await service(mode)
+     setHistory(result.history??[])
+     set(previous=>result.providers.map(row=>mode==='antigravity'&&row.id!=='antigravity'
+       ?previous.find(p=>p.id===row.id)??row:row))
+     if(mode===true)stamp(Date.now())
+     change('ready')
    }catch{change('error')}
  }
  const models=rows.filter(row=>row.enabled).flatMap(row=>row.models)
@@ -48,7 +53,7 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
    <div className="provider-intro">
     <div><h2 id="provider-title">{t('مزوّدو الذكاء الاصطناعي','AI Providers')}</h2>
     <p>{t('الفحص على جهاز تشغيل المكتب. لا تُرسل مهام أو ملفات.','Checks run on the Office host. No tasks or files are sent.')}</p></div>
-    <button type="button" className="primary" data-testid="provider-check" disabled={busy} onClick={check}>
+    <button type="button" className="primary" data-testid="provider-check" disabled={busy} onClick={()=>check()}>
      <Icon name="refresh"/>{phase==='check'?t('جارٍ الفحص…','Checking…'):t('فحص الاتصال','Check connections')}
     </button>
    </div>
@@ -58,8 +63,11 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
    {phase==='ready'&&!rows.length&&<p>{t('لا يوجد مزوّدون.','No providers configured.')}</p>}
    <div className="provider-list">{rows.map(row=><div key={row.id} className="provider-item">
      <div className="provider-heading"><strong dir="ltr">{names[row.id]}</strong>
-     <span data-enabled={row.enabled}>{row.enabled?t('مفعّل','Enabled'):t('متوقف','Off')}</span></div>
-     <p>{phase==='error'?t('الحالة غير متاحة','Status unavailable'):statusText(row.status,t)}</p>
+     <span data-enabled={row.enabled}>{row.pausedReason?t('متوقف مؤقتًا','Paused'):row.enabled?t('مفعّل','Enabled'):t('متوقف','Off')}</span></div>
+     <p>{phase==='error'?t('الحالة غير متاحة','Status unavailable'):statusText(row.pausedReason??row.status,t)}</p>
+     {row.id==='antigravity'&&row.pausedReason&&<button type="button" disabled={busy} onClick={()=>check('antigravity')}>
+       {t('إعادة الاتصال بـ Antigravity','Reconnect Antigravity')}
+     </button>}
      {phase==='ready'&&row.circuit&&row.circuit.state!=='closed'&&<p role="status">
        {row.circuit.state==='paused'?t('وقت الفحص، المزوّد متوقف مؤقتًا. الثواني المتبقية','Paused at last check. Seconds remaining')+' '+Math.ceil(row.circuit.retryMs/1000):
         row.circuit.state==='probing'?t('طلب الاستعادة قيد التنفيذ','Recovery request in progress'):

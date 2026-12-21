@@ -31,6 +31,7 @@ function run(file, args, options, input) {
   return new Promise((resolve, reject) => {
     const child = execFile(file, args, options, (err, stdout, stderr) => {
       stdout = stdout.trim()
+      if (err?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return reject(new CheckFailure('output-buffer-limit'))
       if (err?.killed) return reject(new CheckFailure('timeout'))
       if (err && typeof err.code === 'string') return reject(new CheckFailure('launch-failed'))
       if (err) {
@@ -53,6 +54,35 @@ function run(file, args, options, input) {
     if (input) child.stdin?.end(input)
     else child.stdin?.end()
   })
+}
+
+// Local diagnostic wrapper. Report fixed categories only, never command output or input.
+export function observeClaude(report, execute=run) {
+  return async (file,args,options,input)=>{
+    const phase=args.includes('auth')?'login':'request'
+    let value
+    try {
+      value=await execute(file,args,options,input)
+    } catch (err) {
+      const reason=err instanceof CheckFailure ? err.message : 'unavailable'
+      report(phase,reason)
+      throw err
+    }
+    let reason='ok'
+    if(phase==='login'){
+      if(value?.loggedIn===false)reason='signed-out'
+      else if(value?.loggedIn!==true)reason='invalid-response'
+      else if(value.authMethod!=='claude.ai')reason='other-auth'
+    }else if(value?.type!=='result'||value.subtype!=='success'||value.is_error!==false){
+      reason='unsuccessful-result'
+    }else if(typeof value.result!=='string'||!value.result.trim()){
+      reason='empty-result'
+    }else if(value.result.length>8000){
+      reason='result-too-long'
+    }
+    report(phase,reason)
+    return value
+  }
 }
 
 async function inWorkspace(action) {

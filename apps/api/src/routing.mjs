@@ -10,6 +10,9 @@ export function classify(task){
     /\b(migrations?|deploy\w*|rollback|recovery|permissions?|payments?|infrastructure|integration|schema|privacy|tokens?|passwords?|ci\/cd)\b|ترحيل|استرجاع|نشر|تكامل|خصوصية|الدفع/i.test(text))return 'sensitive'
   if(['business-analyst','project-manager','ui-ux-designer'].includes(task.owner) ||
     /\b(requirements?|srs|scope|design|strategy|decisions?)\b|متطلبات|تصميم|تحليل/i.test(text))return 'planning'
+  // Implementation titles keep their tier when acceptance mentions test fixtures.
+  if(['frontend-developer','backend-developer'].includes(task.owner) &&
+    /^(?:implement|build|develop)\s+(?:the\s+|a\s+|an\s+)?(?:react\s+|asp\.net(?:\s+core)?(?:\s+\d+(?:\.\d+)?)?\s+)?(?:frontend|backend|web api|dashboard|application)\b|^(?:تنفيذ|تطوير|بناء)\s+(?:ال)?(?:واجهة|واجهات|تطبيق|خدمة)(?:\s|$)/i.test(String(task.title??'').normalize('NFKC').trim()))return 'implementation'
   if(['technical-writer','qa-engineer'].includes(task.owner) ||
     /\b(docs?|readme|formatting|typos?|fixtures?|mock data|unit tests?|css|copywriting)\b|توثيق|تنسيق|اختبارات الوحدة/i.test(text))return 'routine'
   return 'implementation'

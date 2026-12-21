@@ -69,7 +69,7 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
  const base=(id:string)=>'/v1/worker/'+encodeURIComponent(id)
  return {
  async providers(check){
-   const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check?{}:undefined)
+   const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check==='antigravity'?{reconnect:check}:check?{}:undefined)
    return result.data
  },
  worker:{

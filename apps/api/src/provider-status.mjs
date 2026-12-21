@@ -1,6 +1,6 @@
 import {history} from './benchmark-history.mjs'
 import { claudeModel, checkClaudeLogin } from './claude.mjs'
-import { agyProvider, checkAgy } from './antigravity.mjs'
+import { agyProvider, checkAgy, agyHold, refreshAgy } from './antigravity.mjs'
 
 const statuses = new Set([
   'disabled','missing','signed-in','signed-out','other-auth','selectable','unknown-model',
@@ -19,7 +19,8 @@ export function registerProviderStatus(app,{check,sensitive,transport,key,creden
     return [
       {id:'claude',enabled:process.env.AI_COMPANY_ENABLE_CLAUDE==='1',models:claude},
       {id:'instinct',enabled:instinct,models:instinct?['instinct']:[]},
-      {id:'antigravity',enabled:process.env.AI_COMPANY_ENABLE_AGY==='1',
+      {id:'antigravity',enabled:process.env.AI_COMPANY_ENABLE_AGY==='1'&&!agyHold(),
+        ...(agyHold()?{pausedReason:agyHold()}:{}),
         models:google && !sensitive(google) && !credentials.test(google)?[google]:[]}
     ]
   }
@@ -37,12 +38,16 @@ export function registerProviderStatus(app,{check,sensitive,transport,key,creden
   }
   app.get('/v1/providers',async()=>({history,providers:configured().map(p=>({...p,activity:snapshot(p.id),circuit:circuit(p.id),status:'unchecked'}))}))
   app.post('/v1/providers/check',{bodyLimit:32},async req=>{
-    check(req.body && typeof req.body==='object' && !Array.isArray(req.body) && !Object.keys(req.body).length)
+    const reconnect=req.body?.reconnect==='antigravity'
+    check(req.body && typeof req.body==='object' && !Array.isArray(req.body) && Object.keys(req.body).length===(reconnect?1:0))
+    if(reconnect)check(Boolean(agyHold()),409)
     check(!busy,409)
     busy=true
     try {
+      const result=reconnect?await refreshAgy():'unchecked'
       const providers=await Promise.all(configured().map(async p=>{
-        const status=await diagnose(p)
+        const status=reconnect?(p.id==='antigravity'?result:'unchecked'):await diagnose(p)
+        if(status==='unchecked')return {...p,activity:snapshot(p.id),circuit:circuit(p.id),status}
         return {...p,activity:snapshot(p.id),circuit:circuit(p.id),status:statuses.has(status)?status:'unavailable'}
       }))
       return {providers,history}

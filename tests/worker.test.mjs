@@ -78,6 +78,21 @@ async function fixture(t){
   return {gateway,activity,flow,root,calls,get,post,start,finish,seed,preview,behavior,reopen:async()=>{await api.close();api=open()}}
 }
 
+test('extended delivery viewer reads file seven and rejects invalid indices',async t=>{
+  const {root,get,calls}=await fixture(t)
+  const {saveFiles}=await import(pathToFileURL(join(root,'apps/api/src/artifacts.mjs')).href)
+  const files=Array.from({length:7},(_,i)=>({path:'docs/note'+i+'.md',content:'Note '+i}))
+  const entry={id:'T001',...saveFiles('monitor','T001',files)}
+  writeFileSync(join(root,'office/memory/private/worker-monitor.json'),JSON.stringify({state:'idle',items:[entry],queue:[],calls:0}))
+  assert.equal((await get('/files/T001/6')).content,'Note 6')
+  for(const i of ['7','06','-1','6.0','6e0','99999999999999999999']){
+    assert.equal((await get('/files/T001/'+i)).error.code,'missing')
+  }
+  writeFileSync(join(root,entry.folder,'docs/note6.md'),'changed')
+  assert.equal((await get('/files/T001/6')).content,undefined)
+  assert.equal(calls.length,0)
+})
+
 test('waiting kickoff allows only explicit local reuse of the original reply',async t=>{
   const {flow,root,calls,preview,start,finish}=await fixture(t)
   const file=join(root,'office/memory/private/room-monitor-T001.json')
@@ -881,4 +896,57 @@ test('reviewed SQL files require passing evidence for this exact revision and a 
   assert.equal(await accept(),409)
   write('verified',fingerprint(entry))
   assert.equal(await accept(),200)
+})
+
+test('focused additions preserve files, require new reviews and reserve failed calls across restart',async t=>{
+  const {flow,root,behavior,preview,start,finish,post,get,reopen,calls}=await fixture(t)
+  flow.reviseTasks(data=>{
+    Object.assign(data.tasks[0],{owner:'frontend-developer',status:'todo',title:'Implement React frontend'})
+  },{before(){},after(){}})
+  const initial=Array.from({length:6},(_,i)=>({path:'src/part'+i+'.js',content:'export const n = '+i}))
+  behavior.respond=async()=>({summary:'First draft',files:initial})
+  await start((await preview({limit:1,reuse:false})).ticket)
+  const first=(await finish()).items[0]
+  const spec={goal:'Add duration chart',paths:['src/Duration.jsx']}
+  const opts={model:'review',focus:'T001',rework:false,claudeLimit:1,extend:spec}
+  const plan=async changes=>post('/preview',{...opts,...changes})
+  for(const path of ['src/PART0.js','src/part1.js/file.ts','../test.js','db/test.sql','.env']){
+    assert.equal((await plan({extend:{...spec,paths:[path]}})).statusCode,400,path)
+  }
+  assert.equal((await plan({rework:true})).statusCode,400)
+  assert.equal((await plan({claudeLimit:0})).json().queue.length,0)
+  const ticket=(await plan()).json()
+  assert.deepEqual(ticket.queue.map(q=>q.provider),['sonnet'])
+  assert.deepEqual(ticket.queue[0].extend,spec)
+  assert.equal((await post('/start',{ticket:ticket.ticket,consent:false})).statusCode,403)
+  assert.equal(calls.length,1)
+  behavior.respond=async()=>({summary:'Duration',files:[{path:spec.paths[0],content:'export const Duration = () => null'}]})
+  assert.equal((await start(ticket.ticket)).statusCode,202)
+  const saved=await finish()
+  assert.equal(saved.state,'complete',saved.error)
+  assert.equal(saved.calls,1)
+  assert.match(calls.at(-1),/Add duration chart/)
+  assert.match(calls.at(-1),/src\/part5.js/)
+  const item=saved.items[0]
+  assert.notEqual(item.folder,first.folder)
+  assert.equal(item.extensionAttempts,1)
+  assert.equal(item.files.length,7)
+  assert.equal(item.revisions,0)
+  assert.equal((await post('/accept',{task:'T001',folder:item.folder,approved:true})).statusCode,409)
+  for(const f of initial)for(const folder of [item.folder,first.folder])
+    assert.equal(readFileSync(join(root,folder,f.path),'utf8'),f.content)
+  await reopen()
+  const next={extend:{goal:'Add filter',paths:['src/Filter.jsx']}}
+  behavior.respond=async()=>({summary:'Wrong path',files:[initial[0]]})
+  await start((await plan(next)).json().ticket)
+  const failed=await finish()
+  assert.equal(failed.state,'failed')
+  assert.equal(failed.items[0].folder,item.folder)
+  await reopen()
+  const blocked=(await plan(next)).json()
+  assert.equal(blocked.queue.length,0)
+  assert.equal(blocked.blocked[0].reason,'extensionLimit')
+  assert.equal(calls.length,3)
+  assert.equal((await get()).items[0].extensionAttempts,2)
+  assert.equal(flow.board().tasks[0].status,'waiting')
 })

@@ -4,6 +4,7 @@ import { entry, requireThat } from './common.mjs'
 import { addTask, board, charter, describe, seed, setTask, validate } from './workflow.mjs'
 
 const usage = `node scripts/board.mjs
+  local-review PROJECT TASK PACK_FOLDER SHA256 preview|apply
   ci-track PROJECT TASK
   ci-sync PROJECT TASK RUN_ID
   ci-watch PROJECT TASK
@@ -17,7 +18,10 @@ const usage = `node scripts/board.mjs
   set ID waiting "Reason"
   done ID "Result and evidence"
   seed`
-if(process.argv[2]==='ci-watch'&&process.argv.length===5){
+if(process.argv[2]==='local-review'&&process.argv.length===8){
+  const {localReview}=await import('./local-review.mjs')
+  entry(()=>console.log(JSON.stringify(localReview(...process.argv.slice(3)),null,2)))
+}else if(process.argv[2]==='ci-watch'&&process.argv.length===5){
   try{
     const result=await deliveryCI.watchCI(process.argv[3],process.argv[4])
     console.log('Verified',result.repo,result.run,result.status,result.action??'',result.followup??'',result.duplicate?'already recorded':'')

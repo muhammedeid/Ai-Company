@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {dirname,join} from 'node:path'
 import {path,root} from './common.mjs'
 import {providerChecks} from './provider-checks.mjs'
-import {agyProvider,checkAgy,findAgy} from '../apps/api/src/antigravity.mjs'
+import {refreshAgy} from '../apps/api/src/antigravity.mjs'
 
 import {launchArgs,saveProfile} from './provider-profile.mjs'
 
@@ -48,8 +48,9 @@ if(args.includes('--start')){
   for(const file of ['rooms.mjs','chat.mjs','worker.mjs','routing.mjs']){
     if(!readFileSync(path('apps/api/src/'+file),'utf8').startsWith('// Office Antigravity integration v1'))throw Error('Run --setup first')
   }
-  if(process.env.AI_COMPANY_ENABLE_AGY==='1'&&(!agyProvider()||await checkAgy()!=='signed-in')){
-    throw Error(findAgy()?'Check agy login --status and the selected model':'Missing native agy. Configure AI_COMPANY_AGY_PATH.')
+  if(process.env.AI_COMPANY_ENABLE_AGY==='1'){
+    const status=await refreshAgy()
+    if(status!=='signed-in')console.warn('Antigravity paused |',status,'| Office will continue. Reconnect in Settings after fixing the host.')
   }
   if(args.includes('--instinct'))process.env.AI_COMPANY_ENABLE_INSTINCT='1'
   run(path('apps/api/src/office.mjs'),args.includes('--claude')?['--claude']:[])
