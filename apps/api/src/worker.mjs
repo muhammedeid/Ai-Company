@@ -539,13 +539,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         const current=()=>{
           ensure(!job.cancelled,'stopped')
           const tasks=board().tasks
-          for(const dep of item.after){
-            const parent=tasks.find(t=>t.project===id&&t.id===dep)
-            ensure(parent&&tag(parent)===job.expected.get(dep),'changed')
-            const entry=state.items.find(e=>e.id===dep)
-            if(entry)for(const [index] of entry.files.entries())readOutput(id,entry,index)
-          }
           const s=context(item.id)
+          if(item.after.length)dependencies(tasks,state.items).verify(s.task,parent=>{
+            ensure(tag(parent)===job.expected.get(parent.id),'changed')
+          })
           confirmMemory(s.task,item)
           const employee=s.staff.get(s.task.owner)
           ensure(!s.archived&&s.task.project===id&&employee?.active&&

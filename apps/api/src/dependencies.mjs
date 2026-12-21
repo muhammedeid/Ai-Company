@@ -34,11 +34,24 @@ export function dependencies(tasks,items){
       return outdated
     }catch{return true}
   }
-  function verify(t){
-    version(t)
-    for(const id of t.after){
-      const parent=receipts.get(id)
-      parent?.files.forEach((_,i)=>readOutput(t.project,parent,i))
+  function verify(t,checkParent=()=>{}){
+    // Walk fresh on each check. A shared ancestor only needs one read per walk.
+    const seen=new Set([t.id])
+    const pending=[t]
+    while(pending.length){
+      const node=pending.pop()
+      const current=version(node)
+      const receipt=receipts.get(node.id)
+      if(node!==t&&receipt?.inputVersion!==undefined&&receipt.inputVersion!==current)throw Error('changed')
+      for(const id of node.after){
+        if(seen.has(id))continue
+        seen.add(id)
+        const parent=byId.get(id)
+        checkParent(parent)
+        const entry=receipts.get(id)
+        entry?.files.forEach((_,i)=>readOutput(t.project,entry,i))
+        pending.push(parent)
+      }
     }
   }
   return {version,stale,verify}
