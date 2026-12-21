@@ -6,6 +6,7 @@ import {useEffect,useRef,useState} from 'react'
 import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
+import {executionPlan} from './execution-plan.mjs'
 
 type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
@@ -124,8 +125,9 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     storage:t('راجع مساحة القرص وصلاحيات المجلد','Check disk and folder permissions'),
     changed:t('المهمة أو الغرفة اتغيّرت','Room or task changed'),limit:t('السياق أكبر من الحد','Context too large')
   }
-  const calls=plan?.queue.filter(row=>row.provider!=='saved').length??0
-  const counts=Array.from(new Set(plan?.queue.map(row=>row.provider)??[])).map(name=>({name,count:plan?.queue.filter(r=>r.provider===name).length??0})).filter(x=>x.count)
+  const schedule=plan?executionPlan(plan.queue):null
+  const calls=schedule?.calls??plan?.queue.filter(row=>row.provider!=='saved').length??0
+  const counts=schedule?.providers??[]
   const tasks=data.tasks.filter(row=>row.project===id)
   return <section ref={panel} className="worker" data-testid="worker">
     <div className="worker-head">
@@ -224,13 +226,28 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
         </fieldset>
         {state?.occupied&&<p>{t('في مشروع تاني شغّال.','Another project is running.')}</p>}
         {plan&&<div className="worker-list">
-          <strong data-testid="worker-count">{t('مهام','Tasks')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
+          {schedule&&schedule.steps.length>0&&<section className="smart-policy" data-testid="execution-plan"
+            data-calls={schedule.calls} data-saved={schedule.saved}>
+            <strong>{t('خطة التنفيذ','Execution plan')}</strong>
+            <div>{t('المهام','Tasks')} {schedule.tasks} · {t('الخطوات','Steps')} {schedule.steps.length} · {t('ردود محفوظة','Saved replies')} {schedule.saved}</div>
+            <small>{t('بعد موافقتك هتتنفذ الخطوات بالترتيب. قبول التسليم قرار منفصل.','Steps run in order after consent. Delivery acceptance is separate.')}</small>
+            {schedule.independent.length>0&&<small>
+              {t('مجموعات خطوات مستقلة حسب الاعتماديات والمسؤولين فقط. التنفيذ متسلسل.','Independent by prerequisite and assignee only. Execution remains sequential.')}
+              {schedule.independent.map(group=><bdi key={group[0]}> [{group.join(', ')}]</bdi>)}
+            </small>}
+          </section>}
+          {!schedule&&plan.queue.length>0&&<p role="alert">{t('الترتيب غير متوافق مع الاعتماديات. راجع المعاينة.','Prerequisites are out of order. Review the preview.')}</p>}
+          <strong data-testid="worker-count">{t('خطوات','Steps')} {plan.queue.length} · {t('طلبات بحد أقصى','Maximum calls')} {calls}</strong>
           <div className="route-counts">{counts.map(c=><bdi key={c.name}>{c.name} × {c.count}</bdi>)}</div>
           {plan.limits&&<small data-testid="worker-limits">{t('كل الطلبات','All calls')} <bdi>{calls}/{plan.limits.all}</bdi> · <bdi>Claude {plan.queue.filter(row=>['sonnet','haiku','opus'].includes(row.provider)).length}/{plan.limits.claude}</bdi> · {t('ردود محفوظة','Saved replies')} {plan.queue.length-calls}</small>}
           {Array.from(new Set(plan.queue.map(row=>row.execution.id))).map(id=>
             <ExecutionNotice key={id} id={id} t={t} batch/>)}
           {plan.queue.map((row,i)=><details key={i}>
-            <summary><bdi>{row.id} · {row.owner} · {row.provider}</bdi> — {row.title}<small data-testid={'why-'+row.id}>{row.extend?t('إضافة ملفات','Add files'):row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small>{row.benchmark&&<small>{t('عينة تجريبية واحدة','One synthetic sample')} <bdi>{row.benchmark.correct}/{row.benchmark.total} · {row.benchmark.ms} ms</bdi> · {t('الاختيار الأساسي','Default')} <bdi>{row.benchmark.previous}</bdi></small>}</summary>
+            <summary><bdi>{i+1}. {row.id} · {row.owner} · {row.provider}</bdi> — {row.title}
+              {schedule&&<small data-testid={'plan-step-'+i}>
+                {schedule.steps[i].waits.length>0?<>{t('بعد الخطوات','After steps')} <bdi>{schedule.steps[i].waits.join(', ')}</bdi></>:t('مفيش خطوة سابقة مطلوبة في الدفعة','No prerequisite step in this batch')}
+                {schedule.steps[i].inputs.length>0&&<> · {t('مدخلات سابقة','Prior inputs')} <bdi>{schedule.steps[i].inputs.join(', ')}</bdi></>}
+              </small>}<small data-testid={'why-'+row.id}>{row.extend?t('إضافة ملفات','Add files'):row.review?(row.recheck?t('مراجعة النسخة المعدلة','Review revised files'):row.fix?t("تصحيح عند الحاجة","Revision if requested"):t("مراجعة مستقلة","Independent review")):tiers[row.tier??"fixed"]}</small>{row.benchmark&&<small>{t('عينة تجريبية واحدة','One synthetic sample')} <bdi>{row.benchmark.correct}/{row.benchmark.total} · {row.benchmark.ms} ms</bdi> · {t('الاختيار الأساسي','Default')} <bdi>{row.benchmark.previous}</bdi></small>}</summary>
             {row.extend&&<p dir="auto">{row.extend.goal} · <bdi>{row.extend.paths.join(', ')}</bdi></p>}
             {row.workload&&<small>{t('قيد التنفيذ عبر المشاريع','Active across projects')} {row.workload.doing} · {t('مهام جديدة سابقة للمسؤول في الدفعة','Earlier new tasks for this specialist in batch')} {row.workload.queued}</small>}
             {row.retry&&<small>{t('إعادة المحاولة','Retry')} {row.retry.attempt}/{row.retry.cap} · <bdi>{row.retry.previous} → {row.provider}</bdi></small>}

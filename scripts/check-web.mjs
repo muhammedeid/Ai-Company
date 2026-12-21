@@ -466,7 +466,15 @@ async function check(child, { code, board, sample, set, add }) {
   await fill('worker-cap','0')
   await fill('worker-limit','1')
   await click('worker-preview')
-  await wait('no call reuse','el("worker-count")?.textContent.includes("0")')
+  await wait('preview has one local step and no dispatch',`(() => {
+    const plan=el('execution-plan')
+    return plan?.dataset.calls==='0' && plan.dataset.saved==='1'
+      && el('plan-step-0')?.closest('summary')?.textContent.includes('${planned[0].id}')
+      && !el('plan-step-1') && el('worker-consent')?.checked===false && el('worker-start')?.disabled
+  })()`)
+  await viewport(320,640)
+  await wait('execution plan fits phone','el("execution-plan").scrollWidth<=el("execution-plan").clientWidth+1')
+  await viewport(1360)
   await click('worker-consent')
   await click('worker-start')
   await wait('analyst file','!!el("delivery-'+planned[0].id+'")')
@@ -488,8 +496,13 @@ async function check(child, { code, board, sample, set, add }) {
   })()`)
   const reportReady=`(() => {
     const panel=el('ceo-decisions')
+    const suggestion=panel?.querySelector('article')
+    const arabic=document.documentElement.dir==='rtl'
     return panel?.open && panel.querySelector('.decision-metrics b')?.textContent==='0'
-      && panel.querySelector('article')?.textContent.includes('${planned[0].id}')
+      && suggestion?.querySelector('strong')?.textContent===(arabic?'الخطوة المقترحة':'Suggested next step')
+      && suggestion.querySelector('button bdi')?.textContent==='${planned[0].id}'
+      && suggestion.querySelector('span')?.textContent===(arabic?'راجع الملفات قبل قرار القبول':'Inspect files before deciding on acceptance')
+      && suggestion.querySelectorAll('button').length===1
       && !panel.textContent.includes('Which users')
   })()`
   await wait('saved delivery with zero new calls and no reply body',reportReady)
@@ -498,6 +511,7 @@ async function check(child, { code, board, sample, set, add }) {
     await wait('CEO report direction '+direction,'document.documentElement.dir==="'+direction+'"')
     await wait('retained CEO report',reportReady)
     await viewport(320,640)
+    await wait('owner suggestion retained on phone',reportReady)
     await wait('CEO report fits phone','el("ceo-decisions").scrollWidth<=el("ceo-decisions").clientWidth+1')
     await viewport(1360)
     await click('lang')
@@ -506,6 +520,7 @@ async function check(child, { code, board, sample, set, add }) {
   await evaluate('el("ceo-decisions").querySelector("select").value="demo"')
   await evaluate('el("ceo-decisions").querySelector("select").dispatchEvent(new Event("change",{bubbles:true}))')
   await wait('switch clears previous project deliveries',`!!el("ceo-decisions")?.querySelector(".decision-metrics") && !el("ceo-decisions").textContent.includes('${planned[0].id}')`)
+  if(board().tasks.find(t=>t.id===planned[0].id)?.status!=='waiting')throw Error('CEO suggestion changed task state')
   await click('board')
   await click('task-'+planned[0].id)
   await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')
