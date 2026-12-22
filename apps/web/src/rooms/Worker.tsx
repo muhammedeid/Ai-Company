@@ -25,6 +25,9 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const [config,set]=useState<Config>({model:'smart',shared:false,opus:false,claudeLimit:2,limit:3,reuse:true,drafts:false})
   const [state,update]=useState<State>()
   const [plan,preview]=useState<Plan>()
+  const visit=useRef(0)
+  useEffect(()=>()=>{visit.current++},[id])
+  const [handoff,notice]=useState<'ready'|'empty'|'failed'|'refresh'|''>('')
   const [confirm,agree]=useState(false)
   const [error,fail]=useState('')
   const [busy,wait]=useState(false)
@@ -56,10 +59,10 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     if(!busy)void poll()
     return ()=>{alive=false;clearTimeout(timer)}
   },[id,service,busy])
-  function edit(next:Partial<Config>){set({...config,...next});preview(undefined);agree(false)}
+  function edit(next:Partial<Config>){notice('');set({...config,...next});preview(undefined);agree(false)}
   async function run(fn:()=>Promise<void>){
     if(busy)return
-    wait(true);fail('')
+    wait(true);fail('');notice('')
     try{await fn()}catch(e){fail(e instanceof Error?e.message:'error');edit({})}
     finally{wait(false)}
   }
@@ -82,7 +85,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const [paths,setPaths]=useState('')
   const additions=paths.split(',').map(s=>s.trim()).filter(Boolean)
   const draft=state?.items.find(e=>e.id===focus&&!e.stale&&!e.ci&&!e.votes.length&&['backend-developer','frontend-developer'].includes(e.owner))
-  useEffect(()=>{setGoal('');setPaths('');preview(undefined);agree(false)},[focus,id])
+  useEffect(()=>{notice('');setGoal('');setPaths('');preview(undefined);agree(false)},[focus,id])
   const [rework,repair]=useState(false)
   const name=(role:string)=>data.employees.find(e=>e.id===role)?.role??role
   const sqlLabels:Record<string,string>={
@@ -128,6 +131,27 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const schedule=plan?executionPlan(plan.queue):null
   const calls=schedule?.calls??plan?.queue.filter(row=>row.provider!=='saved').length??0
   const counts=schedule?.providers??[]
+  function batchOptions():Partial<Config>{
+    return config.model==='smart'?config:{model:config.model,limit:config.limit,drafts:config.drafts,reuse:config.reuse}
+  }
+  async function acceptDelivery(entry:Delivery,prepare:boolean){
+    const token=visit.current
+    const options=batchOptions()
+    edit({})
+    const accepted=await service.action(id,'accept',{task:entry.id,folder:entry.folder,approved:true})
+    if(token!==visit.current)return
+    update(accepted)
+    try{await latest.current()}catch{if(token===visit.current)notice('refresh');return}
+    if(!prepare||token!==visit.current)return
+    try{
+      const next=await service.preview(id,options)
+      if(token!==visit.current)return
+      agree(false)
+      preview(next)
+      notice(next.queue.length?'ready':'empty')
+    }catch{if(token!==visit.current)return;notice('failed')}
+    requestAnimationFrame(()=>panel.current?.querySelector<HTMLElement>('[data-testid="handoff-status"]')?.focus())
+  }
   const tasks=data.tasks.filter(row=>row.project===id)
   return <section ref={panel} className="worker" data-testid="worker">
     <div className="worker-head">
@@ -192,7 +216,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
                 {t('معاينة إعادة المحاولة لمهمة واحدة','Preview single-task retry')}</button>}
             </div>
           })}
-          <button data-testid="worker-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,config.model==='smart'?config:{model:config.model,limit:config.limit,drafts:config.drafts,reuse:config.reuse}))})}>{t('معاينة الدفعة','Preview batch')}</button>
+          <button data-testid="worker-preview" onClick={()=>run(async()=>{agree(false);preview(await service.preview(id,batchOptions()))})}>{t('معاينة الدفعة','Preview batch')}</button>
           {state?.items.some(e=>e.required.length>0&&tasks.some(task=>task.id===e.id&&task.status==='waiting'))&&<div className="smart-policy">
             <strong>{t('مراجعة الفريق','Team review')} · Sonnet</strong>
             <small>{t('الحد للمراجعة والتصحيح مع بعض. هيتم إرسال الملفات كاملة وسياق من المتطلبات السابقة.','Shared cap for reviews and revisions. Sends full delivery files and prerequisite context.')}</small>
@@ -225,6 +249,12 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           </div>}
         </fieldset>
         {state?.occupied&&<p>{t('في مشروع تاني شغّال.','Another project is running.')}</p>}
+        {handoff&&<p role="status" tabIndex={-1} data-testid="handoff-status" data-result={handoff}>
+          {handoff==='ready'?t('تم الاعتماد. راجع الدفعة التالية قبل الموافقة على تشغيلها.','Accepted. Review the next batch before approving a new run.'):
+           handoff==='empty'?t('تم الاعتماد. لا توجد خطوات جاهزة بالإعدادات الحالية.','Accepted. No steps are ready with these settings.'):
+           handoff==='refresh'?t('تم الاعتماد. حدّث اللوحة قبل المتابعة.','Accepted. Refresh the board before continuing.'):
+           t('تم الاعتماد. المعاينة لم تكتمل. أعد المعاينة فقط.','Accepted. Preview failed. Retry only the preview.')}
+        </p>}
         {plan&&<div className="worker-list">
           {schedule&&schedule.steps.length>0&&<section className="smart-policy" data-testid="execution-plan"
             data-calls={schedule.calls} data-saved={schedule.saved}>
@@ -329,9 +359,11 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>
           {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}/>}
-          {task?.status==='waiting'&&<button disabled={busy||!ready||state.occupied} data-testid={'accept-'+entry.id} onClick={()=>run(async()=>{
-            update(await service.action(id,'accept',{task:entry.id,folder:entry.folder,approved:true}));await latest.current();edit({})
-          })}>{!ciReady?t('مستني نجاح CI للنسخة دي','Waiting for CI on this revision'):!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):!tested?t('مستني اختبار SQL','Waiting for SQL evidence'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
+          {task?.status==='waiting'&&<button disabled={busy||!ready||state.occupied} data-testid={'accept-'+entry.id} onClick={()=>run(()=>acceptDelivery(entry,false))}>{!ciReady?t('مستني نجاح CI للنسخة دي','Waiting for CI on this revision'):!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):!tested?t('مستني اختبار SQL','Waiting for SQL evidence'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
+          {expanded&&ready&&<button type="button" disabled={busy||state.occupied} data-testid={'accept-preview-'+entry.id}
+            onClick={()=>run(()=>acceptDelivery(entry,true))}>
+            {t('اعتماد التسليم ومعاينة الدفعة التالية فقط','Accept delivery and preview next batch only')}
+          </button>}
         </details></article>
       })}
     </>}

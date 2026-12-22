@@ -524,7 +524,17 @@ async function check(child, { code, board, sample, set, add }) {
   await click('board')
   await click('task-'+planned[0].id)
   await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')
-  await dismiss()
+  await click('task-room')
+  await wait('return to accepted draft room','!!el("worker-toggle")')
+  await click('worker-toggle')
+  await wait('handoff option available','!!el("accept-preview-'+planned[0].id+'") && !el("accept-preview-'+planned[0].id+'").disabled')
+  await click('accept-preview-'+planned[0].id)
+  await wait('next batch preview needs fresh consent',`el("handoff-status")?.dataset.result==="ready" &&
+    !!el("execution-plan") && el("worker-consent")?.checked===false && el("worker-start")?.disabled`)
+  const afterAccept=board().tasks.filter(task=>task.project==='shipping')
+  if(afterAccept.find(t=>t.id===planned[0].id)?.status!=='done' ||
+    afterAccept.some(t=>t.id!==planned[0].id&&t.status!=='todo'))throw Error('Unexpected handoff state')
+  await click('board')
   await fill('project-filter','demo')
   await click('task-'+sample.id)
   await wait('run options','!!el("run-provider")?.querySelector("option[value=sonnet]")')
