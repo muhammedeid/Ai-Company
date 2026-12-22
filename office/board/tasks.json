@@ -552,6 +552,22 @@
       "after": [],
       "status": "done",
       "result": "CI 49501616893 verified visible custom scrollbars and actual scroll travel in English light and Arabic dark employee editors."
+    },
+    {
+      "id": "T019",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Recover abandoned board locks and unify credential screening for project and task text",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T020",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Simplify Office navigation with a home page, honest status wording, run presets and a chat-first task room",
+      "after": [],
+      "status": "todo"
     }
   ]
 }
