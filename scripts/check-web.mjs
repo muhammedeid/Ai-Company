@@ -122,6 +122,11 @@ async function check(child, { code, board, sample, set, add }) {
       return true
     })()`)
   }
+  // Board, rooms and approvals are views inside the Projects section.
+  const view = async id => {
+    if (!await evaluate(`!!el("${id}")`)) await click('work')
+    await click(id)
+  }
   const fill = async (id, value) => {
     await wait(id, `(() => {
       const input = el("${id}")
@@ -138,7 +143,7 @@ async function check(child, { code, board, sample, set, add }) {
   }
   // Check real hit targets, including fixed navigation and narrow landscape views.
   const navFits = async () => {
-    await wait('reachable navigation',`['board','nav-planner','team','projects','approvals','settings'].every(id=>{
+    await wait('reachable navigation',`['home','work','team','settings'].every(id=>{
       const button=el(id)
       if(!button)return false
       const r=button.getBoundingClientRect()
@@ -163,6 +168,17 @@ async function check(child, { code, board, sample, set, add }) {
   await shot('login','el("code")?.value===""')
   await fill('code', code)
   await click('unlock')
+  await wait('home shows one next step','!el("code") && !!el("home-next") && document.querySelectorAll("[data-testid=home-next]").length===1')
+  for (const direction of ['rtl','ltr']) {
+    await wait('home direction ' + direction, `document.documentElement.dir === "${direction}"`)
+    for (const [width,height] of [[320,640],[390,844],[768,1024],[1360,840]]) {
+      await viewport(width,height)
+      await navFits()
+      await wait('home content fits', `[...document.querySelectorAll('.home-lead,.home-list')].every(e=>e.scrollWidth<=e.clientWidth+1)`)
+    }
+    await click('lang')
+  }
+  await click('work')
   const unlocked = '!el("code") && !!el("board") && !!el("task-T002")'
   await wait('board', unlocked)
   await wait('Arabic', 'document.documentElement.dir === "rtl"')
@@ -183,7 +199,7 @@ async function check(child, { code, board, sample, set, add }) {
   await wait('all stages',unlocked)
   await evaluate(`document.querySelector('.board-hero select option:checked').textContent='project-with-a-very-long-name-for-small-screens'`)
   await viewport(320,640)
-  await wait('no overlap with artwork',`el('project-filter').getBoundingClientRect().left>=document.querySelector('.campus').getBoundingClientRect().right`)
+  await wait('long project name fits',`(r=>r.left>=0&&r.right<=innerWidth)(el('project-filter').getBoundingClientRect())`)
   await evaluate(`document.querySelector('.board-hero select option:checked').textContent='demo'`)
   await click('lang')
   await wait('English', 'document.documentElement.dir === "ltr"')
@@ -200,6 +216,7 @@ async function check(child, { code, board, sample, set, add }) {
   await wait('theme', theme + ' === "' + (before === 'dark' ? 'light' : 'dark') + '"')
   await viewport(1360)
   await shot('night',unlocked)
+  await click('nav-planner')
   await click('new-project')
   await wait('dialog', '!!document.querySelector("dialog[open]")')
   await viewport(320,640)
@@ -386,7 +403,7 @@ async function check(child, { code, board, sample, set, add }) {
   await fill('company-name', 'Studio Sample')
   await click('rename')
   await wait('rename', 'document.querySelector("aside").textContent.includes("Studio Sample")')
-  await click('board')
+  await view('board')
   await fill('project-filter', 'catalog')
   await click('task-' + tasks[0].id)
   for (const [kind, seq] of [['note',1], ['summary',2]]) {
@@ -405,7 +422,7 @@ async function check(child, { code, board, sample, set, add }) {
     await page('Input.dispatchKeyEvent', { type, key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
   }
   await wait('close thread', '!document.querySelector("dialog[open]")')
-  await click('approvals')
+  await view('approvals')
   await viewport(320,640)
   await viewport(1360)
   await click('approve-3')
@@ -463,8 +480,11 @@ async function check(child, { code, board, sample, set, add }) {
   await click('plan-close')
   await click('worker-toggle')
   await wait('smart defaults','el("worker-model").value==="smart" && !el("worker-shared").checked && !el("worker-opus").checked')
+  await wait('balanced preset','el("preset-balanced").ariaPressed==="true" && !el("worker-advanced").open')
+  await click('preset-economy')
+  await wait('economy preset','el("worker-limit").value==="1" && !el("worker-shared").checked && !el("worker-opus").checked')
   await fill('worker-cap','0')
-  await fill('worker-limit','1')
+  await wait('custom settings clear the preset','!document.querySelector(".worker-presets [aria-pressed=true]")')
   await click('worker-preview')
   await wait('preview has one local step and no dispatch',`(() => {
     const plan=el('execution-plan')
@@ -484,7 +504,7 @@ async function check(child, { code, board, sample, set, add }) {
   await viewport(1360)
   await click('worker-toggle')
   await wait('kickoff retained after refresh','!!el("start-evidence") && !el("task-start")')
-  await click('nav-planner')
+  await click('home')
   await wait('CEO project selector', '!!el("ceo-decisions")?.querySelector("select")')
   await evaluate(`(() => {
     const panel=el('ceo-decisions')
@@ -521,10 +541,14 @@ async function check(child, { code, board, sample, set, add }) {
   await evaluate('el("ceo-decisions").querySelector("select").dispatchEvent(new Event("change",{bubbles:true}))')
   await wait('switch clears previous project deliveries',`!!el("ceo-decisions")?.querySelector(".decision-metrics") && !el("ceo-decisions").textContent.includes('${planned[0].id}')`)
   if(board().tasks.find(t=>t.id===planned[0].id)?.status!=='waiting')throw Error('CEO suggestion changed task state')
-  await click('board')
+  await view('board')
   await click('task-'+planned[0].id)
   await wait('assignment details','el("assignment-details")?.textContent.includes("sonnet")')
+  await viewport(360,800)
+  await wait('task room reachable on phone','el("task-room").getBoundingClientRect().height>=42')
   await click('task-room')
+  await wait('phone lands on the task room','!!el("room-log") && (y=>y>0&&y<innerHeight/2)(document.querySelector(".hub-room").getBoundingClientRect().top)')
+  await viewport(1360)
   await wait('return to accepted draft room','!!el("worker-toggle")')
   await click('worker-toggle')
   await wait('handoff option available','!!el("accept-preview-'+planned[0].id+'") && !el("accept-preview-'+planned[0].id+'").disabled')
@@ -534,7 +558,7 @@ async function check(child, { code, board, sample, set, add }) {
   const afterAccept=board().tasks.filter(task=>task.project==='shipping')
   if(afterAccept.find(t=>t.id===planned[0].id)?.status!=='done' ||
     afterAccept.some(t=>t.id!==planned[0].id&&t.status!=='todo'))throw Error('Unexpected handoff state')
-  await click('board')
+  await view('board')
   await fill('project-filter','demo')
   await click('task-'+sample.id)
   await wait('run options','!!el("run-provider")?.querySelector("option[value=sonnet]")')
@@ -714,7 +738,7 @@ async function check(child, { code, board, sample, set, add }) {
   if(JSON.parse(readFileSync(join(dir,'office/board/tasks.json'),'utf8')).tasks.length)throw Error('Tracked seed was modified')
   await click('lang')
   await wait('remember display','localStorage.getItem("office.display.lang")==="en" && localStorage.getItem("office.display.theme")==="dark"')
-  await click('board')
+  await view('board')
   await wait('simulate expired provider session',`(() => {
     const real=window.fetch
     window.fetch=(url,opts)=>url==='/v1/providers'?Promise.resolve(new Response('{}',{status:401})):real(url,opts)

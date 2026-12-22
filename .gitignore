@@ -7,8 +7,10 @@ coverage/
 *.lock.tmp
 *.write.tmp
 office/board/*.lock
+office/board/*.recovery
 office/board/*.tmp
 office/*.lock
+office/*.recovery
 office/*.tmp
 office/memory/private/
 projects/*/

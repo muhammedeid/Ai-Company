@@ -35,7 +35,6 @@ small {font-weight:500}
 .welcome {background:radial-gradient(circle at center,#19504f,#102832 75%)}
 .welcome p {color:#c1dfde}
 .welcome h2 {font-size:1.6rem}
-.network {width:100%}
 .brand {font-size:1.22rem; font-weight:700;gap:14px}
 .signin .controls {justify-self:end}
 .seal,.avatar {display:grid;place-items:center; background:var(--mint);color:var(--accent); width:46px;height:46px;border-radius:16px}
@@ -87,7 +86,6 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:12
  .shell,.pair {display:block}
  .pair {margin:3vh auto}
  .welcome {display:flex;align-items:center;justify-content:space-between;padding:16px}
- .network {width:32%}
  .welcome p,.welcome h2 {display:none}
  aside {display:grid;grid-template-columns:1fr auto;position:static;height:auto;gap:12px;padding:12px}
  nav {grid-row:2;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:2px}

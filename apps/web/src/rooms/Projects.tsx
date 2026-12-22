@@ -8,9 +8,9 @@ import {Library} from './Library'
 import './projects.css'
 
 type Props={data:Snapshot; t:Translate; client:Client; selected:string; select:(id:string)=>void
-  initialPerson:string; initialRoom:string; refresh:()=>Promise<void>;open:(id:string)=>void}
+  initialPerson:string; initialRoom:string; refresh:()=>Promise<void>;open:(id:string)=>void;manage?:boolean;connect?:()=>void}
 type Mode='rooms'|'create'|'edit'|'archive'|'assign'|'trash'
-export function Projects({data,t,client,selected,select,initialPerson,initialRoom,refresh,open}:Props){
+export function Projects({data,t,client,selected,select,initialPerson,initialRoom,refresh,open,manage,connect}:Props){
  const [person,pick]=useState(initialPerson)
  const [roomId,enter]=useState(initialRoom)
  const [links,index]=useState<Membership[]>([])
@@ -22,6 +22,13 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
  const lastRoom=useRef(new Map<string,string>())
  const list=useRef<HTMLDivElement>(null)
  const locate=useRef(!!initialPerson&&!initialRoom)
+ const pane=useRef<HTMLElement>(null)
+ // On a phone the room sits below the project controls. Take the owner to it.
+ useEffect(()=>{
+   if(!initialRoom||manage||!matchMedia('(max-width:760px)').matches)return
+   const frame=requestAnimationFrame(()=>pane.current?.scrollIntoView({block:'start'}))
+   return ()=>cancelAnimationFrame(frame)
+ },[initialRoom,manage])
  const [clip,setClip]=useState({id:'',value:''})
  const active=data.projects.filter(p=>!p.archived)
  const project=active.find(p=>p.id===selected)??active[0]
@@ -86,10 +93,12 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        </select>
      </label>
      <div className="hub-tools">
-       <button className="primary" disabled={busy} data-testid="workspace-new" onClick={()=>view('create')}>{t('+ مشروع','+ Project')}</button>
        {project&&project.id!=='company'&&mode==='rooms'&&client.reviewPlan&&<PlanReview key={project.id} id={project.id} tag={data.boardTag} t={t} review={client.reviewPlan} refresh={refresh}/>}
        {project&&<button disabled={busy} data-testid="workspace-edit" onClick={()=>view('edit')}>{t('تعديل','Edit')}</button>}
-       {!!archived.length&&<button data-testid="workspace-trash" disabled={busy} onClick={()=>view('trash')}>{t('المحذوفات','Trash')} ({archived.length})</button>}
+       <details className="hub-more"><summary>{t('المزيد','More')}</summary><div>
+         <button disabled={busy} data-testid="workspace-new" onClick={()=>view('create')}>{t('مشروع فاضي من غير خطة','Empty project without a plan')}</button>
+         {!!archived.length&&<button data-testid="workspace-trash" disabled={busy} onClick={()=>view('trash')}>{t('المحذوفات','Trash')} ({archived.length})</button>}
+       </div></details>
      </div>
    </div>
    {error&&<div role="alert" className="alert">{error==='412'?t('اللوحة اتغيّرت. حدّث قبل المحاولة.','Board changed. Refresh before retrying.'):error==='409'?t('راجع المعرّف والموظف والمهام قيد التنفيذ.','Check project ID, employee and running tasks.'):t('تعذّر تأكيد العملية. راجع البيانات وحدّث الصفحة من زر التحديث.','Could not confirm. Check the details and use Refresh.')}</div>}
@@ -127,12 +136,12 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
      </form>}
    </article>:project&&<>
      <div className="hub-context">
-       <div><h2 dir="auto">{label(project)}</h2><p dir="auto">{project.brief}</p>
+       <div><h2><bdi>{label(project)}</bdi></h2><p><bdi>{project.brief}</bdi></p>
          {project.repo&&/^https?:\/\//i.test(project.repo)&&<a href={project.repo} target="_blank" rel="noopener noreferrer" dir="ltr">{project.repo}</a>}</div>
        <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
        <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('+ تكليف','+ Assign task')}</button></div>
      </div>
-     {project.id!=='company'&&client.worker&&<Worker onActivity={track} library={library} key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
+     {project.id!=='company'&&client.worker&&<Worker open={manage} onActivity={track} library={library} key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
      {library&&<Library teamCount={activity.project===project.id?activity.count:0} key={project.id} project={project.id} t={t} attach={value=>{attach(value);files(false)}}/>}
      <div className="hub-layout">
        <section className="hub-list">
@@ -145,10 +154,10 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
          <div ref={list}>{tasks.map(row=><button key={row.id} data-testid={'join-'+row.id} aria-pressed={task?.id===row.id}
            onClick={()=>{locate.current=false;enter(row.id);attach('')}}><small><bdi dir="ltr">{row.id}</bdi><span data-state={row.status}>{({todo:t('للتنفيذ','To do'),doing:t('قيد التنفيذ','In progress'),done:t('تمت','Done'),waiting:t('انتظار','Waiting')} as Record<string,string>)[row.status]??row.status}</span></small><bdi title={row.title}>{row.title}</bdi></button>)}</div>
        </section>
-       {task&&client.rooms?<section className="hub-room">
+       {task&&client.rooms?<section className="hub-room" ref={pane}>
          <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
          {snippet&&<details><summary>{t('مرجع مرفق','Attached reference')} · {snippet.length}</summary><pre>{snippet}</pre><button onClick={()=>attach('')}>{t('إزالة','Detach')}</button></details>}
-         <Room pin={()=>{locate.current=false;enter(task.id)}} activity={activity.project===project.id?activity:undefined} refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
+         <Room connect={connect} pin={()=>{locate.current=false;enter(task.id)}} activity={activity.project===project.id?activity:undefined} refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
        </section>:<article><h3>{staff?.role??label(project)}</h3><p>{t('مفيش غرف هنا. اختار مشروع تاني أو ابدأ بتكليف.','No rooms here. Select another project or assign a task.')}</p><button className="primary" onClick={()=>view('assign')}>{t('تكليف جديد','Assign task')}</button></article>}
      </div>
    </>}

@@ -71,4 +71,55 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Work in progress.
+Updated 2026-12-22. Board tasks T019 and T020.
+
+### Defects
+
+| ID | Change | Evidence |
+| --- | --- | --- |
+| D1 | The header rule no longer hides links inside dialogs. Opening a room on a phone also scrolls to it. | Browser check at 360 px: the button is visible and the room lands in the upper half of the screen. |
+| D2 | Locks record process, thread and host. The next save recovers a lock only when its process has ended on the same host, or when an unnamed lock is over one minute old. A leftover temporary file no longer blocks a save. | `tests/lock-recovery.test.mjs`, including a writer killed with SIGKILL. Live, foreign-host and other-thread owners keep their lock. |
+| D3 | A held lock returns `Retry-After` and has its own message in the app. | `tests/credential-routes.test.mjs` covers the header. The message text has no automated check. |
+| D4 | One credential screen in `apps/api/src/credentials.mjs` replaces five copies. It now also covers project creation, assignments, notes, activity and profiles. | Synthetic keys are rejected on six routes and the board file is unchanged. The profile route has no test of its own. |
+| D5 | Key prefixes need a left boundary. | `risk-assessment` and `task-management` are accepted in tests. |
+
+### Usability
+
+| ID | Change |
+| --- | --- |
+| U1 | New Home page. It shows one next step with its employee, then the queue, project progress and recent deliveries. Owner decisions rank first, then open work, then new work. |
+| U2 | The main menu went from six items to four: Home, Projects, Team, Settings. Tasks, Rooms & deliveries and Decision log are views inside Projects. |
+| U3 | **New project** is the single main entry. Fixed templates are a secondary link. An empty project is under **More**. A free project ID is filled in. |
+| U4 | Economy, Balanced and Quality replace the run form. Every earlier option is under **Advanced settings**. The default limits did not change. On the same page the visible controls went from 30 buttons and 18 fields to 23 and 6. |
+| U5 | "Working" became "Task open". |
+| U6 | An empty office shows three first steps. With no AI connected, the room offers **Connect an AI first** instead of **Start task**, and setup instructions open by default in Settings. |
+| U7 | The conversation and composer come before the illustration. |
+| U8 | The building illustrations are gone. The pixel employees are the only illustration style, including on sign-in. |
+
+### Checks
+
+- `npm test`: 321 passed, 0 failed (307 before). Mobile unit tests: 3 passed.
+- Type check, web build and `npm run check` passed.
+- The full browser check passed in local Chromium. It ran from a disposable copy with the hosted-runner guard removed, because the original runs only on hosted CI. The repository keeps the guard. The script now also covers Home in both directions from 320 to 1360 px, the presets and phone access to a room.
+- Overflow: the existing case with 50 rooms was rerun in both directions.
+
+### Not verified
+
+- Real replies from Claude, Instinct or Antigravity. The browser check uses a local stand-in.
+- Windows, Safari and Firefox.
+- Hosted CI for this branch. It runs only on `main` (M4).
+- Independent review. The change was reviewed only by its author.
+
+### Known limits
+
+- A lock left by another host, for example after a container is recreated under a new name, still needs manual removal.
+- A crash during lock recovery itself can leave a `.recovery` file that must be removed by hand.
+- Key screening finds known formats. It cannot recognize every secret.
+
+### Next
+
+1. Backup and restore from Settings.
+2. CI on branches and pull requests (M4).
+3. Split `worker.mjs` and `Worker.tsx` (M1).
+4. Owner decision: connect or remove the unused packages (M2) and retire the one-off scripts (M3).
+5. Bundle an Arabic web font so both languages look the same on every device. This needs a font rule in the content policy and static serving.

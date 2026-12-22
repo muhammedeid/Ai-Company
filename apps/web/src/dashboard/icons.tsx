@@ -1,4 +1,6 @@
 const paths={
+home:'M3 11 12 4l9 7 M5 10v10h5v-6h4v6h5V10',
+next:'M5 12h14m-6-6 6 6-6 6',
 projects:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10h18',
 planner:'M3 20h18M5 17h14M5 14 3 5l5 4 4-6 4 6 5-4-2 9Z',
 board:'M3 4h7v16H3z M14 4h7v9h-7z',
@@ -19,19 +21,4 @@ export function Icon({name}:{name:keyof typeof paths}){
 }
 export function Mark(){
  return <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#65eed1"/><path d="M6 29 17 9h6L12 29zm11 0 8-15 9 15h-7l-2-4-2 4z" fill="#102a34"/></svg>
-}
-export function Network(){
- return <svg className="network" viewBox="0 0 420 250" fill="none" aria-hidden="true">
- <path stroke="#66dfc2" strokeDasharray="4 6" d="M84 80H32v117h92m204-127h54v115h-85M210 24v201"/>
- <path stroke="#65eed1" strokeWidth="2" d="M90 75v47h230V75M210 122v67M90 183v-61m230 61v-61"/>
- {[90,320].map((x,i)=><g key={x} transform={'translate('+x+' 66)'}>
- <circle r="39" fill={i?'#bfcafa':'#a3f7de'}/>
- <path d="M-28 26q28-40 56 0a38 38 0 0 1-56 0" fill="#087565"/>
- <circle cy="-5" r="15" fill={i?'#bb734c':'#ffce9d'}/>
- <path d={i?'M-16-5q-5-22 14-18 22-4 18 20L5-13z':'M-16-3q-6-22 16-21 21 2 15 22L5-15z'} fill="#162837"/>
- </g>)}
- <rect x="166" y="78" width="88" height="88" rx="26" fill="#60e8c7" stroke="#163f46" strokeWidth="8"/>
- <path d="m192 122 12 12 24-26" stroke="#12343b" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/>
- {[90,210,320].map(x=><g key={x}><rect x={x-41} y="179" width="82" height="42" rx="12" fill="#28545a"/><path d={'M'+(x-23)+' 195h46m-46 11h26'} stroke="#84e8cf" strokeWidth="4" strokeLinecap="round"/></g>)}
- </svg>
 }

@@ -6,11 +6,14 @@
 .hub-tools>bdi{font-weight:650;flex:1 1 180px}
 .hub .hub-tools button:not(.primary),.meeting-bar button{background:var(--paper);color:var(--accent);border-color:var(--line)}
 .hub .danger,.hub .hub-tools .danger:not(.primary){color:var(--warn)}
-.hub-context{padding:20px 24px;background:linear-gradient(110deg,#112d3d,#115955);border-radius:20px;color:white}
+.hub-context{padding:16px 20px;background:var(--paper);border:1px solid var(--line);border-radius:18px}
 .hub-context>div:first-child{flex:1 1 280px}
-.hub-context p,.hub-context a{color:#c8f6ee;display:block;margin-top:4px;font-size:.94rem}
+.hub-context a{color:var(--accent)}
+.hub-context p,.hub-context a{display:block;margin-top:4px;font-size:.94rem}
 .hub-context a{width:fit-content;max-width:100%}
-.hub-context .hub-tools button:not(.primary){background:#ffffff12;border-color:#abf9e955;color:white}
+.hub-more{position:relative}
+.hub-more summary{display:flex;align-items:center;min-height:44px;padding:8px 11px;font-weight:600}
+.hub-more>div{position:absolute;inset-inline-end:0;top:100%;z-index:3;display:grid;gap:6px;width:max-content;max-width:min(280px,80vw);padding:8px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #09283226}
 .hub-layout {display:grid;grid-template-columns:clamp(220px,22vw,310px) minmax(0,1fr);align-items:start;gap:18px}
 .hub-list,.hub-room{padding:16px;background:var(--paper);border:1px solid var(--line);border-radius:18px}
 .hub-list>div {display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;gap:6px;max-height:62vh;overflow:auto;padding:4px;overscroll-behavior:contain}
@@ -38,3 +41,8 @@
 
  .hub .meeting-fields label{flex-basis:100%}
 }
+
+/* Clear the sticky page header when a room is opened from another page. */
+.hub-room {scroll-margin-top:84px}
+/* Reserve space while a room loads, so a phone can scroll to it at once. */
+@media(max-width:760px){.hub-room {min-height:85vh}}

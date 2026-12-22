@@ -30,7 +30,6 @@ button.primary {box-shadow:0 2px 4px #08383715}
 }
 .shell .lock {border:1px solid #ffffff21}
 .shell > aside nav button:focus-visible {outline-offset:-3px}
-.compact-label {display:none}
 .shell > main {padding-inline:var(--gutter)}
 .top {
   position:static;gap:8px;padding:16px var(--gutter);margin-inline:calc(-1 * var(--gutter));
@@ -44,8 +43,14 @@ button.primary {box-shadow:0 2px 4px #08383715}
   content:"";position:absolute;inset-inline-start:-1px;height:18px;border-inline-start:1px solid var(--line)
 }
 .top .primary,.top .office-link {font-size:.92rem;padding-inline:14px}
-.top .office-link {margin-inline-start:6px;border-color:var(--line);background:var(--paper);color:var(--ink)}
-.top .office-link:hover {background:var(--soft)}
+.top .office-link {background:var(--soft)}
+
+/* Views of the same projects, not separate destinations */
+.views {display:flex;gap:4px;margin-block-end:18px;border-bottom:1px solid var(--line);overflow-x:auto}
+.views button {flex:0 0 auto;border-radius:10px 10px 0 0;color:var(--muted);padding-inline:16px;border-bottom:3px solid transparent}
+.views button[aria-current=page] {color:var(--accent);border-bottom-color:var(--accent)}
+.views button:focus-visible {outline-offset:-3px}
+.views b {background:var(--warn);color:var(--paper);border-radius:8px;padding:0 7px;font-size:.8rem}
 .company-settings {max-width:600px;box-shadow:var(--elevation)}
 .company-settings .primary {justify-self:start}
 #content > [role=status]:not(:empty) {
@@ -70,6 +75,8 @@ button.primary {box-shadow:0 2px 4px #08383715}
 .pair {margin:clamp(18px,8dvh,90px) auto;box-shadow:0 22px 70px #0928321a;border:1px solid var(--line)}
 .welcome {background:radial-gradient(ellipse at 50% 42%,#1a5654,transparent 74%),#0b2933}
 .welcome-copy p {margin-top:8px}
+.welcome-scene {border-radius:16px;overflow:hidden}
+.welcome-scene>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 2% 12px}
 .signin form {gap:16px}
 .signin h1 {line-height:1.25;font-size:1.85rem}
 .signin input {min-height:54px;text-align:center;font-size:1.15rem}
@@ -102,16 +109,15 @@ html:has(dialog[open]) {overflow:hidden}
   .welcome-copy {display:none}
   .pair {margin:3dvh auto;max-width:500px;border-radius:20px}
   .welcome {gap:10px}
-  .welcome .network {max-height:65px}
+  .welcome-scene {display:none}
   .signin {gap:16px}
   .signin h1 {font-size:1.6rem}
   .shell > aside {padding:8px var(--gutter);gap:10px;overflow:visible}
   .shell > aside .brand {border:none;padding:0;font-size:1rem}
-  .brand small,.shell > aside [aria-current]::after,.full-label {display:none}
-  .compact-label {display:inline}
+  .brand small,.shell > aside [aria-current]::after {display:none}
   .shell > aside .lock {min-height:44px;gap:7px}
   .shell > aside nav {
-    position:fixed;inset-inline:0;bottom:0;z-index:4;grid-template-columns:repeat(6,minmax(0,1fr));
+    position:fixed;inset-inline:0;bottom:0;z-index:4;grid-template-columns:repeat(4,minmax(0,1fr));
     background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -4px 16px #091d260a;
     padding:6px max(4px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
   }
@@ -126,11 +132,10 @@ html:has(dialog[open]) {overflow:hidden}
   .top {gap:6px;padding-block:10px;margin-bottom:16px}
 }
 @media(max-width:600px) {
-  .top h1 {flex:1 1 110px;font-size:1.2rem}
+  .top h1 {flex:1 1 auto;font-size:1.2rem}
   .top .office-link,.top .primary {display:flex;margin:0;padding-inline:8px}
-  .top:has(.office-link) {display:grid;grid-template-columns:minmax(0,1fr) auto auto}
-  .top .office-link {grid-column:1}
-  .top .primary {grid-column:2/-1}
+  .top .primary {width:auto}
+  .views button {flex:1 1 auto;padding-inline:8px;font-size:.92rem}
   .office .studio-switch {justify-self:stretch}
   .office .studio-switch button {flex:1 1 auto}
   .office .office-bar {padding:12px}
@@ -148,11 +153,10 @@ html:has(dialog[open]) {overflow:hidden}
 
 @media (max-width:850px) {
  .shell > aside nav button {justify-content:center}
- .compact-label {overflow-wrap:anywhere;max-width:100%}
  .shell input,.shell select,.shell textarea,.signin input {font-size:max(16px,1rem)}
 }
 @media (max-width:359px) {
- .shell > aside nav button {font-size:.68rem}
+ .shell > aside nav button {font-size:.75rem}
 }
 @media (max-height:480px) {
  .shell .top {position:static}
@@ -169,5 +173,11 @@ html:has(dialog[open]) {overflow:hidden}
 
 @media(max-width:600px){
  .shell > aside nav {gap:0}
- .shell > aside nav button {font-size:clamp(.625rem,2.85vw,.79rem);letter-spacing:normal}
+ .shell > aside nav button {letter-spacing:normal}
 }
+
+/* Flex summaries lose the native marker. Give all of them the same one. */
+:is(.hub-more,.worker-advanced,.plan-options)>summary {list-style:none}
+:is(.hub-more,.worker-advanced,.plan-options)>summary::-webkit-details-marker {display:none}
+:is(.hub-more,.worker-advanced,.plan-options)>summary::after {content:"";width:7px;height:7px;margin-inline-start:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+:is(.hub-more,.worker-advanced,.plan-options)[open]>summary::after {transform:translateY(2px) rotate(225deg)}

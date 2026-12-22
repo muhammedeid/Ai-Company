@@ -1,3 +1,5 @@
+export const priority = ['uncertain','stale','limit','ciFailure','changes','review','sql','ci','owner','inspect','retry','saved','preview','active','blocked']
+
 // Advisory only. The worker rechecks evidence, consent and limits before any action.
 export function nextStep(project, tasks, report) {
   if (!report || report.occupied || ['running','stopping'].includes(report.state)) return null
@@ -7,7 +9,6 @@ export function nextStep(project, tasks, report) {
   const failures = new Map((report.recovery ?? []).map(row => [row.id,row]))
   const issues = new Set((report.issues ?? []).map(row => row.id))
   if (report.error && report.current) issues.add(report.current)
-  const priority = ['uncertain','stale','limit','ciFailure','changes','review','sql','ci','owner','inspect','retry','saved','preview','active','blocked']
   let best = null
   for (const task of local) {
     const item = deliveries.get(task.id)

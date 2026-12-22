@@ -3,11 +3,13 @@ import type {Client,PlanPreview,PlanRequest,PlanTask} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import type {Directory} from '../employees/profiles'
 import {Icon} from '../dashboard/icons'
+import {suggestId} from '../home/summary.mjs'
 import './planner.css'
 
 type Props={
   t:Translate; client:Client; busy:boolean; wait:(value:boolean)=>void
   saved:(id:string)=>void; board:()=>void;first:(id:string)=>void
+  taken:string[]; template:()=>void
 }
 type Draft=Omit<PlanRequest,'lang'>
 type Review=PlanPreview & {request:PlanRequest; directory:Directory}
@@ -17,35 +19,9 @@ const safeModel=(value:string)=>!value||(
   && !/(\.\.|\/\/|^[a-f0-9]{32,}$|(?:^|\/)(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA))/i.test(value)
 )
 
-function Skyline() {
-  return <svg className="skyline" viewBox="0 0 342 170" fill="none" aria-hidden="true">
-    <circle cx="205" cy="101" r="76" fill="#ffce80"/>
-    <g stroke="#9ff9dc" opacity=".48">
-      <circle cx="205" cy="101" r="90"/>
-      <circle cx="205" cy="101" r="99" strokeDasharray="2 6"/>
-      <path d="M28 70h56m-40-8h19m218-25h39m-30-7h11"/>
-    </g>
-    <g fill="#247373">
-      <path d="M25 170v-49h37V88h32v82M235 170v-59h25V92h45v78"/>
-    </g>
-    <g stroke="#7ae1ca" strokeLinejoin="round" strokeWidth="1.4">
-      {[[71,104,54],[155,52,116],[246,98,65]].map(([x,y,h],i)=>
-        <g key={x} transform={`translate(${x} ${y})`}>
-          <path d={`M0 0l36 -16L73 0v${h+12}H0Z`} fill="#163946"/>
-          <path d={`M0 0l36 16L73 0M36 16v${h}`} fill="#51c7ac"/>
-          <path d="M0 0l36 -16L73 0 36 16Z" fill="#c1f7da"/>
-          {Array.from({length:i===1?9:5},(_,n)=>
-            <path key={n} d={`M5 ${12+n*11}l25 11m12 0 25-11`} stroke={n%3===0?'#fac780':'#52abac'} strokeWidth="3"/>)}
-        </g>)}
-      <path d="M191 52V12l23 7-23 8" fill="#10625e"/>
-      <path d="M6 97l43-18 27 8 60-55m-13-1 14-1-1 14" stroke="#ebfff7" strokeWidth="2.5"/>
-    </g>
-    <circle cx="49" cy="79" r="4" fill="#ffce80"/>
-  </svg>
-}
-
-export function Planner({client,t,busy,wait,saved,board,first}:Props) {
-  const [draft,write]=useState(initial)
+export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Props) {
+  const fresh=()=>({...initial,id:suggestId(taken)})
+  const [draft,write]=useState(fresh)
   const [review,show]=useState<Review>()
   const [approved,approve]=useState(false)
   const [error,fail]=useState('')
@@ -127,21 +103,15 @@ export function Planner({client,t,busy,wait,saved,board,first}:Props) {
         <p>{done?t('المهام محفوظة. التنفيذ لسه ما بدأش.','Tasks are saved. Execution has not started.'):
           review?<bdi>{review.request.brief}</bdi>:t('اكتب النتيجة المطلوبة وحدّد طريقة توزيع المهام. هتراجع الخطة قبل الحفظ.','Describe the outcome and choose how to assign the work. Review the plan before saving.')}</p>
       </div>
-      <Skyline/>
     </div>
     {done?<article className="plan-actions" data-testid="planner-success" role="status">
       <strong><bdi>{done}</bdi></strong>
-      <button onClick={()=>{finish('');show(undefined);write(initial)}}>{t('خطة جديدة','Plan another project')}</button>
+      <button onClick={()=>{finish('');show(undefined);write(fresh())}}>{t('خطة جديدة','Plan another project')}</button>
       <button className="primary" disabled={busy} data-testid="planner-first" onClick={()=>first(done)}>{t('فتح أول مهمة جاهزة','Open first ready task')}</button>
       <button disabled={busy} data-testid="planner-board" onClick={board}><Icon name="board"/>{t('فتح اللوحة','Open board')}</button>
     </article>:<form autoComplete="off" onSubmit={e=>{e.preventDefault();void submit()}}>
       <fieldset disabled={busy||working}>
         {!review?<article className="plan-form">
-          <label>{t('معرّف المشروع','Project ID')}
-            <input data-testid="planner-id" dir="ltr" placeholder="mobile-launch" required pattern={'[a-z][a-z0-9\\x2d]{0,47}'} maxLength={48}
-              value={draft.id} onChange={e=>change({id:e.target.value})}/>
-            <small>{t('ابدأ بحرف إنجليزي صغير. مسموح بأرقام وشرطات.','Start with a lowercase letter. Use lowercase letters, numbers and hyphens.')}</small>
-          </label>
           <label>{t('وصف المشروع','Project brief')}
             <textarea required rows={3} dir="auto" data-testid="planner-brief" maxLength={600}
               placeholder={t('مثال: إطلاق تطبيق حجز بالعربي والإنجليزي مع تأكيد بالبريد.','Launch a bilingual booking app with email confirmations.')}
@@ -156,6 +126,12 @@ export function Planner({client,t,busy,wait,saved,board,first}:Props) {
               [t('موبايل','Mobile'),t('تطبيق موبايل لحجز المواعيد بالعربي والإنجليزي مع API لتأكيد الحجز.','Build a bilingual mobile booking app with an API to confirm reservations.')]
             ].map(([label,brief])=><button type="button" key={label} onClick={()=>change({brief})}>{label}</button>)}
           </div>}
+          <label>{t('معرّف المشروع','Project ID')}
+            <input data-testid="planner-id" dir="ltr" placeholder="mobile-launch" required pattern={'[a-z][a-z0-9\\x2d]{0,47}'} maxLength={48}
+              value={draft.id} onChange={e=>change({id:e.target.value})}/>
+            <small>{t('اسم قصير ثابت للملفات. سيبه زي ما هو أو اكتب اسم بالإنجليزي.','A short permanent name for files. Keep it or enter lowercase letters, numbers and hyphens.')}</small>
+          </label>
+          <details className="plan-options"><summary>{t('خيارات التوزيع والنماذج','Assignment and model options')} · {strategies[draft.strategy]} · {modes[draft.mode]}</summary>
           <div className="plan-pair">
             <label>{t('اختيار النماذج','Model strategy')}
               <select data-testid="planner-strategy" value={draft.strategy} onChange={e=>change({strategy:e.target.value as Draft['strategy']})}>
@@ -170,6 +146,7 @@ export function Planner({client,t,busy,wait,saved,board,first}:Props) {
               <small>{hints[draft.mode]}</small>
             </label>
           </div>
+          </details>
           <div className="plan-note">
             <label><input type="checkbox" data-testid="planner-ai" checked={draft.ai} onChange={e=>change({ai:e.target.checked})}/>
               {t('استخدم Claude Sonnet للتخطيط','Plan with Claude Sonnet')}</label>
@@ -180,6 +157,7 @@ export function Planner({client,t,busy,wait,saved,board,first}:Props) {
           {alert}
           <button className="primary" data-testid="planner-preview" disabled={!draft.id||!draft.brief.trim()||draft.ai&&!draft.consent}>
             {working?t('جاري إعداد الخطة…','Preparing plan…'):t('معاينة الخطة','Preview plan')}</button>
+          <button type="button" className="plan-template" data-testid="new-project" onClick={template}>{t('أو ابدأ من قالب ثابت','Or start from a fixed template')}</button>
         </article>:<>
           <div className="plan-actions">
             <strong><bdi>{review.request.id}</bdi> · {review.tasks.length} {t('مهام','tasks')}</strong>

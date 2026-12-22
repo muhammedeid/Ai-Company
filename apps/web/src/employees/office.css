@@ -49,7 +49,6 @@
 @keyframes blink {0%,46%,50%,100% {transform:scaleY(1)} 48% {transform:scaleY(.08)}}
 @keyframes pulse {50% {box-shadow:0 0 0 5px #418aff29}}
 @media(max-width:740px) {
- .office-link {display:none}
  .office-bar input,.office-bar select {max-width:none;width:100%}
  .desks {gap:16px}
 }

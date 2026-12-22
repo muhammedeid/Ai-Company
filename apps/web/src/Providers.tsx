@@ -81,7 +81,7 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
      </details>}
      <div className="provider-models">{row.models.map(m=><bdi key={m}>{m}</bdi>)}</div>
      {row.id==='instinct'&&<small>{t('بوت Telegram مشترك. استخدم بيانات غير سرية فقط.','Shared Telegram bot. Use non-confidential data only.')}</small>}
-     <details><summary>{t('إعداد الاتصال','Connection setup')}</summary>
+     <details open={!rows.some(r=>r.enabled)}><summary>{t('إعداد الاتصال','Connection setup')}</summary>
       <p>{t('على جهاز التشغيل، أضف الخيار ده لأمر بدء المكتب ثم أعد التشغيل.','On the host, add this option to the Office launch command and restart.')}</p>
       <code dir="ltr">{flags[row.id]}</code>
       {row.id==='antigravity'&&<p>{t('استبدل MODEL باسم من agy models بعد تسجيل الدخول.','Replace MODEL with a name from agy models after signing in.')}</p>}

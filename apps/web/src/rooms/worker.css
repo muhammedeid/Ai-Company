@@ -22,3 +22,10 @@
 .worker-list summary small{display:block;margin-inline-start:1rem}
 .queue-row{border-inline-start:3px solid var(--line);padding:8px 12px}
 .queue-row[aria-current=step]{border-color:var(--accent);background:var(--paper);border-radius:8px}
+
+.worker-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.worker .worker-presets button{display:grid;gap:4px;justify-content:stretch;justify-items:start;align-content:start;text-align:start;padding:12px 14px;background:var(--paper);color:var(--ink)}
+.worker .worker-presets button[aria-pressed=true]{background:var(--mint);border-color:var(--accent)}
+.worker .worker-presets button[aria-pressed=true] small{color:var(--ink)}
+.worker-advanced>summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center;gap:.4em}
+.worker-advanced[open]{display:grid;gap:12px}

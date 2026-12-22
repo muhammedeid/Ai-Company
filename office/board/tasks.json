@@ -568,7 +568,8 @@
       "owner": "frontend-developer",
       "title": "Simplify Office navigation with a home page, honest status wording, run presets and a chat-first task room",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "321 local Node tests passed. Full browser check passed in local Chromium from a disposable copy. Hosted CI, real providers and independent review not verified. See docs/OFFICE-REVIEW.md."
     }
   ]
 }

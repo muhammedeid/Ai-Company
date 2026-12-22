@@ -28,7 +28,7 @@ export interface RoomService {
   preview(id:string,body:Message):Promise<RoomPreview>
   send(id:string,body:Message):Promise<RoomState>
 }
-type Props={pin?:()=>void;activity?:{task:string;actor:string;key:string}|undefined;task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string;refresh:()=>Promise<void>}
+type Props={connect?:()=>void;pin?:()=>void;activity?:{task:string;actor:string;key:string}|undefined;task:Task;t:Translate;data:Snapshot;service:RoomService;reference:string;refresh:()=>Promise<void>}
 
 // Format inline emphasis as text nodes. Never inject model-provided HTML.
 function Reply({text}:{text:string}) {
@@ -40,7 +40,7 @@ export function Room(props:Props){
   return <Meeting key={props.task.id} {...props}/>
 }
 
-function Meeting({pin,activity,task,t,data,service,reference,refresh}:Props){
+function Meeting({connect,pin,activity,task,t,data,service,reference,refresh}:Props){
   const [room,setRoom]=useState<RoomState>()
   const [busy,wait]=useState(true)
   const [error,fail]=useState('')
@@ -192,7 +192,7 @@ function Meeting({pin,activity,task,t,data,service,reference,refresh}:Props){
             {room.start.status==='waiting'&&t(' · في انتظار المراجعة',' · Awaiting review')}
             {room.start.status==='todo'&&t(' · الرد محفوظ والحالة لسه للتنفيذ. راجع اللوحة.',' · Reply saved, board still to do. Check status.')}</span>:
             <span>{({
-              ready:room.start.status==='doing'?t('قيد التنفيذ على اللوحة. لسه مفيش رد بدء مسجّل.','In progress on the board. No kickoff reply yet.'):t('جاهزة. الحالة هتتغير بعد وصول الرد.','Ready. Status changes after a reply.'),
+              ready:!room.providers.length?t('جاهزة، بس مفيش AI متصل يرد عليها. تقدر تلصق رد بنفسك تحت.','Ready, but no AI is connected to answer. You can paste a reply below.'):room.start.status==='doing'?t('قيد التنفيذ على اللوحة. لسه مفيش رد بدء مسجّل.','In progress on the board. No kickoff reply yet.'):t('جاهزة. الحالة هتتغير بعد وصول الرد.','Ready. Status changes after a reply.'),
               paused:task.status==='waiting'?t('في انتظار المراجعة أو الاعتماد.','Awaiting review or acceptance.'):t('المهمة مكتملة أو متوقفة.','Completed or paused.'),
               dependencies:t('مستنية انتهاء','Waiting for')+' '+room.start.blocked.join(', '),
               inactive:t('الموظف غير نشط.','Employee inactive.'),
@@ -201,32 +201,11 @@ function Meeting({pin,activity,task,t,data,service,reference,refresh}:Props){
             })[room.start.reason]}</span>}
           {starting&&<small>{t('راجع نص التكليف بالأسفل. بعد حفظ الرد هتنتقل المهمة لانتظار المراجعة. طلب واحد من غير نشر.','Review the assignment below. One request. A saved reply moves the task to Waiting for review. No deployment.')}</small>}
         </div>
-        {room.start.reason==='ready'&&<button type="button" className="primary" data-testid="task-start" disabled={busy} onClick={()=>{
+        {room.start.reason==='ready'&&!room.providers.length&&connect&&<button type="button" className="primary" data-testid="connect-provider" onClick={connect}>{t('وصّل AI الأول','Connect an AI first')}</button>}
+        {room.start.reason==='ready'&&(room.providers.length>0||!connect)&&<button type="button" className="primary" data-testid="task-start" disabled={busy} onClick={()=>{
           reset();fail('');choose('start');pick(task.owner);route('')
           requestAnimationFrame(()=>log.current?.nextElementSibling?.scrollIntoView({block:'center'}))
         }}>{t('بدء المهمة','Start task')}</button>}
-      </div>
-      <div className="meeting-floor">
-        <div className="meeting-caption"><strong data-testid="room-lead">{t('قائد الغرفة','Room lead')} · <bdi>{name(room.lead)}</bdi></strong>
-          {people.length>3?<div className="meeting-bar">
-            <button disabled={!page||busy} onClick={()=>turn(page-1)}>{t('السابق','Previous')}</button>
-            <bdi dir="ltr">{page+1} / {Math.ceil(people.length/3)}</bdi>
-            <button disabled={busy||page*3+3>=people.length} onClick={()=>turn(page+1)}>{t('التالي','Next')}</button>
-          </div>:<span>{t('الحضور','Attendees')} · {people.length}</span>}
-        </div>
-        <div className="conference-window">
-        <div className="meeting-table studio-space">
-          <Conference/>
-          <svg className="meeting-sheet" ref={sheet} aria-hidden="true" viewBox="0 0 28 32"><path fill="#fff6d9" d="M3 1h15l7 7v23H3z"/><path fill="#f5be5a" d="M18 1v7h7z"/><path d="M7 13h14M7 18h14M7 23h8" stroke="#17665e" strokeWidth="2"/></svg>
-          {seats.map((id,i)=><button data-position={2*i-seats.length+1} type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
-            aria-label={labels[kind==='review'?'review':'ask']+' · '+name(id)}
-            onClick={()=>{reset();route('');choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id} data-active={pending===id} aria-pressed={external&&recipient===id} title={name(id)}>
-            <div className="meeting-face" data-motion={motion.id===id?motion.kind:''} key={motion.id===id?motion.revision:id}>
-              <Attendee id={id} index={data.employees.findIndex(e=>e.id===id)}/>
-            </div>
-            <bdi>{pending===id?t("بيكتب…","Writing…"):name(id)}</bdi>
-          </button>)}
-        </div></div>
       </div>
       <div className="meeting-log" data-testid="room-log" ref={log} role="log" tabIndex={0} aria-label={t('سجل الغرفة','Room history')}>
         {room.events.map((event,i)=><div key={event.at+'-'+i} data-owner={event.actor==='Owner'}>
@@ -306,6 +285,28 @@ function Meeting({pin,activity,task,t,data,service,reference,refresh}:Props){
             onClick={()=>act('send')}>{starting?t('تشغيل مرة واحدة','Run once'):external?t('إرسال','Send'):optional?labels[kind]:t('حفظ محلي','Save locally')}</button>
         </>}
       </fieldset>
+      <div className="meeting-floor">
+        <div className="meeting-caption"><strong data-testid="room-lead">{t('قائد الغرفة','Room lead')} · <bdi>{name(room.lead)}</bdi></strong>
+          {people.length>3?<div className="meeting-bar">
+            <button disabled={!page||busy} onClick={()=>turn(page-1)}>{t('السابق','Previous')}</button>
+            <bdi dir="ltr">{page+1} / {Math.ceil(people.length/3)}</bdi>
+            <button disabled={busy||page*3+3>=people.length} onClick={()=>turn(page+1)}>{t('التالي','Next')}</button>
+          </div>:<span>{t('الحضور','Attendees')} · {people.length}</span>}
+        </div>
+        <div className="conference-window">
+        <div className="meeting-table studio-space">
+          <Conference/>
+          <svg className="meeting-sheet" ref={sheet} aria-hidden="true" viewBox="0 0 28 32"><path fill="#fff6d9" d="M3 1h15l7 7v23H3z"/><path fill="#f5be5a" d="M18 1v7h7z"/><path d="M7 13h14M7 18h14M7 23h8" stroke="#17665e" strokeWidth="2"/></svg>
+          {seats.map((id,i)=><button data-position={2*i-seats.length+1} type="button" key={id} className="meeting-seat" data-seat={id} disabled={busy}
+            aria-label={labels[kind==='review'?'review':'ask']+' · '+name(id)}
+            onClick={()=>{reset();route('');choose(kind==='review'?'review':'ask');pick(id)}} data-lead={room.lead===id} data-active={pending===id} aria-pressed={external&&recipient===id} title={name(id)}>
+            <div className="meeting-face" data-motion={motion.id===id?motion.kind:''} key={motion.id===id?motion.revision:id}>
+              <Attendee id={id} index={data.employees.findIndex(e=>e.id===id)}/>
+            </div>
+            <bdi>{pending===id?t("بيكتب…","Writing…"):name(id)}</bdi>
+          </button>)}
+        </div></div>
+      </div>
     </>}
     {busy&&<p role="status">{t('جاري تنفيذ الطلب…','Working…')}</p>}
     {error&&<p role="alert" className="alert">{['412','409'].includes(error)?

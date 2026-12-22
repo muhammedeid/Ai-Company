@@ -50,6 +50,15 @@ other outstanding board edits. Refetch and review before retrying.
 Errors always use `{"error":{"code":"stale"}}` with the corresponding code.
 Never echo input or internal exceptions. Failed checks leave state unchanged.
 
+A 409 caused by a held lock also carries `Retry-After: 1`. A lock records its
+process, thread and host. The next save recovers it when that process has ended
+on the same host, or when an unnamed lock is older than one minute. A lock from
+another host is never recovered: confirm that no office is running there before
+removing the file by hand.
+
+Project briefs, assignments, notes, activity and profiles reject recognizable
+key formats with 400. Patterns live in `apps/api/src/credentials.mjs`.
+
 | HTTP | Code |
 | --- | --- |
 | 400 | invalid (shape, value or malformed precondition including weak tags, lists and wildcard) |

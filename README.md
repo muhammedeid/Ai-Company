@@ -6,7 +6,7 @@ Use Node.js 22.13 or later from this folder. The board and simulation work witho
 
 [Mobile board](docs/screens/mobile.jpg) · [Tablet board](docs/screens/tablet.jpg)
 
-Search by task ID, title or owner and filter by state. On phones, use the bottom navigation to move between the board, CEO Office, employees, rooms, approvals and settings. Theme and language persist on this browser. Pairing is still local to the computer running the office.
+Search by task ID, title or owner and filter by state. On phones, use the bottom navigation to move between Home, Projects, Team and Settings. Home shows one next step and the deliveries waiting for you. Projects holds three views: Tasks, Rooms & deliveries, and Decision log. Theme and language persist on this browser. Pairing is still local to the computer running the office.
 
 ![Shared office on a desktop](docs/screens/office.jpg)
 
@@ -26,7 +26,7 @@ The Windows job creates a new SQL Server LocalDB instance, checks Project.Id, ap
 
 ## Run a project batch
 
-Open Projects & rooms, select a project and choose **Manage runs & files**. Keep the local office server running. The tab can close after you start a batch.
+Open **Projects → Rooms & deliveries**, select a project and choose **Runs & deliveries**. Pick Economy, Balanced or Quality. Every other limit is under **Advanced settings**. Keep the local office server running. The tab can close after you start a batch.
 
 **Smart · per task** overrides the stored plan for one batch. It uses local rules on the role, title and acceptance criteria. Review choices before sending. No planning request is needed.
 
@@ -67,7 +67,7 @@ Use the dedicated migration checks for SQL migration 002.
 
 Reviewers give an explicit decision on the first line and evidence below. Legacy JSON votes are supported. A malformed vote leaves only that reviewer pending, without an automatic retry. The batch reports the role and reason. Select the delivery and preview pending reviews before spending another call. Findings longer than 550 characters may be excerpted for revision prompts.
 
-Open Projects & rooms → Manage runs & files → Team review → Preview reviews. Assignments include existing deliveries awaiting review once their prerequisites are complete. The owner reviews business requirements directly.
+Open Projects → Rooms & deliveries → Runs & deliveries → Team review → Preview reviews. Assignments include existing deliveries awaiting review once their prerequisites are complete. The owner reviews business requirements directly.
 
 - A shared API contract goes to backend and frontend. Schema work goes to architecture and backend. Each reviewer gets one Sonnet request with current files, acceptance criteria and prerequisite context. They use distinct role prompts on the same model.
 - The cap defaults to two calls. Approve the preview to start. Votes survive restart. Room participants and findings update as reviews run.
@@ -78,7 +78,7 @@ Open Projects & rooms → Manage runs & files → Team review → Preview review
 
 ## Starting a saved assignment
 
-- After saving a plan, open the first ready task. For an existing plan use Projects & rooms, choose the project and task, then Start task. A manually claimed task is still eligible. The board status alone is not evidence of a reply.
+- After saving a plan, open the first ready task. For an existing plan use Projects → Rooms & deliveries, choose the project and task, then Start task. A manually claimed task is still eligible. The board status alone is not evidence of a reply.
 - The assigned employee and a starter request are prepared automatically. An analyst begins with clarification questions or an SRS draft. Verify the provider, preview the exact text and approve one call. If a route is unavailable (including Google in rooms), choose an override explicitly. This leaves the saved model unchanged.
 - Only a saved kickoff reply advances a new task to In progress. A durable marker prevents repeating the kickoff. Use Ask employee for follow-ups. Mark completion separately after checking the result. This is supervised, text-only work. No unattended deployment or background loop is started.
 - Optimize plan previews local edits to eligible pending work. It can add an API contract, independent database, CI, integration, code review and documentation assignments. Only apply if those assumptions match your project. Original owners, IDs and board states are preserved. No model is called. Reopen the task after changing its dependencies.
@@ -104,7 +104,7 @@ npm run start:claude
 
 This looks for `%USERPROFILE%\.local\bin\claude.exe` or the trusted absolute path in `AI_COMPANY_CLAUDE_PATH`. Login is checked on a request. Pair at [the office](http://127.0.0.1:4317). For local-only work use `npm start` with provider flags off.
 
-1. In **Office**, choose DevOps and open the task shortcut. In **Projects & rooms**, create a project with a short ID, brief and optional repository link. Assign “Plan an IIS staging release” to DevOps. For an existing CEO Office assignment, open **Task board → task details → Open task room**.
+1. In **Team**, choose DevOps and open the task shortcut. In **Projects → Rooms & deliveries → More**, create a project with a short ID, brief and optional repository link. Assign “Plan an IIS staging release” to DevOps. For an existing CEO Office assignment, open **Task board → task details → Open task room**.
 2. Choose **Ask employee**, select Sonnet if available and draft a question. Try “How can I check the deployment and roll back if the health check fails?” Preview the exact context, approve once and send. Read the reply in the room. Follow up there to retain context. The desk conversation is separate.
 3. Invite a colleague, then hand off room leadership or request a review. Click a portrait to address a participant. The receiving employee can reopen the shared thread from their card. Use Refresh for changes from another view. Handoffs leave the board owner and status intact. Avatars react to room actions. No background employee, command execution or deployment starts from the room.
 4. Edit project details or move an eligible project to Trash. Restore it to recover its rooms. The company project and projects with work in progress are protected.
@@ -129,9 +129,9 @@ Open [the local office](http://127.0.0.1:4317) and enter the eight digits shown 
 
 Stop the standalone API first because both use port 4317. The server accepts connections only from this machine. Edits affect the same JSON files as the CLI. Starting the office never invokes a model or deploys a project.
 
-### CEO Office
+### New project
 
-Open **CEO Office** to plan a project. Choose a short ID such as `iis-release`, describe the outcome or pick a sample brief. Local planning uses keyword rules. Optional Claude Sonnet planning sends the brief, language and available role IDs with your confirmation. Use synthetic examples until you have checked your provider settings.
+Choose **New project** to plan a project. Choose a short ID such as `iis-release`, describe the outcome or pick a sample brief. Local planning uses keyword rules. Optional Claude Sonnet planning sends the brief, language and available role IDs with your confirmation. Use synthetic examples until you have checked your provider settings.
 
 - **Hybrid** suggests assignments you can change. **Automatic** locks the suggested assignments. **Manual** leaves the owners for you to select.
 - **Economy** proposes Instinct. **Balanced** uses role-based defaults across providers. **Quality** proposes Opus. **Employee defaults** uses saved profiles. These are planning preferences, not measured cost or quality guarantees.

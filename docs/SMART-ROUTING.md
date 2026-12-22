@@ -2,7 +2,7 @@
 
 ## Preview a batch
 
-In Projects & rooms, select Smart and preview before approving. Review each
+In Projects → Rooms & deliveries, open Runs & deliveries, keep Smart (the default) and preview before approving. Review each
 recipient, payload, dependency excerpt policy and maximum number of calls.
 The Claude cap counts planned calls in this batch. It cannot read a subscription
 balance. Antigravity and the shared Instinct bot have separate opt-ins.

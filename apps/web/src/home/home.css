@@ -1,0 +1,48 @@
+.home {display:grid;gap:22px;max-width:1120px;margin-inline:auto;overflow-wrap:anywhere}
+.home h2 {font-size:1.1rem}
+
+/* The next step is spoken by the employee who owns it. */
+.home-lead {display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.home-scene {display:grid;align-content:space-between;overflow:hidden;min-height:236px}
+.home-scene .studio-wall {width:150%;max-width:none;margin-inline:-25%}
+.home-scene .sprite {width:74%;margin-bottom:6px}
+.home-say {display:grid;gap:10px;align-content:center;justify-items:start;padding:clamp(18px,3vw,38px)}
+.home-say h2 {font-size:clamp(1.3rem,2.4vw,1.8rem);line-height:1.4;justify-self:stretch}
+.home-say p {max-width:58ch}
+.home-say .primary {margin-top:8px;min-height:48px}
+
+.home-notice {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--warn) 10%,var(--paper));border:1px solid color-mix(in srgb,var(--warn) 32%,var(--paper))}
+.home-notice p {color:var(--ink);flex:1 1 260px}
+.home-notice button,.home-steps button {background:var(--paper);border-color:var(--line);color:var(--accent)}
+
+.home-list {display:grid;gap:10px;align-content:start}
+.home-list ul {list-style:none;margin:0;padding:0;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.home-list li+li {border-top:1px solid var(--line)}
+.home-list li button {width:100%;border-radius:0;padding:13px 16px;gap:14px;justify-content:start;text-align:start;font-weight:500}
+.home-list li button>span:not(.home-flag) {display:grid;gap:3px;flex:1 1 auto}
+.home-list li button:focus-visible {outline-offset:-3px}
+.home-list li strong {font-size:.98rem;line-height:1.5}
+.home-list>p {padding:18px;border:1px dashed var(--line);border-radius:16px}
+.home-list svg {color:var(--muted)}
+[dir=rtl] .home-list svg {transform:scaleX(-1)}
+.home-list progress {appearance:none;border:none;height:6px;border-radius:6px;overflow:hidden;background:var(--soft)}
+.home-list progress::-webkit-progress-bar {background:var(--soft)}
+.home-list progress::-webkit-progress-value {background:var(--accent);border-radius:6px}
+.home-list progress::-moz-progress-bar {background:var(--accent)}
+.home-flag {flex:0 0 auto;min-width:76px;text-align:center;padding:3px 9px;border-radius:8px;font-size:.8rem;font-weight:650;background:var(--soft);color:var(--muted)}
+.home-flag[data-kind=wait] {background:color-mix(in srgb,var(--warn) 13%,var(--paper));color:var(--warn)}
+.home-flag:is([data-kind=live],[data-kind=done]) {background:var(--mint);color:var(--accent)}
+.home-pair {display:grid;grid-template-columns:1fr 1fr;gap:22px}
+
+.home-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0;padding:0;list-style:none;counter-reset:step}
+.home-steps li {counter-increment:step;display:grid;gap:6px;align-content:start;justify-items:start;padding:18px;background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.home-steps li::before {content:counter(step);display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--soft);font-weight:700}
+.home-steps li[data-done=true]::before {content:"✓";background:var(--mint);color:var(--accent)}
+@media(max-width:760px) {
+  .home {gap:18px}
+  .home-lead,.home-pair,.home-steps {grid-template-columns:minmax(0,1fr)}
+  .home-scene {min-height:0;height:138px;grid-template-columns:minmax(0,1fr)}
+  .home-scene .studio-wall {position:absolute;width:100%;margin:0}
+  .home-scene .sprite {width:150px;align-self:end;justify-self:center}
+  .home-say .primary {width:100%}
+}

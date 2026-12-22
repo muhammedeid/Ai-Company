@@ -16,7 +16,7 @@ const roles:Record<string,string> = {
   'mobile-developer':'تطبيقات الموبايل', 'software-architect':'هندسة البرمجيات', 'project-manager':'إدارة المشاريع',
   'code-reviewer':'مراجعة الكود', 'business-analyst':'تحليل الأعمال'
 }
-function role(id:string,t:Translate) {
+export function role(id:string,t:Translate) {
   const english=id.replaceAll('-',' ').replace(/\b\w/g,c=>c.toUpperCase())
   return t(roles[id]??english,english)
 }
@@ -58,7 +58,7 @@ export function Team({data, t, service, refresh, disabled, visit}: Props) {
     reload(v => v + 1)
   }
   const labels = {
-    all:t('كل الفريق','Everyone'), doing:t('شغال حاليًا','Working'), waiting:t('في الانتظار','Waiting'),
+    all:t('كل الفريق','Everyone'), doing:t('معاه مهمة مفتوحة','Task open'), waiting:t('في الانتظار','Waiting'),
     free:t('متاح','Available'), off:t('موقوف','Suspended')
   }
   const desks=data.employees.map((e,index)=>{

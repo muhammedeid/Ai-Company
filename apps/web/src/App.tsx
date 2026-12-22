@@ -3,13 +3,14 @@ import {Projects} from './rooms/Projects'
 import {useRuns,RunActivity} from './work/RunActivity'
 import {Run} from './work/Run'
 import {Planner} from './planner/Planner'
-import {Decisions} from './Decisions'
 import {useActivity} from './work/activity'
 import {Thread} from './work/Thread'
 import {Reviews} from './approvals/Reviews'
 import {useState,useEffect,type ReactNode} from 'react'
 import {connect,type Client,type Snapshot} from './dashboard/client'
-import {Icon,Mark,Network} from './dashboard/icons'
+import {Icon,Mark} from './dashboard/icons'
+import {Home} from './home/Home'
+import {Backdrop,Station} from './employees/Studio'
 import {Board,Intake,Detail,Modal,type Translate} from './dashboard/Projects'
 import './dashboard/styles.css'
 import './work/work.css'
@@ -32,6 +33,7 @@ function useAction(t:Translate,signIn=false){
  '403':signIn
    ? t('راجع رابط التشغيل. رمز الدخول صالح لمرة واحدة خلال ٥ دقائق. لو اتستخدم أو انتهى، أعد تشغيل المكتب بعد انتهاء المهام للحصول على رمز جديد.','Check the launcher URL. Pairing codes work once within 5 minutes. If yours was used or expired, restart Office when idle for a new code.')
    : t('افتح الرابط المحلي من المشغّل.','Open the local URL from the launcher.'),
+ locked:t('فيه عملية حفظ تانية شغالة. استنى ثانية وجرّب تاني.','Another save is in progress. Wait a second and retry.'),
  '409':t('راجع معرّف المشروع وحالة المهام وحد العمل المتزامن.','Conflict. Check project ID, task state and capacity.'),
  '412':t('البيانات اتغيّرت. حدّث وراجع قبل الحفظ.','Data changed. Refresh and review before saving.')}
  const feedback=(retry?:()=>void)=>busy?<p role="status">{t('جاري التحميل…','Loading…')}</p>:error?
@@ -67,7 +69,7 @@ export default function App(){
  return <main className="pair">
  <section className="welcome">
  <div className="brand"><Mark/>{t('مساحة العمل','Workspace')}</div>
- <Network/>
+ <div className="welcome-scene studio-space" aria-hidden="true"><Backdrop/><div>{[0,1,2].map(i=><span className="sprite" key={i}><Station index={i}/></span>)}</div></div>
  <div className="welcome-copy"><h2>{t('من أول فكرة لحد التسليم','From first idea to delivery')}</h2>
  <p>{t('خطّط لمشروعك وتابع مهام الفريق من جهازك.','Plan projects and follow your team’s work on this device.')}</p></div>
  </section>
@@ -96,12 +98,16 @@ export default function App(){
  </div></main>
 }
 
-const pages=['board','planner','team','projects','approvals','settings'] as const
+type Page='home'|'board'|'planner'|'team'|'projects'|'approvals'|'settings'
+// Four destinations. Board, rooms and approvals are views of the same projects.
+const sections=['home','work','team','settings'] as const
+const views=['board','projects','approvals'] as const
 function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNode;lock:()=>void;t:Translate}){
  const {tracked,events,pending:running}=useRuns(client.runs)
  const [data,set]=useState(initial)
  const [roomDefault,setRoomDefault]=useState('')
- const [page,go]=useState<typeof pages[number]>('board')
+ const [page,go]=useState<Page>('home')
+ const [manage,expand]=useState(false)
  const [selected,select]=useState('')
  const [panel,show]=useState('')
  const [name,edit]=useState(initial.name)
@@ -112,14 +118,20 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const [room,pickRoom]=useState('')
  const active=data.projects.filter(p=>!p.archived)
  const visible={...data,projects:active,tasks:data.tasks.filter(row=>active.some(p=>p.id===row.project))}
- function visit(owner:string,id=''){
+ function visit(owner:string,id='',runs=false){
    const match=visible.tasks.find(row=>row.id===id)??visible.tasks.filter(row=>row.owner===owner&&row.status!=='done').reverse().sort((a,b)=>Number(b.status==='doing')-Number(a.status==='doing'))[0]
-   pickPerson(owner);pickRoom(id)
+   pickPerson(owner);pickRoom(id);expand(runs)
    if(match)select(match.project)
    show('');go('projects');clear();announce(false)
  }
- const titles={projects:t('المشاريع والغرف','Projects & rooms'),planner:t('مكتب المدير','CEO Office'),board:t('لوحة المهام','Task board'),team:t('المكتب','Office'),approvals:t('الموافقات','Approvals'),settings:t('الإعدادات','Settings')}
- const compact={projects:t('الغرف','Rooms'),board:t('المهام','Board'),planner:t('المدير','CEO'),team:titles.team,approvals:t('الموافقات','Approvals'),settings:titles.settings}
+ const working=page==='board'||page==='projects'||page==='approvals'
+ const titles={home:t('الرئيسية','Home'),work:t('المشاريع','Projects'),team:t('الفريق','Team'),settings:t('الإعدادات','Settings')}
+ const tabs={board:t('المهام','Tasks'),projects:t('غرف العمل والتسليمات','Rooms & deliveries'),approvals:t('سجل القرارات','Decision log')}
+ const title=working?titles.work:page==='planner'?t('مشروع جديد','New project'):titles[page]
+ function leave(next:Page){
+   if(next==='projects'){pickPerson('');pickRoom('');expand(false)}
+   go(next);clear();announce(false);edit(data.name)
+ }
  useEffect(()=>{window.scrollTo(0,0)},[page])
  useEffect(()=>{
    const dock=document.querySelector('.shell > aside nav')
@@ -136,7 +148,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  function open(id:string){clear();announce(false);show(id)}
  // Keep external task transitions visible while the board or project is open.
  useEffect(()=>{
-   if((page!=='projects'&&page!=='board')||panel||busy||planning)return
+   if((page!=='projects'&&page!=='board'&&page!=='home')||panel||busy||planning)return
    let active=true
    let reading=false
    async function syncBoard(){
@@ -167,11 +179,13 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  }
  async function saved(project?:string){
  show('')
- if(project)select(project)
+ if(project){select(project);if(panel==='new')go('board')}
  await refresh()
  announce(true)
  }
- const work=useActivity(client.activity,data.boardTag,Boolean(task)||page==='approvals')
+ const work=useActivity(client.activity,data.boardTag,Boolean(task)||page==='approvals'||page==='home')
+ const decided=new Set(work.events.flatMap(e=>e.kind==='decision'?[e.review]:[]))
+ const reviews=work.events.filter(e=>e.kind==='review'&&!decided.has(e.seq)&&e.expires>work.now&&e.revision===data.boardTag).length
  const workProps={work,t,busy,refresh:()=>run(refresh)}
  const editor={client,data,busy:busy||work.sending||running,run,saved,t,open}
  const notice=feedback(()=>run(refresh))
@@ -179,32 +193,34 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <a className="skip" href="#content">{t('انتقل للمحتوى','Skip to content')}</a>
  <aside>
  <div className="brand"><Mark/><div><bdi title={data.name}>{data.name}</bdi><small>{t('مساحة العمل','Workspace')}</small></div></div>
- <nav aria-label={t('التنقل الرئيسي','Main navigation')}>{pages.map(id=><button key={id} data-testid={id==='planner'?'nav-planner':id} disabled={busy||planning} aria-current={page===id?'page':undefined} onClick={()=>{
- if(id==='projects'){pickPerson('');pickRoom('')}
- go(id);clear();announce(false);edit(data.name)
- }}><Icon name={id}/><span className="full-label">{titles[id]}</span><span className="compact-label">{compact[id]}</span></button>)}</nav>
+ <nav aria-label={t('التنقل الرئيسي','Main navigation')}>{sections.map(id=>{
+ const current=id==='work'?working||page==='planner':page===id
+ return <button key={id} data-testid={id} disabled={busy||planning} aria-current={current?'page':undefined} onClick={()=>leave(id==='work'?'board':id)}>
+ <Icon name={id==='work'?'projects':id}/><span>{titles[id]}</span></button>})}</nav>
  <button className="lock" data-testid="lock" onClick={lock}><Icon name="lock"/>{t('قفل','Lock')}</button>
  </aside>
  <main id="content" tabIndex={-1}>
  <header className="top">
- <h1>{titles[page]}</h1>
+ <h1>{title}</h1>
  <button className="refresh" aria-label={t('تحديث','Refresh')} disabled={busy||planning} onClick={()=>{announce(false);run(refresh)}}><Icon name="refresh"/></button>
  {controls}
- {page==='board'&&<button className="office-link" data-testid="open-office" disabled={busy} onClick={()=>{clear();announce(false);go('team')}}><Icon name="team"/>{titles.team}</button>}
- {page==='board'&&<button className="primary" disabled={busy} data-testid="new-project" onClick={()=>open('new')}><Icon name="plus"/>{create}</button>}
+ {(page==='home'||working)&&<button className={page==='home'?'office-link':'primary'} disabled={busy||planning} data-testid="nav-planner" onClick={()=>leave('planner')}><Icon name="plus"/>{create}</button>}
  </header>
+ {working&&<nav className="views" aria-label={t('عرض المشاريع','Project views')}>{views.map(id=><button key={id} data-testid={id} disabled={busy} aria-current={page===id?'page':undefined} onClick={()=>leave(id)}>{tabs[id]}
+ {id==='approvals'&&reviews>0&&<b>{reviews}</b>}</button>)}</nav>}
  {!panel&&notice}
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<RunActivity events={events} t={t}/>}
  {page==='board'&&<Board {...editor} data={visible} selected={selected} select={select}/>}
- {page==='planner'&&client.worker&&<Decisions data={visible} service={client.worker} t={t} visit={visit} busy={busy||planning}/>}
- {page==='planner'&&<Planner t={t} client={client} busy={busy||planning} wait={planBusy}
+ {page==='home'&&<Home data={visible} client={client} t={t} busy={busy} reviews={reviews} visit={visit}
+   plan={()=>leave('planner')} connect={()=>leave('settings')} approvals={()=>leave('approvals')} board={id=>{select(id);leave('board')}}/>}
+ {page==='planner'&&<Planner t={t} client={client} taken={data.projects.map(p=>p.id)} template={()=>open('new')} busy={busy||planning} wait={planBusy}
    first={id=>{
      const first=data.tasks.find(row=>row.project===id&&row.status==='todo'&&!row.after.length)
      if(first)visit(first.owner,first.id)
    }}
-   saved={project=>run(()=>saved(project))} board={()=>{announce(false);go('board')}}/>}
- {page==='projects'&&<RoomDefault.Provider value={roomDefault}><Projects key={person+'-'+room} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
+   saved={project=>run(()=>saved(project))} board={()=>leave('board')}/>}
+ {page==='projects'&&<RoomDefault.Provider value={roomDefault}><Projects key={person+'-'+room+'-'+manage} manage={manage} connect={()=>leave('settings')} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
    selected={selected} select={select} refresh={refresh} open={open}/></RoomDefault.Provider>}
  {page==='team'&&<Team data={visible} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 

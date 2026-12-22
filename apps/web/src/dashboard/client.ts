@@ -48,6 +48,8 @@ export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some
 async function transport<T>(path:string,token:string,method='GET',body?:object,tag?:string){
  const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
+ // Another save holds the board for a moment. Distinguish it from a real conflict.
+ if(r.status===409&&r.headers.has('Retry-After'))throw Error('locked')
  if(!r.ok) throw Error(String(r.status))
  return {data:await r.json() as T,tag:r.headers.get('ETag')}
 }

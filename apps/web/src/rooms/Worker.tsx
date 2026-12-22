@@ -7,6 +7,7 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import './worker.css'
 import {executionPlan} from './execution-plan.mjs'
+import {presets,presetOf} from './presets.mjs'
 
 type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
@@ -19,10 +20,10 @@ export type WorkerService={
   action:(id:string,action:'start'|'stop'|'accept'|'ci-check',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
-type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>}
+type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean}
 
-export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
-  const [config,set]=useState<Config>({model:'smart',shared:false,opus:false,claudeLimit:2,limit:3,reuse:true,drafts:false})
+export function Worker({open=false,onActivity,library,id,data,t,service,refresh}:Props){
+  const [config,set]=useState<Config>(presets.balanced)
   const [state,update]=useState<State>()
   const [plan,preview]=useState<Plan>()
   const visit=useRef(0)
@@ -32,7 +33,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const [error,fail]=useState('')
   const [busy,wait]=useState(false)
   const [file,show]=useState<{name:string;text:string}>()
-  const [expanded,toggle]=useState(false)
+  const [expanded,toggle]=useState(open)
   const panel=useRef<HTMLElement>(null)
   const [checking,checkTask]=useState('')
   const latest=useRef(refresh)
@@ -128,6 +129,12 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
     storage:t('راجع مساحة القرص وصلاحيات المجلد','Check disk and folder permissions'),
     changed:t('المهمة أو الغرفة اتغيّرت','Room or task changed'),limit:t('السياق أكبر من الحد','Context too large')
   }
+  const modes={
+    economy:[t('اقتصادي','Economy'),t('مهمة واحدة وطلب واحد بحد أقصى','One task, at most one request')],
+    balanced:[t('متوازن','Balanced'),t('لحد ٣ مهام، منهم طلبين Claude بحد أقصى','Up to 3 tasks, at most 2 Claude requests')],
+    quality:[t('أعلى جودة','Quality'),t('لحد ٣ مهام، ويسمح بـ Opus للقرارات الحرجة','Up to 3 tasks, Opus allowed for critical decisions')]
+  }
+  const preset=presetOf(config)
   const schedule=plan?executionPlan(plan.queue):null
   const calls=schedule?.calls??plan?.queue.filter(row=>row.provider!=='saved').length??0
   const counts=schedule?.providers??[]
@@ -155,11 +162,11 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
   const tasks=data.tasks.filter(row=>row.project===id)
   return <section ref={panel} className="worker" data-testid="worker">
     <div className="worker-head">
-      <div><strong>{t('التشغيل في الخلفية','Background work')}</strong>
+      <div><strong>{t('شغّل الفريق على المهام الجاهزة','Run the team on ready tasks')}</strong>
         <span role="status" data-testid="worker-state">{state&&status[state.state]} {active&&state?.current} · {t('تسليمات','Deliveries')} {state?.items.length??0} · {t('طلبات آخر دفعة','Batch calls')} {state?.calls??0}</span>
       </div>
       {active&&<button disabled={busy||state?.state==='stopping'} data-testid="worker-stop" onClick={()=>run(async()=>update(await service.action(id,'stop',{run:state?.run})))}>{t('إيقاف','Stop')}</button>}
-      <button data-testid="worker-toggle" aria-expanded={expanded} onClick={()=>toggle(!expanded)}>{expanded?t('طي','Collapse'):t('إدارة التشغيل والملفات','Manage runs & files')}</button>
+      <button data-testid="worker-toggle" aria-expanded={expanded} onClick={()=>toggle(!expanded)}>{expanded?t('طي','Collapse'):t('التشغيل والتسليمات','Runs & deliveries')}</button>
     </div>
     {state?.error&&state.error!=='stopped'&&<p role="alert">{state.current} · {state.actor&&<bdi>{name(state.actor)} · </bdi>}{why[state.error]??state.error}</p>}
     {!!state?.issues?.length&&<div role="alert" className="worker-list">
@@ -172,6 +179,13 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
       <code dir="ltr">projects/{id}/generated/</code>
       {active?<div className="worker-list">{state?.queue.map((row,index)=><div key={index} className="queue-row" aria-current={index===0&&state?.current===row.id?'step':undefined}><strong>{index===0&&state?.current===row.id?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
         <fieldset disabled={busy||!!state?.occupied}>
+          <div className="worker-presets" role="group" aria-label={t('طريقة التشغيل','Run mode')}>
+            {(Object.keys(modes) as (keyof typeof modes)[]).map(key=><button key={key} type="button" data-testid={'preset-'+key}
+              aria-pressed={preset===key} onClick={()=>edit(presets[key])}>
+              <strong>{modes[key][0]}</strong><small>{modes[key][1]}</small></button>)}
+          </div>
+          <details className="worker-advanced" data-testid="worker-advanced">
+            <summary>{t('إعدادات متقدمة','Advanced settings')}{!preset&&<> · {t('مخصص','Custom')}</>}</summary>
           <div className="worker-fields">
             <label>{t('موديل الدفعة','Batch model')}<select data-testid="worker-model" value={config.model} onChange={e=>edit({model:e.target.value})}>
               <option value="smart">{t('تلقائي حسب المهمة','Smart · per task')}</option>
@@ -204,6 +218,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
           </div>}
           <label className="worker-choice"><input type="checkbox" data-testid="worker-reuse" checked={config.reuse} onChange={e=>edit({reuse:e.target.checked})}/>{t('احفظ آخر رد للموظف المسؤول كملف Markdown لو متاح، من غير طلب جديد.','Reuse the latest assigned employee reply as Markdown when available, without another call.')}</label>
           <label className="worker-choice"><input type="checkbox" data-testid="worker-drafts" checked={config.drafts} onChange={e=>edit({drafts:e.target.checked})}/>{t('اسمح ببناء مسودات على تسليمات سابقة قبل اعتمادها.','Allow dependent drafts before owner acceptance.')}</label>
+          </details>
           {config.model==='smart'&&state?.recovery?.map(f=>{
             if(!tasks.some(task=>task.id===f.id&&task.owner===f.owner&&task.status!=='done'))return null
             return <div key={f.id} className="smart-policy">
@@ -354,7 +369,7 @@ export function Worker({onActivity,library,id,data,t,service,refresh}:Props){
               return <div key={role}><bdi>{name(role)} · {role}{vote?.provider&&" · "+vote.provider}</bdi> · {vote?.verdict==='approve'?t('وافق','Approved'):vote?t('طلب تعديل','Changes requested'):t('في الانتظار','Pending')}
                 {vote&&<p dir="auto">{vote.finding}</p>}</div>
             })}
-            <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):t('شغّل معاينة المراجعات من إدارة التشغيل.','Use Preview reviews in Manage runs & files.')}</small>
+            <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):t('شغّل معاينة المراجعات من التشغيل والتسليمات.','Use Preview reviews in Runs & deliveries.')}</small>
           </div>}<details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>

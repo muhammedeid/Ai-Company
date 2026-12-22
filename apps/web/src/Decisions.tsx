@@ -5,6 +5,7 @@ import type {WorkerService} from './rooms/Worker'
 import {RouteReason} from './RouteReason'
 import './decisions.css'
 import {nextStep} from './next-step.mjs'
+import {advice} from './step-copy'
 
 type Props={data:Snapshot;service:WorkerService;t:Translate;visit:(owner:string,id:string)=>void;busy:boolean}
 type Report=Awaited<ReturnType<WorkerService['status']>>
@@ -14,7 +15,7 @@ export function Decisions({data,service,t,visit,busy}:Props){
   const projects=data.projects.filter(p=>p.id!=='company'&&!p.archived)
   const current=projects.find(p=>p.id===id)?.id??''
   return <details className="decisions" data-testid="ceo-decisions">
-    <summary>{t('قرارات الأوركستريتر','Orchestrator decisions')}</summary>
+    <summary>{t('تقرير تفصيلي لمشروع','Detailed project report')}</summary>
     <label>{t('مشروع الفريق','Team project')}
       <select value={current} onChange={e=>choose(e.target.value)} disabled={!projects.length}>
         <option value="">{projects.length?t('اختر مشروعًا','Select a project'):t('لا توجد مشاريع نشطة','No active projects')}</option>
@@ -54,23 +55,7 @@ function ReportView({id,data,service,t,visit,busy}:Props&{id:string}){
     if(item.ci&&item.ci!=='passed'&&!issues.has(item.id))issues.set(item.id,item.ciCode??('CI · '+item.ci))
   }
   const step=nextStep(id,data.tasks,report)
-  const advice:Record<string,string>={
-    uncertain:t('راجع نتيجة الطلب قبل أي إعادة إرسال','Check the uncertain outcome before resending'),
-    stale:t('راجع التغييرات في المهام السابقة','Inspect changed prerequisites'),
-    limit:t('وصلت لحد المحاولات. راجع سبب الفشل','Retry limit reached. Inspect the failure'),
-    ciFailure:t('راجع فشل البناء قبل طلب إصلاح','Inspect the failed CI check before requesting a fix'),
-    changes:t('راجع التعديلات المطلوبة مع صاحب المهمة','Review requested changes with the task owner'),
-    review:t('راجع الموافقات الناقصة','Check outstanding reviewer votes'),
-    sql:t('راجع نتيجة اختبار قاعدة البيانات','Check database evidence'),
-    ci:t('تحقق من نتيجة البناء للنسخة الحالية','Check CI for this revision'),
-    owner:t('راجع الملفات قبل قرار القبول','Inspect files before deciding on acceptance'),
-    inspect:t('راجع سجل المهمة قبل المتابعة','Inspect task history before continuing'),
-    retry:t('عاين إعادة محاولة للمهمة دي فقط','Preview a retry for this task only'),
-    saved:t('راجع الرد المحفوظ قبل إعادة استخدامه','Review the saved reply before reuse'),
-    preview:t('عاين خطة التشغيل والتكلفة قبل البدء','Preview routing and call limits before starting'),
-    active:t('راجع تقدم المهمة الجارية','Check the task in progress'),
-    blocked:t('راجع المهام السابقة غير المكتملة','Inspect unfinished prerequisites')
-  }
+  const hints=advice(t)
   function link(taskId:string){
     const task=tasks.get(taskId)
     return task?<button type="button" disabled={busy} onClick={()=>visit(task.owner,taskId)}><bdi>{taskId}</bdi> · {task.title}</button>:<bdi>{taskId}</bdi>
@@ -84,7 +69,7 @@ function ReportView({id,data,service,t,visit,busy}:Props&{id:string}){
       {step&&<article>
         <strong>{t('الخطوة المقترحة','Suggested next step')}</strong>
         {link(step.id)}
-        <span>{advice[step.action]}</span>
+        <span>{hints[step.action]}</span>
         {step.reviewers&&<bdi>{step.reviewers.join(' · ')}</bdi>}
         {step.dependency&&link(step.dependency)}
       </article>}
@@ -95,7 +80,7 @@ function ReportView({id,data,service,t,visit,busy}:Props&{id:string}){
       </div>
       {report.error&&!report.current&&<p role="alert"><bdi>{report.error}</bdi></p>}
       {issues.size>0&&<section>
-        <h3>{t('راجع المهام دي في إدارة التشغيل والملفات','Review in Manage runs & files')}</h3>
+        <h3>{t('راجع المهام دي في التشغيل والتسليمات','Review in Runs & deliveries')}</h3>
         {Array.from(issues,([taskId,reason])=>{
           const f=report.recovery?.find(r=>r.id===taskId)
           return <article key={taskId}>{link(taskId)}
