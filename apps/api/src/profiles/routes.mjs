@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import { closeSync, mkdirSync, openSync, unlinkSync } from 'node:fs'
-import { change, json, path } from '../../../../scripts/common.mjs'
+import { mkdirSync } from 'node:fs'
+import { keys } from '../credentials.mjs'
+import { change, json, path, withLock } from '../../../../scripts/common.mjs'
 import { baseTeam, overrides, profile, profileFile, team } from '../../../../scripts/team.mjs'
 import { board } from '../../../../scripts/workflow.mjs'
 
@@ -17,19 +18,10 @@ function snapshot(saved, base) {
 
 // A suspension and a CLI claim must not both pass against the old state.
 function save(update) {
-  const lock = path('office/board/tasks.json.lock')
-  let fd
-  try { fd = openSync(lock, 'wx') } catch (err) {
-    if (err.code === 'EEXIST') throw Error('Another writer holds the board')
-    throw err
-  }
-  try {
+  return withLock('office/board/tasks.json', () => {
     mkdirSync(path('office/memory/private'), { recursive:true, mode:0o700 })
     return change(profileFile, update, {})
-  } finally {
-    closeSync(fd)
-    unlinkSync(lock)
-  }
+  })
 }
 
 export function registerProfiles(app, check, tag, sensitive) {
@@ -45,7 +37,8 @@ export function registerProfiles(app, check, tag, sensitive) {
     check(expected !== undefined, 428)
     check(/^"[a-f0-9]{64}"$/.test(expected))
     const draft = req.body
-    check(draft && typeof draft.id === 'string' && !sensitive(JSON.stringify(draft)))
+    check(draft && typeof draft.id === 'string' && !sensitive(JSON.stringify(draft)) &&
+      !keys.test(JSON.stringify(draft)))
     function review(saved) {
       const base = baseTeam()
       const current = tag(snapshot(saved, base))

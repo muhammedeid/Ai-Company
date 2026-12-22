@@ -7,12 +7,12 @@ import { existsSync, mkdirSync, lstatSync } from 'node:fs'
 import { change, company, json, path, read } from '../../../scripts/common.mjs'
 import { board, validate, setTask } from '../../../scripts/workflow.mjs'
 import { team, profile } from '../../../scripts/team.mjs'
-import { gatewayFor, credentials } from './chat.mjs'
+import { gatewayFor } from './chat.mjs'
+import { credentials, secrets } from './credentials.mjs'
 import { checkClaudeLogin, claudeModel } from './claude.mjs'
 
 const directory = 'office/memory/private'
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\p{Cs}]/u
-const secrets = /(?:password|passwd|api[_-]?key|token|secret|authorization)["']?\s*[:=]|(?:gh[ousr]_|glpat-|sk-|eyJ[\w-]+\.)[\w.-]{6,}|:\/\/[^/\s]+:[^/\s]+@/i
 const fields = ['revision','kind','target','text','provider','reference']
 
 function taskAcceptance(task) {

@@ -1,3 +1,4 @@
+import { credentials } from './credentials.mjs'
 import { classify } from './routing.mjs'
 import { createHmac, randomBytes } from 'node:crypto'
 import { json } from '../../../scripts/common.mjs'
@@ -5,7 +6,6 @@ import { team, profile } from '../../../scripts/team.mjs'
 import { board, commitPlan, validate } from '../../../scripts/workflow.mjs'
 import { completeClaude } from './claude.mjs'
 
-const credentials = /(?:\bbearer\s+|(?:password|api[_-]?key|token|secret)\s*[:=]|-----BEGIN .*PRIVATE KEY|(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA)[\w-]{12,}|\b[a-f0-9]{64}\b)/i
 const inputs = ['id','brief','lang','strategy','mode','ai','consent']
 const columns = ['title','owner','acceptance','reason','after']
 const roles = ['business-analyst','frontend-developer','backend-developer','mobile-developer',

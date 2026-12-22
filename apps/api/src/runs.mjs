@@ -1,12 +1,12 @@
 import { team, profile } from '../../../scripts/team.mjs'
 import { board, validate } from '../../../scripts/workflow.mjs'
-import { ask, credentials } from './chat.mjs'
+import { ask } from './chat.mjs'
+import { credentials, secrets } from './credentials.mjs'
 import { claudeModel, completeClaude } from './claude.mjs'
 
 const fields = ['revision','action','provider','consent','filename','source','proposal']
 const basename = /^(?!con\.|prn\.|aux\.|nul\.|com\d\.|lpt\d\.)[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.(?:js|ts|tsx|css|html|py|cs|md|txt)$/i
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\p{Cs}]/u
-const secrets = /(?:password|passwd|api[_-]?key|token|secret|authorization)["']?\s*[:=]|(?:gh[ousr]_|glpat-|sk-|eyJ[\w-]+\.)[\w.-]{6,}|:\/\/[^/\s]+:[^/\s]+@/i
 
 function providers() {
   const enabled = process.env.AI_COMPANY_ENABLE_INSTINCT === '1' ? ['instinct'] : []

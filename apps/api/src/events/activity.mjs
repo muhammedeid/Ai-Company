@@ -1,5 +1,6 @@
-import { closeSync, existsSync, mkdirSync, openSync, unlinkSync } from 'node:fs'
-import { change, json, path } from '../../../../scripts/common.mjs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { keys } from '../credentials.mjs'
+import { change, json, path, withLock } from '../../../../scripts/common.mjs'
 import { board } from '../../../../scripts/workflow.mjs'
 
 const file = 'office/memory/private/activity.json'
@@ -9,19 +10,10 @@ const lifetime = 15 * 60 * 1000
 // Hold the CLI board lock until the local record is committed. Never mutate
 // the board, create a grant or dispatch an action from the activity log.
 function append(update) {
-  const lock = path('office/board/tasks.json.lock')
-  let fd
-  try { fd = openSync(lock, 'wx') } catch (err) {
-    if (err.code === 'EEXIST') throw Error('Another writer holds the board')
-    throw err
-  }
-  try {
+  return withLock('office/board/tasks.json', () => {
     mkdirSync(path('office/memory/private'), { recursive:true, mode:0o700 })
     return change(file, update, [])
-  } finally {
-    closeSync(fd)
-    unlinkSync(lock)
-  }
+  })
 }
 
 export function registerActivity(app, { check, tag, text, now }) {
@@ -62,7 +54,8 @@ export function registerActivity(app, { check, tag, text, now }) {
 
   app.post('/v1/activity', (req, reply) => {
     const item = parse(req.body)
-    check(!JSON.stringify(item).includes(req.headers.authorization.slice(7)))
+    check(!JSON.stringify(item).includes(req.headers.authorization.slice(7)) &&
+      !Object.values(item).some(value => keys.test(value)))
     const event = append(log => {
       validate(log)
       check(log.length < limit, 409)

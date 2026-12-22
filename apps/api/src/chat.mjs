@@ -1,4 +1,5 @@
 // Office Antigravity integration v1
+import { credentials } from './credentials.mjs'
 import { registerProviderStatus } from './provider-status.mjs'
 import {createGateway} from './provider-gateway.mjs'
 import { textDispatcher } from './text-dispatch.mjs'
@@ -18,7 +19,6 @@ export function gatewayFor(app){
 }
 const endpoint = 'http://127.0.0.1:8000/v1/'
 const directory = 'office/memory/private'
-export const credentials = /(?:\bbearer\s+|(?:password|api[_-]?key|token|secret)\s*[:=]|-----BEGIN .*PRIVATE KEY|(?:sk-|ghp_|github_pat_|xox[baprs]-|AIza|AKIA)[\w-]{12,}|\b[a-f0-9]{64}\b)/i
 
 function status(id, prompt, lang) {
   const data = validate(board())

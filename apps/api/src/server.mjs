@@ -5,10 +5,11 @@ import { registerPlanner } from './planner.mjs'
 import { registerChat } from './chat.mjs'
 import { registerActivity } from './events/activity.mjs'
 import { registerProfiles } from './profiles/routes.mjs'
+import { credentials, keys, secrets } from './credentials.mjs'
 import Fastify from 'fastify'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { change, company, line } from '../../../scripts/common.mjs'
+import { change, company, line, LockedError } from '../../../scripts/common.mjs'
 import { team } from '../../../scripts/team.mjs'
 import { reviseTasks, manageProject, board, charter, setTask, validate } from '../../../scripts/workflow.mjs'
 
@@ -53,7 +54,9 @@ function draft(body) {
   const { project, template, brief } = fields(body,'project','template','brief')
   check(/^[a-z][a-z0-9-]{0,47}$/.test(project))
   check(['api','web','mobile','fullstack','devops'].includes(template))
-  return [project, template, text(brief,600)]
+  const value = text(brief,600)
+  check(!credentials.test(value) && !secrets.test(value))
+  return [project, template, value]
 }
 
 function single(req, name, status) {
@@ -115,6 +118,8 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
   app.setErrorHandler((err,_req,reply) => {
     const conflict = /^(Another writer holds |Project ID already used|Task unknown or already completed|Claim the task |Task already claimed|Blocked by |Concurrency limit reached)/.test(err.message)
     const status = conflict ? 409 : Object.hasOwn(codes,err.statusCode) ? err.statusCode : 500
+    // A held lock is temporary. The header lets the web app explain it precisely.
+    if (err instanceof LockedError) reply.header('Retry-After','1')
     reply.code(status).send({ error:{ code:codes[status] } })
   })
 
@@ -186,7 +191,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
       details.title=text(body.title,220)
       details.owner=text(body.owner,80)
     } else fields(req.body,'action')
-    check(!sensitive(JSON.stringify(details))&&!/(?:password|token|secret|api[_-]?key)\s*[:=]|\bbearer\s+|-----BEGIN .*PRIVATE KEY/i.test(JSON.stringify(details)))
+    check(!sensitive(JSON.stringify(details))&&Object.values(details).every(value=>!credentials.test(value)&&!secrets.test(value)))
     return mutate(req,reply,hooks=>manageProject(id,action,details,hooks,check))
   })
   app.post('/v1/preview', req => ({ plan:charter(...draft(req.body),true) }))
@@ -205,6 +210,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
     if (status === 'waiting' || status === 'done') {
       note = text(fields(req.body,'status','note').note,status === 'done' ? 350 : 220)
     } else fields(req.body,'status')
+    check(!note || !sensitive(note) && !keys.test(note))
     const existing=board().tasks.find(t=>t.id===id)
     check(!(existing?.status==='waiting'&&existing.reason?.startsWith('Review projects/')),409)
     return { task:mutate(req,reply,hooks => setTask(id,status,note,hooks),id) }

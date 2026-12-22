@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync, renameSync, openSync, closeSync, unlinkSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, renameSync, openSync, closeSync, unlinkSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { threadId } from 'node:worker_threads'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
@@ -34,16 +36,69 @@ export function replaceJournal(temp,target,rename=renameSync,platform=process.pl
   }
 }
 
+export class LockedError extends Error {}
+const held = new Set()
+const abandonedAfter = 60000
+
+// A lock names its owner. Recover it only when that owner provably cannot
+// return: the process is gone from this host, or this same thread restarted
+// with a recycled PID. Unknown hosts and other threads count as alive.
+function abandoned(lock) {
+  let owner
+  try { owner = JSON.parse(readFileSync(lock, 'utf8')) } catch (e) {
+    if (e.code === 'ENOENT') return false
+  }
+  if (!owner || !Number.isSafeInteger(owner.pid) || owner.pid <= 0 || typeof owner.host !== 'string') {
+    // Written by an older version, or the owner died before naming itself.
+    const stat = statSync(lock, { throwIfNoEntry:false })
+    return Boolean(stat) && Date.now() - stat.mtimeMs > abandonedAfter
+  }
+  if (owner.host !== hostname()) return false
+  if (owner.pid === process.pid) return owner.thread === threadId && !held.has(lock)
+  try { process.kill(owner.pid, 0); return false } catch (e) { return e.code === 'ESRCH' }
+}
+
+// Serialize recovery so a second process cannot remove the replacement lock.
+function recover(lock) {
+  const guard = lock + '.recovery'
+  let fd
+  try { fd = openSync(guard, 'wx') } catch { return false }
+  try {
+    if (!abandoned(lock)) return false
+    unlinkSync(lock)
+    return true
+  } finally {
+    closeSync(fd)
+    unlinkSync(guard)
+  }
+}
+
+export function withLock(file, action) {
+  const lock = path(file) + '.lock'
+  let fd
+  for (let attempt = 0; fd === undefined; attempt++) {
+    try { fd = openSync(lock, 'wx') } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      if (attempt || !abandoned(lock) || !recover(lock)) {
+        throw new LockedError('Another writer holds ' + file + '.lock. Retry later.')
+      }
+    }
+  }
+  held.add(lock)
+  try {
+    writeFileSync(fd, JSON.stringify({ pid:process.pid, thread:threadId, host:hostname() }))
+    return action()
+  } finally {
+    held.delete(lock)
+    closeSync(fd)
+    unlinkSync(lock)
+  }
+}
+
 // Acquire a single-writer lock before reading. Never truncate the live JSON.
 export function change(file, update, initial, lockFile = file) {
   const target = path(file)
-  const lock = path(lockFile) + '.lock'
-  let fd
-  try { fd = openSync(lock, 'wx') } catch (e) {
-    if (e.code === 'EEXIST') throw Error('Another writer holds ' + file + '.lock. Retry later.')
-    throw e
-  }
-  try {
+  return withLock(lockFile, () => {
     let state
     try { state = json(file) } catch (e) {
       if (e.code !== 'ENOENT' || initial === undefined) throw e
@@ -51,6 +106,8 @@ export function change(file, update, initial, lockFile = file) {
     }
     const result = update(state)
     const temp = target + '.' + process.pid + '.tmp'
+    // A leftover with this name can only come from an interrupted save.
+    rmSync(temp, { force:true })
     writeFileSync(temp, JSON.stringify(state, null, 2) + '\n', { flag: 'wx', flush: true })
     if(/^office\/memory\/private\/worker-[a-z0-9-]+\.json$/.test(file)){
       try{replaceJournal(temp,target)}
@@ -61,8 +118,5 @@ export function change(file, update, initial, lockFile = file) {
       }
     }else renameSync(temp, target)
     return result
-  } finally {
-    closeSync(fd)
-    unlinkSync(lock)
-  }
+  })
 }

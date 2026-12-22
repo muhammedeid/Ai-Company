@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from 
 import { randomUUID, createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { root } from '../../../scripts/common.mjs'
-import { credentials } from './chat.mjs'
+import { credentials } from './credentials.mjs'
 
 const device=/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
 const ext=/\.(md|markdown|txt|json|js|mjs|ts|tsx|jsx|css|html?|cs|csproj|sql|ps1|py|yml|yaml|xml|sh|scss|http|csv|vue|tsproj)$/i

@@ -559,7 +559,8 @@
       "owner": "backend-developer",
       "title": "Recover abandoned board locks and unify credential screening for project and task text",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "316 local Node tests passed, including SIGKILL lock recovery, live and foreign owners kept, and synthetic keys rejected on six routes. Windows not verified."
     },
     {
       "id": "T020",
@@ -567,7 +568,7 @@
       "owner": "frontend-developer",
       "title": "Simplify Office navigation with a home page, honest status wording, run presets and a chat-first task room",
       "after": [],
-      "status": "todo"
+      "status": "doing"
     }
   ]
 }
