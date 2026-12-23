@@ -70,6 +70,8 @@ browser when they open its preview.
    and code accepted. Returning a failed build to its author, and approving each upload,
    were tested only with a stand-in GitHub. The acceptance checks below were added after a second live
    project, because its builds only opened the page. They are tested with stand-in replies.
+   In a third live project a tester wrote seven checks, but the run stopped before they ran:
+   the tester repaired the code itself, which its role may not do. The report rules below fix that.
 3. **Learn.** Use accepted, revised and failed work to choose the provider for each
    kind of task.
 
@@ -91,6 +93,9 @@ browser when they open its preview.
 - A test or evidence task that covers a developer's work returns its defects as a list,
   not only as text. Open defects go back to the developer, then the work is reviewed
   and tested again. Each round uses about four requests.
+- The review of a test report judges the report. A correct listed defect is a reason to
+  approve it, because the defect then reaches the developer. A tester never repairs the
+  code. Code that comes back next to a report is not kept, and the report's summary says so.
 - Finished code waits for these tests before the owner is asked. If a test cannot
   run, the owner is asked anyway and sees that the test is stuck.
 - Testing again because the code changed does not use up a test task's own revision
@@ -148,6 +153,7 @@ type 99.9 and expect 43.2. The build runs them in a real browser on every review
 - Code is accepted only after they pass. A failed check goes back to the developer in the
   tester's words. The build log only names its number. After two revisions the owner decides,
   and can also say that the check itself is wrong, which returns it to the tester.
+- A revised report cannot return without its checks, unless the owner sent the checks back.
 - Running them uses no AI request. A correction and its reviews do.
 - Numbers match as whole values, so 43.2 is not found in 43.25. Arabic and English digits are equal.
 - When the owner approves each upload, one approval covers a revision and its exact checks.

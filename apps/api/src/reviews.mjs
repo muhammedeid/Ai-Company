@@ -51,7 +51,8 @@ export function tested(task,tasks){
 
 export const defectRule='Always answer with the JSON object and add "defects": [{"task":"ID of the task that must fix it","text":"where it is, what is expected and what happens"}]. '+
   'List each problem in the delivered files that breaks a criterion or that a user would notice, including a likely one you cannot confirm without running the files. '+
-  'Leave out suggestions and checks that only need a person or a device. Use [] when there are none. The orchestrator returns this list to the developer. '
+  'Leave out suggestions and checks that only need a person or a device. Use [] when there are none. The orchestrator returns this list to the developer. '+
+  'The tested code belongs to another employee: never return it or repair it. '
 
 function testedLater(task,tasks){
   const after=new Set([task.id])
@@ -128,11 +129,11 @@ export function reviewPrompt(row,task,entry,body,parents,votes,testing=false,che
     row.fix?
     'Revise the entire delivery in response to the findings. Resolve actual conflicts and omit obsolete approval checklists. Preserve filenames. Stay under 5200 characters. Return JSON only {"summary":"one sentence under 240 characters","files":[{"path":"example.md","content":"full revised text"}]}. Include every file. For a single Markdown file you may return Markdown starting with # instead.':
     'Perform an independent technical review for your role. Compare the whole delivery against acceptance and available parent decisions. Flag missing evidence, inconsistent permissions, status codes, KPIs and rollback gaps. Do not request rework solely because a separate human test is pending. Reply in plain text. First line exactly APPROVE or CHANGES_REQUESTED. Second line a specific reason with file evidence and next step in under 400 characters, written in the language of the task title. No intro, bullets or code fences.'
-  const guard=row.strict&&!row.fix?' The orchestrator may accept this without the owner reading it. Request changes when an acceptance criterion has no evidence, or when the delivery adds scope, access, payments, private data or a technology choice that the task does not mention.':''
+  const guard=row.strict&&!row.fix?' The orchestrator may accept this without the owner reading it. Request changes when '+(testing?'':'an acceptance criterion has no evidence, or when ')+'the delivery adds scope, access, payments, private data or a technology choice that the task does not mention.':''
   const extra=row.fix&&contract(task)?' If needed, one optional additional file docs/openapi.yaml is allowed.':''
   const grow=row.grow?' You may add up to two missing files that the ci finding needs, with their relative paths. This overrides any rule against additions.':''
-  const defects=!testing?'':row.fix?' '+defectRule+'Check the current files again and drop defects that are fixed.':
-    ' Recorded defects: '+JSON.stringify(entry.defects??'missing')+'. Only this list reaches the developer. Request changes when the list is missing, when the report describes a problem that a user would notice and the list omits it, or when the files do not support a listed defect.'
+  const defects=!testing?'':row.fix?' '+defectRule+'Check the current files again and drop defects that are fixed. When a finding describes a problem in the tested code, keep it in "defects".':
+    ' You are judging this report. The orchestrator returns the listed defects to the developer, so a correct listed defect is a reason to approve the report, not to request changes. A criterion may stay not verified only when it needs running code, a device or a person. Request changes when the report skips a criterion or the files could settle it. Recorded defects: '+JSON.stringify(entry.defects??'missing')+'. Only this list reaches the developer. Request changes when the list is missing, when the report describes or the files show a problem that breaks a criterion or that a user would notice and the list omits it, or when the files do not support a listed defect. The tester wrote: '+JSON.stringify(entry.summary??'')+'.'
   // `checks` is the rule for browser checks when this report covers a page.
   const proof=!checks?'':row.fix?' '+checks+'Return the complete list again, corrected for the current files.':
     ' Recorded browser checks: '+JSON.stringify(entry.checks??[])+'. The build runs exactly these on the page. Request changes when a criterion with a definite result has no check, or when an expected text contradicts the criteria.'

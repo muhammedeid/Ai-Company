@@ -63,7 +63,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     failures:t('تلات محاولات ورا بعض فشلوا. شوف السجل قبل ما تكمّل.','Three runs in a row failed. Read the log before you continue.'),
     changed:t('حاجة اتغيرت أثناء الشغل. راجع اللوحة وكمّل.','Something changed during the work. Check the board, then continue.')
   }
-  const failed:Record<string,string>={provider:t('المزوّد مردّش','the provider did not answer'),repeat:t('نفس الخطوة فشلت مرتين','the same step failed twice'),
+  const failed:Record<string,string>={unchecked:t('التقرير رجع من غير اختبارات القبول','the report came back without its acceptance tests'),readonly:t('الموظف رجّع كود، ودوره تقرير بس','the employee returned code, but the role only writes reports'),provider:t('المزوّد مردّش','the provider did not answer'),repeat:t('نفس الخطوة فشلت مرتين','the same step failed twice'),
     revisions:t('التعديلات المسموحة خلصت','the allowed revisions are used'),dependencies:t('مهمة قبلها ناقصة','an earlier task is unfinished'),
     unchanged:t('رجّع نفس الملفات من غير تعديل','it returned the same files'),changed:t('المهمة اتغيرت أثناء الشغل','the task changed during the work'),
     capacity:t('في مهام مفتوحة كتير. اقفل واحدة الأول','too many tasks are open. Finish one first'),inactive:t('الموظف موقوف','the employee is suspended'),
@@ -137,7 +137,11 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     {!item.ciLink&&value.uploads?.[item.folder]&&<> <a href={value.uploads[item.folder]} target="_blank" rel="noopener noreferrer">{t('النسخة على GitHub','The revision on GitHub')} ↗</a></>}
     {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
   // What the browser did on the page, in the tester's words.
-  const steps=(check:Check)=>check.steps.map(s=>s.do==='type'?s.text?t('اكتب ','type ')+s.text:t('فضّي الخانة','clear the field'):s.do==='click'?t('دوس ','click ')+s.id:(s.do==='shows'?t('لازم يظهر ','must show '):t('مينفعش يظهر ','must not show '))+s.text).join(t('، ',', '))
+  const steps=(check:Check)=>check.steps.map((s,i)=>{
+    const text=<bdi>{t('«','“')}<bdi>{s.text}</bdi>{t('»','”')}</bdi>,id=<bdi>{s.id}</bdi>
+    return <span key={i}>{i>0&&t('، ',', ')}{s.do==='type'?s.text?<>{t('اكتب','type')} {text} {t('في','in')} {id}</>:<>{t('فضّي','clear')} {id}</>:
+      s.do==='click'?<>{t('دوس','click')} {id}</>:<>{s.do==='shows'?t('لازم يظهر','must show'):t('مينفعش يظهر','must not show')} {text} {t('في','in')} {id}</>}</span>
+  })
   const proof=(item:Item,pending?:Check[])=>{
     const ran=!pending&&!!item.ciRan&&(item.ci==='passed'||!!item.ciFailed?.length)
     const list=ran?item.tests:pending??item.checks

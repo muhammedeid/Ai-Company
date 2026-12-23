@@ -36,6 +36,7 @@ function handoff(value,sensitive){
   return {summary:brief,summaryDetail:text.trim()}
 }
 
+const report=/\.(md|markdown|txt)$/i
 // A test report lists its defects as data, so the orchestrator can return them to the developer.
 function defectList(value,sensitive){
   ensure(Array.isArray(value),'format')
@@ -61,11 +62,20 @@ export function parseFiles(raw,canWrite,sensitive,testing=false){
   }
   ensure(obj&&typeof obj==='object'&&!Array.isArray(obj),'format')
   ensure(Array.isArray(obj.files)&&obj.files.length>0&&obj.files.length<=6,'file-count')
-  const notes=handoff(obj.summary,sensitive)
+  let notes=handoff(obj.summary,sensitive)
+  // A tester may answer with repaired code next to the report. Only the report is theirs to deliver.
+  // An empty defect list would then claim a repair that nobody received, so that reply is refused.
+  const reports=testing&&!canWrite?obj.files.filter(f=>report.test(f?.path)):[]
+  if(reports.length&&reports.length<obj.files.length&&Array.isArray(obj.defects)&&obj.defects.length){
+    const refused=obj.files.filter(f=>!reports.includes(f)).map(f=>f?.path)
+    ensure(refused.every(safeName),'path')
+    notes={summary:('Report only. Returned code was not kept, so nothing was repaired: '+refused.join(', ')).slice(0,419),summaryDetail:notes.summaryDetail??notes.summary}
+    obj.files=reports
+  }
   const names=new Set()
   for(const item of obj.files){
     ensure(item && safeName(item.path),'path')
-    ensure(canWrite||/\.(md|markdown|txt)$/i.test(item.path),'readonly')
+    ensure(canWrite||report.test(item.path),'readonly')
     ensure(typeof item.content==='string' && item.content.trim() && item.content.length<=8000,'content')
     ensure(clean(item.content,sensitive)&&clean(item.path,sensitive),'unsafe')
     const key=item.path.toLowerCase()

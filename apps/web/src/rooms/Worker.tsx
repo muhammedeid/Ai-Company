@@ -128,6 +128,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
     'file-count':t('الرد لازم يحتوي من ملف لستة','Expected one to six files'),
     summary:t('التشغيل السابق رفض الملخص. النسخة المحفوظة لم تتغيّر.','Previous run rejected the summary. Saved files are unchanged.'),
     content:t('محتوى ملف ناقص أو أكبر من الحد','Empty or oversized file'),
+    unchecked:t('التقرير رجع من غير اختبارات القبول المسجلة','The report came back without its recorded acceptance tests'),
     readonly:t('الموظف مسموح له بتقرير نصي بس','Role restricted to text reports'),
     duplicate:t('أسماء الملفات متعارضة','Conflicting filenames'),
     privateContext:t('السياق حساس. تم إيقاف الإرسال للبوت المشترك.','Sensitive context. Shared bot blocked.'),

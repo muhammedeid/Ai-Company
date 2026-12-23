@@ -14,7 +14,7 @@ export const bounds={requests:30,days:7,polls:40,log:200}
 const file=id=>'office/memory/private/mandate-'+id+'.json'
 const hooks={before(){},after(){}}
 const order=['return','accept','publish','revise','review','retry','draft','build']
-const recoverable=['provider','format','file-count','summary','readonly','content','duplicate','invalid-output']
+const recoverable=['provider','format','unchecked','file-count','summary','readonly','content','duplicate','invalid-output']
 const locked=error=>error instanceof LockedError||/^Another writer holds/.test(error?.message??'')
 const coder=task=>['frontend-developer','backend-developer','mobile-developer'].includes(task.owner)
 // A developer's delivery is code even when it arrives as Markdown.

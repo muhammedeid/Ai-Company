@@ -9,7 +9,8 @@ import child from 'node:child_process'
 import {syncBuiltinESMExports} from 'node:module'
 import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
-import {checksKey} from '../apps/api/src/acceptance.mjs'
+import {checksKey,dropped} from '../apps/api/src/acceptance.mjs'
+import {parseFiles} from '../apps/api/src/artifacts.mjs'
 import {assess,reserved} from '../apps/api/src/mandate.mjs'
 
 const doc=(role)=>({summary:'Draft from '+role,files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nVersion 1'}]})
@@ -865,4 +866,89 @@ test('a corrected test report can return a different defect without the old resu
   const fix=calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer').at(-1).input
   assert.match(fix,/The label is unclear/)
   assert.doesNotMatch(fix,/The browser ran the acceptance checks/)
+})
+
+test('a tester that answers with repaired code still delivers only the report',async t=>{
+  const {start,until,behavior,calls}=await fixture(t,flowRows)
+  const defect={task:'T001',text:'The total is wrong'}
+  let version=1,asked=0
+  behavior.draft=role=>role==='frontend-developer'?page(1):role==='qa-engineer'?report([defect]):report([])
+  // The reviewer confuses the reported defect with a problem in the report.
+  behavior.review=input=>input.includes('Recorded defects: [{')&&!asked++?'CHANGES_REQUESTED\nRepair the total in the page':'APPROVE\nMeets the criterion'
+  behavior.fix=(_,role)=>{
+    if(role==='frontend-developer')return page(++version)
+    const reply=report(version===1?[defect]:[],version+10)
+    return version===1?{...reply,files:[...reply.files,...page(9).files]}:reply
+  }
+  await start()
+  const end=await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active')
+  assert.deepEqual(end.mandate.asks.map(a=>[a.task,a.kind]),[['T001','code']],JSON.stringify(end.mandate))
+  assert.deepEqual(end.items.find(e=>e.id==='T002').files,['docs/qa.md'])
+  assert.equal(calls.some(c=>c.kind==='fix'&&c.role==='frontend-developer'&&c.input.includes('The total is wrong')),true)
+  assert.match(calls.find(c=>c.kind==='review'&&c.input.includes('Recorded defects')).input,/a correct listed defect is a reason to approve/)
+  assert.match(calls.find(c=>c.kind==='fix'&&c.role==='qa-engineer').input,/never return it or repair it/)
+})
+
+test('code next to a test report is reported, and never hides behind an empty defect list',()=>{
+  const reply=(defects,...extra)=>JSON.stringify({...report(defects),summary:'I fixed the total',files:[...report(defects).files,...extra]})
+  const code={path:'app.js',content:'let a=1'},defects=[{task:'T001',text:'The total is wrong'}]
+  const kept=parseFiles(reply(defects,code),false,()=>false,true)
+  assert.deepEqual(kept.files.map(f=>f.path),['docs/qa.md'])
+  assert.match(kept.summary,/nothing was repaired: app\.js/)
+  assert.equal(kept.summaryDetail,'I fixed the total')
+  const fails=(...args)=>assert.throws(()=>parseFiles(...args),e=>/readonly|path/.test(e.reason??e.message))
+  fails(reply([],code),false,()=>false,true)
+  fails(reply(undefined,code),false,()=>false,true)
+  fails(reply(defects,{path:'../app.js',content:'let a=1'}),false,()=>false,true)
+  fails(reply(defects,code),false,()=>false)
+  assert.equal(parseFiles(reply([],code),true,()=>false,true).files.length,2)
+})
+
+test('a revised test report cannot drop its acceptance checks',async t=>{
+  const {uploads,runs,...tools}=builds()
+  const {start,until,behavior,connect,act}=await fixture(t,flowRows,tools)
+  let version=1,list=[]
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?{...checked([check('4')]),defects:[{task:'T001',text:'The title is unclear'}]}:report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):role==='qa-engineer'?checked(list,++version):report([],++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const asked=await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active')
+  assert.deepEqual(asked.mandate.asks.filter(a=>a.task==='T002').map(a=>[a.kind,a.detail]),[['stuck','repeat']],JSON.stringify(asked.mandate))
+  assert.equal(asked.mandate.log.filter(e=>e.kind==='failed'&&e.task==='T002'&&e.reason==='unchecked').length,2)
+  assert.equal(uploads.some(u=>u.manifest.checks),false)
+  list=[check('4')]
+  await act({action:'retry',task:'T002'})
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.state==='paused'||s.mandate.phase==='owner'&&!s.mandate.asks.some(a=>a.task==='T002'))
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  assert.equal(JSON.parse(uploads.at(-1).files['ci/acceptance.json']).length,1)
+})
+
+test('every page keeps its own acceptance checks, also in a manual revision',async t=>{
+  const row=(task,text='4')=>({...check(text),task}),source=(task,file='web/page.html')=>({task,files:[{path:file,text:''}]})
+  const both=[row('T001'),row('T002')],pages=[source('T001'),source('T002')]
+  assert.deepEqual(dropped(both,[row('T001')],pages),['T002'])
+  assert.deepEqual(dropped(both,[row('T001','5'),row('T002','6')],pages),[])
+  assert.deepEqual(dropped(both,[row('T001')],[source('T001'),source('T002','app.js')]),[])
+  assert.deepEqual(dropped(undefined,[],pages),[])
+
+  const {uploads,runs,...tools}=builds()
+  const {start,until,behavior,connect,act,post,get}=await fixture(t,flowRows,tools)
+  let version=1
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?{...checked([check('4')]),defects:[{task:'T001',text:'The title is unclear'}]}:report([])
+  // The changed page makes the report out of date, so a manual run may revise it.
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):checked([],++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const asked=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks.some(a=>a.task==='T002'))
+  // A manual run needs the page to be accepted first.
+  assert.equal((await act({action:'accept',task:'T001',folder:asked.items.find(e=>e.id==='T001').folder})).statusCode,200)
+  assert.equal((await act({action:'stop'})).statusCode,200)
+  await until(s=>s.mandate.state==='paused'&&!s.occupied)
+  const plan=(await post('/preview',{model:'review',focus:'T002',rework:true,claudeLimit:3})).json()
+  assert.ok(plan.ticket,JSON.stringify(plan))
+  const before=(await get()).items.find(e=>e.id==='T002').folder
+  const begun=await post('/start',{ticket:plan.ticket,consent:true})
+  assert.equal(begun.statusCode,202,begun.body)
+  const item=(await until(s=>!s.occupied&&s.items.find(e=>e.id==='T002').folder!==before)).items.find(e=>e.id==='T002')
+  assert.equal(item.checks.length,1)
 })

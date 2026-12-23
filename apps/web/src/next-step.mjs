@@ -35,7 +35,7 @@ export function nextStep(project, tasks, report, only) {
         if (failure.owner !== task.owner || item || task.status !== 'todo') return 'inspect'
         if (!Number.isSafeInteger(report.retryLimit) || !Number.isSafeInteger(failure.attempts) ||
             failure.attempts < 0 || failure.attempts >= report.retryLimit) return 'limit'
-        return ['provider','format','file-count','summary','readonly','content','duplicate','invalid-output'].includes(failure.reason) ? 'retry' : 'inspect'
+        return ['provider','format','unchecked','file-count','summary','readonly','content','duplicate','invalid-output'].includes(failure.reason) ? 'retry' : 'inspect'
       }
       if (issues.has(task.id)) return 'inspect'
       if (task.status === 'doing') return 'active'

@@ -8,7 +8,7 @@ import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
 import { contract, reviewers, allReviewers, projectScope, reviewState, materials, risky, reviewPrompt, verdict, tested, defectRule } from './reviews.mjs'
-import {checkable,checkList,checkRule,checksKey,pageRule} from './acceptance.mjs'
+import {checkable,checkList,checkRule,checksKey,dropped,pageRule} from './acceptance.mjs'
 import {registerMandates} from './mandate.mjs'
 import {balancedTasks} from './workload.mjs'
 import {planSmart,sensitiveContext,suggestAlternative} from './smart-policy.mjs'
@@ -29,7 +29,7 @@ function ciState(task,item,repo){
 
 const base='office/memory/private/'
 const journal=id=>base+'worker-'+id+'.json'
-const recoverable=['format','file-count','summary','readonly','content','duplicate','invalid-output']
+const recoverable=['format','unchecked','file-count','summary','readonly','content','duplicate','invalid-output']
 const errors=[...recoverable,'cooldown','unchanged','capacity','unsafe','path','invalid-output','provider','modified','changed','storage','limit','stopped']
 function localFile(file){
   const s=lstatSync(path(file))
@@ -321,6 +321,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const output=parseFiles(raw,staff.tools.includes('Write')||staff.tools.includes('Edit'),outputGuard(row.memory,sensitive),testing)
     ensure(!testing||output.defects,'format')
     const listed=checks?checkList(output.checks,sources,sensitive):undefined
+    // Without its checks the page would pass a build that proves nothing. Only the owner can send the checks themselves back.
+    ensure(!listed||!dropped(entry.checks,listed,sources).length||votes.some(v=>v.role==='owner'&&v.verdict==='changes'),'unchecked')
     if(output.files.length===1&&entry.files.length===1&&output.files[0].path==='deliverable.md'&&/\.md$/i.test(entry.files[0].path))output.files[0].path=entry.files[0].path
     if(row.extend||entry.extended){
       const delta=new Map(output.files.map(f=>[f.path,f]))
@@ -350,9 +352,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     // A review revision replaces the original routing decision.
     delete entry.policy
     if(row.extend)entry.extended=true
-    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:listed,tests:undefined,provider:'sonnet',at:Date.now(),votes:[],signature:''})
+    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:'sonnet',at:Date.now(),votes:[],signature:''})
     persist(id,state)
-    roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder,row.owner)
+    roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder+(output.summary.startsWith('Report only.')?'\n'+output.summary:''),row.owner)
   }
 
   function plan(id,options){
