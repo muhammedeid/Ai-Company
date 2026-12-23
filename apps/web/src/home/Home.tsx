@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import type {Client,Snapshot} from '../dashboard/client'
+import type {Client,Membership,Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {Icon} from '../dashboard/icons'
 import {Backdrop,Station} from '../employees/Studio'
@@ -10,16 +10,18 @@ import {advice} from '../step-copy'
 import {summarize,type Report,type Step} from './summary.mjs'
 import '../employees/studio.css'
 import './home.css'
+import World from '../world/World'
 
 type Props={
   data:Snapshot;client:Client;t:Translate;busy:boolean;reviews:number
-  visit:(owner:string,id:string,manage?:boolean)=>void
+  visit:(owner:string,id?:string,manage?:boolean)=>void;meet:(id:string)=>void
   plan:()=>void;connect:()=>void;approvals:()=>void;board:(project:string)=>void
 }
 // Steps handled in the runs panel rather than in the task conversation.
 const managed=['stale','limit','ciFailure','changes','review','sql','ci','owner','retry','saved']
 
-export function Home({data,client,t,busy,reviews,visit,plan,connect,approvals,board}:Props){
+const none:Record<string,Report>={}
+export function Home({data,client,t,busy,reviews,visit,meet,plan,connect,approvals,board}:Props){
   const projects=data.projects.filter(p=>p.id!=='company'&&!p.archived)
   const [reports,load]=useState<Record<string,Report>>()
   const [failed,fail]=useState(false)
@@ -46,6 +48,18 @@ export function Home({data,client,t,busy,reviews,visit,plan,connect,approvals,bo
     return ()=>{active=false}
   },[client])
 
+  const [rooms,gather]=useState<Membership[]>([])
+  const [off,suspend]=useState<string[]>([])
+  useEffect(()=>{
+    let active=true
+    client.memberships?.().then(list=>{if(active)gather(list)},()=>{})
+    return ()=>{active=false}
+  },[client,data.boardTag,tick])
+  useEffect(()=>{
+    let active=true
+    client.profiles?.list().then(list=>{if(active)suspend(list.profiles.filter(p=>p.active===false).map(p=>p.id))},()=>{})
+    return ()=>{active=false}
+  },[client])
   const hints=advice(t)
   const {steps,running,deliveries}=summarize(projects,data.tasks,reports??{})
   const label=(id:string)=>{const p=projects.find(x=>x.id===id);return p?.name||id}
@@ -65,9 +79,12 @@ export function Home({data,client,t,busy,reviews,visit,plan,connect,approvals,bo
   const lead=head&&task(head)
   const others=steps.slice(1)
 
+  const office=<World data={data} reports={reports??none} rooms={rooms} off={off} linked={linked} t={t} visit={visit} meet={meet}
+    open={place=>place==='board'?board(''):place==='planner'?plan():connect()} fallback={<Scene id={lead?.owner??'project-manager'} data={data}/>}/>
+
   if(!projects.length)return <div className="home">
+    {office}
     <section className="home-lead">
-      <Scene id="project-manager" data={data}/>
       <div className="home-say">
         <h2>{t('أهلًا بيك. نبدأ أول مشروع؟','Welcome. Shall we start your first project?')}</h2>
         <p>{t('اكتب اللي عايز توصله، والفريق يقسمه لمهام تراجعها. مفيش حاجة بتتبعت لأي AI من غير موافقتك.','Describe the outcome. The team splits it into tasks for you to review. Nothing goes to an AI without your approval.')}</p>
@@ -88,8 +105,8 @@ export function Home({data,client,t,busy,reviews,visit,plan,connect,approvals,bo
       <p>{t('مفيش AI متصل، فالموظفين مش هيقدروا يردوا. تقدر تخطط وتلصق ردود بنفسك.','No AI is connected, so employees cannot reply. You can still plan and paste replies.')}</p>
       <button data-testid="home-connect" onClick={connect}>{t('وصّل AI','Connect an AI')}</button>
     </div>}
+    {office}
     <section className="home-lead" data-testid="home-lead" data-action={head?.action}>
-      <Scene id={lead?.owner??'project-manager'} data={data}/>
       <div className="home-say" aria-busy={!reports}>
         {!reports?<p role="status">{t('بنجهّز آخر حالة…','Checking the latest state…')}</p>:
         head&&lead?<>

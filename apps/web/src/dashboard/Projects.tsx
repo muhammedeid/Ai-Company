@@ -1,5 +1,5 @@
 import './board.css'
-import {useState,useEffect,useRef,type ReactNode} from 'react'
+import {useState,useEffect,useRef,type CSSProperties,type ReactNode} from 'react'
 import {pending,phases,type Client,type Snapshot,type Task,type Phase,type Draft} from './client'
 import {Icon} from './icons'
 
@@ -80,7 +80,7 @@ function ProjectBoard({data,t,open,select,project}:BoardProps & {project:Snapsho
          {!rows.length&&<p className="empty">{t('مفيش مهام هنا','No tasks here')}</p>}
          {rows.map(x=>{
            const deps=pending(x,tasks)
-           return <button className="board-task" key={x.id} data-testid={'task-'+x.id} onClick={()=>open(x.id)}>
+           return <button className="board-task" key={x.id} style={{'--move':'move-'+x.id} as CSSProperties} data-testid={'task-'+x.id} onClick={()=>open(x.id)}>
              <small dir="ltr">{x.id}</small>
              <strong dir="auto">{x.title}</strong>
              {!!deps.length&&<span className="needs">{t('متوقفة على','Needs')} <bdi>{deps.join(', ')}</bdi></span>}

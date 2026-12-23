@@ -22,6 +22,7 @@ export function role(id:string,t:Translate) {
 }
 
 type Props = {
+  first?:string
   visit?:(id:string)=>void
   data: Snapshot
   t: Translate
@@ -30,7 +31,7 @@ type Props = {
   disabled: boolean
 }
 
-export function Team({data, t, service, refresh, disabled, visit}: Props) {
+export function Team({data, t, service, refresh, disabled, visit, first=''}: Props) {
   const [directory, setDirectory] = useState<Revision>()
   const [failed, setFailed] = useState(false)
   const [version, reload] = useState(0)
@@ -95,7 +96,7 @@ export function Team({data, t, service, refresh, disabled, visit}: Props) {
     {service&&!directory&&!failed&&<p role="status">{t('تحميل الملفات…','Loading profiles…')}</p>}
     {!visible.length&&<article>{t('مفيش نتائج.','No matching people.')}
       <button onClick={()=>{choose('all');search('')}}>{t('عرض الكل','Show everyone')}</button></article>}
-    {!cards&&visible.length>0&&<Floor key={query+'|'+filter} desks={visible} service={service} t={t}
+    {!cards&&visible.length>0&&<Floor key={query+'|'+filter} first={first} desks={visible} service={service} t={t}
       locked={disabled||talking} talk={talk} models={models} launch={launch} visit={visit}/>}
     {cards&&<div className="desks">
       {visible.map(({e,p,current,state})=>{

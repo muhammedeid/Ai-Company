@@ -174,18 +174,52 @@ async function check(child, { code, board, sample, set, add }) {
     for (const [width,height] of [[320,640],[390,844],[768,1024],[1360,840]]) {
       await viewport(width,height)
       await navFits()
-      await wait('home picture is whole and evenly framed', `(() => {
-        const box=s=>document.querySelector(s).getBoundingClientRect()
-        const card=box('.home-lead'), scene=box('.home-scene')
-        const start=document.dir==='rtl'?card.right-scene.right:scene.left-card.left
-        const gaps=[start,scene.top-card.top,...(innerWidth>760?[card.bottom-scene.bottom]:[])]
-        return Math.min(...gaps)>=12 && Math.max(...gaps)-Math.min(...gaps)<1 &&
-          getComputedStyle(document.querySelector('.home-scene')).borderRadius==='0px'
+      await wait('office is one whole picture in a straight even frame', `(() => {
+        const stage=document.querySelector('.world-stage'), canvas=el('world-canvas')
+        if(!stage||!canvas||el('world').dataset.state!=='ready')return false
+        const o=stage.getBoundingClientRect(), i=canvas.getBoundingClientRect(), style=getComputedStyle(stage)
+        const gaps=[i.left-o.left,o.right-i.right,i.top-o.top,o.bottom-i.bottom]
+        return style.borderRadius==='0px' && Math.min(...gaps)>=3 && Math.max(...gaps)-Math.min(...gaps)<1 &&
+          i.width>200 && i.height>200 && o.left>=0 && o.right<=innerWidth+1
+      })()`)
+      await wait('office labels stay inside', `(() => {
+        const o=document.querySelector('.world-stage').getBoundingClientRect()
+        const list=[...document.querySelectorAll('.world-place')].filter(e=>getComputedStyle(e).visibility==='visible')
+        return list.length>=3 && list.every(e=>{const r=e.getBoundingClientRect();return r.left>=o.left&&r.right<=o.right})
       })()`)
       await wait('home content fits', `[...document.querySelectorAll('.home-lead,.home-list')].every(e=>e.scrollWidth<=e.clientWidth+1)`)
     }
     await click('lang')
   }
+  // A blank picture compresses to a few kilobytes.
+  const area=JSON.parse(await evaluate('(()=>{const r=el("world-canvas").getBoundingClientRect();return JSON.stringify({x:r.left,y:r.top+scrollY,width:r.width,height:r.height,scale:1})})()'))
+  const picture=await page('Page.captureScreenshot',{format:'png',clip:area})
+  if(Buffer.from(picture.data,'base64').length<60_000)throw Error('The office picture is empty')
+  await click('world-business-analyst')
+  await wait('office person card','el("world-card")?.textContent.includes("Salma") && !!el("world-open") && !!el("world-chat")')
+  await click('world-close')
+  await click('world-motion')
+  await wait('motion paused','el("world-motion").getAttribute("aria-pressed")==="true"')
+  await click('world-motion')
+  await click('world-view-owner')
+  await wait('office place','el("world-view-owner").getAttribute("aria-pressed")==="true"')
+  await click('world-business-analyst')
+  await evaluate('(()=>{el("world-close").focus();el("world-close").click()})()')
+  await wait('closing the card returns focus','!el("world-card") && document.activeElement===el("world-business-analyst")')
+  await click('world-business-analyst')
+  await click('world-chat')
+  await wait('office person opens their chat','el("floor-active")?.textContent.includes("Salma")')
+  await viewport(390,844)
+  await click('home')
+  await click('world-business-analyst')
+  await click('world-chat')
+  await wait('phone goes to the chat','document.activeElement.id==="office-conversation" && (scrollY+innerHeight>=document.documentElement.scrollHeight-2 || document.activeElement.getBoundingClientRect().top<innerHeight/2)')
+  await viewport(1360)
+  // Without 3D support the page keeps a picture and every action.
+  await evaluate(`(()=>{const c=HTMLCanvasElement.prototype;c.saved=c.getContext;c.getContext=function(kind,...rest){return /webgl/.test(kind)?null:c.saved.call(this,kind,...rest)}})()`)
+  await click('home')
+  await wait('home works without 3D','!!document.querySelector(".home-scene") && !el("world") && !!el("home-next")')
+  await evaluate('(()=>{const c=HTMLCanvasElement.prototype;c.getContext=c.saved})()')
   await click('work')
   const unlocked = '!el("code") && !!el("board") && !!el("task-T002")'
   await wait('board', unlocked)
@@ -796,7 +830,7 @@ let child
 try {
   office = await fixture()
   child = spawn('google-chrome', [
-    '--headless', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-dev-shm-usage', '--remote-debugging-pipe', '--disable-background-networking',
+    '--headless', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-dev-shm-usage', '--remote-debugging-pipe', '--disable-background-networking',
     '--no-first-run', '--no-default-browser-check', '--disable-sync',
     '--user-data-dir=' + join(dir, 'profile'), 'about:blank'
   ], { stdio:['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })

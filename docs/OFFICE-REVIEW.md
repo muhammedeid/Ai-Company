@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T029. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T030. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -186,9 +186,31 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 - The risk check reads words. A sensitive task described only in ordinary words gets the shorter review, so use the button for it.
 - The rule also applies to deliveries already waiting when the Office is updated.
 
+### Living 3D office and motion: T030
+
+- Home opens on a 3D model of the company. Its state comes from the board, task rooms and saved run reports, never from a script that pretends to work:
+
+| What you see | What it means |
+| --- | --- |
+| Typing with light above the desk | A provider run is active for this person's task |
+| Standing beside a colleague's desk | A review of that colleague's work is running |
+| Sitting in a meeting room | Members of an open task room. Who speaks is decoration |
+| Standing in your office with a folder | A task waits for your decision |
+| Notes on the wall | Number of tasks in each board column |
+| Lights on the servers | Whether an AI is enabled, and whether a run is active |
+| Walking to the sofa, coffee or table tennis | Free staff. Decoration only |
+
+- Every label is a real button: your office, task board, AI settings, new project, meeting and each person. A person card opens the task or the chat. The ordinary menu is unchanged.
+- Drag, arrow keys or the buttons move the view. The page still scrolls normally. One button stops all motion and is remembered.
+- Motion stops for people who ask their device for less motion, and pauses when the page is hidden. A slow device loses shadows first, then motion. Without 3D support the earlier picture appears and every action stays.
+- Pages crossfade, the selected menu item slides, and task cards travel between board columns.
+- Titles use the bundled Alexandria font. The content policy now allows fonts from the Office itself only.
+- The 3D code is a separate file of about 147 KB compressed, loaded after Home opens.
+- Not verified: a physical phone and a real graphics card. Checks used software rendering.
+- The links about external tools are answered in [External tools](EXTERNAL-TOOLS.md).
+
 ### Next
 
 1. CI on branches and pull requests (M4).
 2. Split `worker.mjs` and `Worker.tsx` (M1).
 3. Owner decision: connect or remove the unused packages (M2) and retire the one-off scripts (M3).
-4. Bundle an Arabic web font so both languages look the same on every device. This needs a font rule in the content policy and static serving.

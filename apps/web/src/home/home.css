@@ -1,16 +1,19 @@
-.home {display:grid;gap:22px;max-width:1120px;margin-inline:auto;overflow-wrap:anywhere}
+.home {display:grid;gap:22px;max-width:1280px;margin-inline:auto;overflow-wrap:anywhere}
 .home h2 {font-size:1.1rem}
 
-/* The next step is spoken by the employee who owns it. */
-.home-lead {display:grid;grid-template-columns:minmax(0,336px) minmax(0,1fr);background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden}
-/* A whole framed picture, inset so the rounded card never cuts its corners. */
-.home-scene {display:grid;align-content:space-between;overflow:hidden;min-height:236px;margin:16px;margin-inline-end:0}
-.home-scene .studio-wall:not(.is-compact) {display:none}
-.home-scene .sprite {width:74%;margin-bottom:6px}
-.home-say {display:grid;gap:10px;align-content:center;justify-items:start;padding:clamp(18px,3vw,38px)}
-.home-say h2 {font-size:clamp(1.3rem,2.4vw,1.8rem);line-height:1.4;justify-self:stretch}
-.home-say p {max-width:58ch}
-.home-say .primary {margin-top:8px;min-height:48px}
+/* Keep the next step in view when a notice sits above the office. */
+.home:has(.home-notice) .world-stage {height:clamp(270px,45dvh,560px)}
+/* One next step, spoken by the employee who owns it. */
+.home-lead {display:grid;background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.home-say {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 24px;align-items:center;padding:18px clamp(16px,2.4vw,28px)}
+.home-say>:not(button) {grid-column:1}
+.home-say>button {grid-column:2;grid-row:1/span 4;min-height:52px;font-size:1.02rem}
+.home-say h2 {font-size:clamp(1.15rem,1.9vw,1.45rem);line-height:1.45}
+/* Shown only where the 3D office cannot run. */
+.home-scene {position:relative;display:grid;justify-items:center;height:clamp(180px,30vw,300px);overflow:hidden}
+.home-scene .studio-wall.is-compact {display:none}
+.home-scene .studio-wall:not(.is-compact) {position:absolute;inset-block-start:0}
+.home-scene .sprite {align-self:end;width:min(46%,240px);margin-bottom:6px}
 
 .home-notice {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--warn) 10%,var(--paper));border:1px solid color-mix(in srgb,var(--warn) 32%,var(--paper))}
 .home-notice p {color:var(--ink);flex:1 1 260px}
@@ -41,11 +44,7 @@
 .home-steps li[data-done=true]::before {content:"✓";background:var(--mint);color:var(--accent)}
 @media(max-width:760px) {
   .home {gap:18px}
-  .home-lead,.home-pair,.home-steps {grid-template-columns:minmax(0,1fr)}
-  /* Grows with the panel so the full wall is not cut at the bottom. */
-  .home-scene {min-height:0;height:clamp(146px,23vw,174px);margin:12px 12px 0;grid-template-columns:minmax(0,1fr);align-content:end}
-  .home-scene .studio-wall.is-compact,.home-scene .studio-shelf {display:none}
-  .home-scene .studio-wall:not(.is-compact) {display:block;position:absolute}
-  .home-scene .sprite {width:150px;align-self:end;justify-self:center}
-  .home-say .primary {width:100%}
+  .home-pair,.home-steps {grid-template-columns:minmax(0,1fr)}
+  .home-say {grid-template-columns:minmax(0,1fr);gap:8px;padding:14px}
+  .home-say>button {grid-column:1;grid-row:auto;width:100%;margin-top:4px}
 }

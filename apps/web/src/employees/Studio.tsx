@@ -1,3 +1,4 @@
+import {look} from './look'
 function Plant() {
   return <>
     <path fill="#366752" d="M8 24V13H4V9H1V4H6V7H9V0H14V10H17V6H22V13H19V16H15V24Z"/>
@@ -66,9 +67,7 @@ const styles = [
 
 // With a portrait the drawn head is left out, so no hair or ears show around the picture.
 export function Station({index:i,meeting=false,portrait=false}:{index:number;meeting?:boolean;portrait?:boolean}) {
-  const skin=['#ffc597','#b56644','#ec9862','#834531','#eed0ab'][i%5]
-  const hair=['#402846','#592839','#893f2c','#332a38','#605e76','#492728'][i%6]
-  const outfit=['#16857a','#6654a6','#ba5347','#3277b5','#d3952d','#567544','#ba4774'][i%7]
+  const {skin,hair,outfit}=look(i)
   return <svg aria-hidden="true" viewBox={meeting?'12 0 64 56':'0 0 88 72'} shapeRendering="crispEdges" className={'pixel-person anim-'+i%3}>
     {!meeting&&<path fill="#733f3a" opacity=".23" d="M7 57h74v6h-4v4H11v-4H7z"/>}
     <path fill="#463549" d="M26 23h36v27H26z"/>

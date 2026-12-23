@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useEffect, useState} from 'react'
 import type {Translate} from '../dashboard/Projects'
 import type {Profile,ProfileService} from './profiles'
 import {ChatPanel} from './ChatPanel'
@@ -16,6 +16,7 @@ type Desk = {
   title:string
 }
 type Props = {
+  first?:string
   visit?:(id:string)=>void
   desks:Desk[]
   t:Translate
@@ -26,13 +27,15 @@ type Props = {
   models:Record<string,string>
 }
 
-export function Floor({desks,t,service,locked,talk,models,launch,visit}:Props) {
-  const [page, turn] = useState(0)
-  const [focus, setFocus] = useState('')
+export function Floor({first='',desks,t,service,locked,talk,models,launch,visit}:Props) {
+  const [page, turn] = useState(()=>Math.max(0,Math.floor(desks.findIndex(d=>d.e.id===first)/6)))
+  const [focus, setFocus] = useState(first)
   const total=Math.ceil(desks.length/6)
   const currentPage=Math.max(0,Math.min(page,total-1))
   const room=desks.slice(currentPage*6,currentPage*6+6)
   const picked=room.find(d=>d.e.id===focus)??room[0]
+  // Opened from Home for one person: go straight to that chat.
+  useEffect(()=>{if(first&&desks.some(d=>d.e.id===first))pick(first)},[])
   if (!picked) return null
   const person=picked.p
   function pick(id:string) {

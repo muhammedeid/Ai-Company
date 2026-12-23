@@ -13,6 +13,14 @@ npm start
 
 Open http://127.0.0.1:4317 and enter the eight digits from the terminal. After a refresh or lock, press Enter in the terminal for a new code.
 
+To update the folder later, stop the office with Ctrl+C, then run:
+
+```
+git pull
+npm ci --ignore-scripts --no-audit --no-fund
+npm start
+```
+
 ## Without AI
 
 | Step | Expected result |

@@ -651,6 +651,15 @@
       "after": [],
       "status": "done",
       "result": "Ordinary tasks need fewer reviews and a button adds the skipped reviewer. 353 tests, browser check and a full stand-in project pass"
+    },
+    {
+      "id": "T030",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Show the company as a living 3D office driven by real task state",
+      "after": [],
+      "status": "done",
+      "result": "Home shows a living 3D office driven by board, room and run state, with motion polish. 360 tests, browser check and separate review pass"
     }
   ]
 }

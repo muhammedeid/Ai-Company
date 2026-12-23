@@ -10,7 +10,7 @@ import { buildApi } from './server.mjs'
 const host = '127.0.0.1:4317'
 const origin = 'http://' + host
 const web = fileURLToPath(new URL('../../web/dist/', import.meta.url))
-const policy = "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+const policy = "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
 // Snapshot the build once. No request value ever becomes a filesystem path.
 function loadBuild(dist) {
@@ -35,8 +35,8 @@ function loadBuild(dist) {
     if (stat?.isFile() && stat.nlink === 1) files.set('/' + name, { type, body:readFileSync(path) })
   }
   for (const file of readdirSync(assets, { withFileTypes:true })) {
-    if (!file.isFile() || !/^[\w.-]+-[\w-]{8,64}\.(js|css)$/.test(file.name)) continue
-    const type = file.name.endsWith('.js') ? 'text/javascript' : 'text/css'
+    if (!file.isFile() || !/^[\w.-]+-[\w-]{8,64}\.(js|css|woff2)$/.test(file.name)) continue
+    const type = file.name.endsWith('.js') ? 'text/javascript' : file.name.endsWith('.css') ? 'text/css' : 'font/woff2'
     files.set('/assets/' + file.name, { type, body:readFileSync(join(assets, file.name)) })
   }
   return files
@@ -121,7 +121,7 @@ export function buildOffice({ dist = web, token, showCode, now = Date.now } = {}
       reply.header('Content-Security-Policy', "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
       return reply.type('text/html; charset=utf-8').send(asset.body)
     }
-    if (asset.type === 'image/png') return reply.type(asset.type).send(asset.body)
+    if (asset.type === 'image/png' || asset.type === 'font/woff2') return reply.type(asset.type).send(asset.body)
     if(asset.type==='text/html'){
       const nonce=randomBytes(18).toString('base64')
       reply.header('Content-Security-Policy',policy.replace("style-src 'self'", "style-src 'self' 'report-sample' 'nonce-"+nonce+"'"))

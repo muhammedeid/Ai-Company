@@ -19,6 +19,8 @@ import './dashboard/styles.css'
 import './work/work.css'
 import {Team} from './employees/Team'
 import './shell.css'
+import './motion.css'
+import {glide} from './motion'
 import './scrollbars.css'
 
 function useAction(t:Translate,signIn=false){
@@ -134,15 +136,16 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
    const match=visible.tasks.find(row=>row.id===id)??visible.tasks.filter(row=>row.owner===owner&&row.status!=='done').reverse().sort((a,b)=>Number(b.status==='doing')-Number(a.status==='doing'))[0]
    pickPerson(owner);pickRoom(id);expand(runs)
    if(match)select(match.project)
-   show('');go('projects');clear();announce(false)
+   glide(()=>{show('');go('projects');clear();announce(false)})
  }
  const working=page==='board'||page==='projects'||page==='approvals'
  const titles={home:t('الرئيسية','Home'),work:t('المشاريع','Projects'),team:t('الفريق','Team'),settings:t('الإعدادات','Settings')}
  const tabs={board:t('المهام','Tasks'),projects:t('غرف العمل والتسليمات','Rooms & deliveries'),approvals:t('سجل القرارات','Decision log')}
  const title=working?titles.work:page==='planner'?t('مشروع جديد','New project'):titles[page]
  function leave(next:Page){
+   if(next!=='team')pickPerson('')
    if(next==='projects'){pickPerson('');pickRoom('');expand(false)}
-   go(next);clear();announce(false);edit(data.name)
+   glide(()=>{go(next);clear();announce(false);edit(data.name)})
  }
  useEffect(()=>{window.scrollTo(0,0)},[page])
  useEffect(()=>{
@@ -168,7 +171,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
      reading=true
      try{
        const next=await client.read()
-       if(active&&next.boardTag!==data.boardTag)set(current=>current===data?next:current)
+       if(active&&next.boardTag!==data.boardTag)glide(()=>set(current=>current===data?next:current),page==='board',true)
      }catch{
        // Keep the current snapshot. Manual refresh reports errors.
      }finally{reading=false}
@@ -186,7 +189,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  },[client,page,panel,busy,planning,data])
  async function refresh(){
  const next=await client.read()
- set(next)
+ glide(()=>set(next),page==='board',true)
  if(task&&!next.tasks.some(x=>x.id===task.id))show('')
  }
  async function saved(project?:string){
@@ -225,8 +228,8 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<RunActivity events={events} t={t}/>}
  {page==='board'&&<Board {...editor} data={visible} selected={selected} select={select}/>}
- {page==='home'&&<Home data={visible} client={client} t={t} busy={busy} reviews={reviews} visit={visit}
-   plan={()=>leave('planner')} connect={()=>leave('settings')} approvals={()=>leave('approvals')} board={id=>{select(id);leave('board')}}/>}
+ {page==='home'&&<Home data={visible} client={client} t={t} busy={busy} reviews={reviews} visit={visit} meet={id=>{pickPerson(id);leave('team')}}
+   plan={()=>leave('planner')} connect={()=>leave('settings')} approvals={()=>leave('approvals')} board={id=>{if(id)select(id);leave('board')}}/>}
  {page==='planner'&&<Planner t={t} client={client} taken={data.projects.map(p=>p.id)} template={()=>open('new')} busy={busy||planning} wait={planBusy}
    first={id=>{
      const first=data.tasks.find(row=>row.project===id&&row.status==='todo'&&!row.after.length)
@@ -235,7 +238,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
    saved={project=>run(()=>saved(project))} board={()=>leave('board')}/>}
  {page==='projects'&&<RoomDefault.Provider value={roomDefault}><Projects key={person+'-'+room+'-'+manage} manage={manage} connect={()=>leave('settings')} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
    selected={selected} select={select} refresh={refresh} open={open} onBatch={batches.observe}/></RoomDefault.Provider>}
- {page==='team'&&<Team data={visible} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
+ {page==='team'&&<Team data={visible} first={person} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>}
  {page==='approvals'&&<Reviews {...workProps}/>} 
  {page==='settings'&&client.providers&&<Providers service={client.providers} t={t} value={roomDefault} select={setRoomDefault}/>}
  {page==='settings'&&<div className="settings-grid"><div><article className="company-settings"><form onSubmit={e=>{
