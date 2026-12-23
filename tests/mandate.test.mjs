@@ -65,7 +65,7 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,opti
     throw Error('No '+label+': '+JSON.stringify([state.state,state.error,state.issues,state.mandate]))
   }
   const rest=()=>until(s=>!s.occupied&&s.mandate.phase!=='working','rest')
-  return {root,flow,calls,behavior,get,post,act,start,until,rest,url,headers,
+  return {root,flow,calls,behavior,get,post,act,start,until,rest,url,headers,page:url=>api.page(url),
     task:id=>flow.board().tasks.find(t=>t.id===id),
     reopen:async()=>{await api.close();api=open()}}
 }
@@ -380,4 +380,146 @@ test('a step that could not start can be tried again after the owner fixes it',a
   behavior.review=()=>'APPROVE\nFine'
   assert.equal((await act({action:'retry',task:'T001'})).statusCode,200)
   await until(s=>s.mandate.state==='finished')
+})
+
+const report=(defects,version=1)=>({summary:'Report',files:[{path:'docs/qa.md',content:'# Report\n\nVersion '+version}],...(defects?{defects}:{})})
+const page=version=>({summary:'Page',files:[{path:'web/page.html',content:'<p>Lunch '+version+'</p>'}]})
+const flowRows=[['frontend-developer',[],'Lunch page'],['qa-engineer',['T001'],'Test the page'],['code-reviewer',['T002'],'Check the evidence']]
+
+test('defects from the test go back to the developer before the owner is asked',async t=>{
+  const {start,rest,until,act,behavior,calls,task}=await fixture(t,flowRows)
+  let version=1
+  behavior.draft=role=>role==='frontend-developer'?page(1):role==='qa-engineer'?report([{task:'T001',text:'At 390px the page scrolls sideways'}]):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?page(++version):report([],++version)
+  await start()
+  const state=await rest()
+  // One question only, after the fix was tested again and the evidence was checked.
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','code']])
+  assert.deepEqual(calls.map(c=>c.kind+' '+c.role),['draft frontend-developer','review code-reviewer','draft qa-engineer','review code-reviewer',
+    'fix frontend-developer','review code-reviewer','fix qa-engineer','review code-reviewer','draft code-reviewer','review qa-engineer'])
+  assert.match(calls.find(c=>c.kind==='fix').input,/At 390px the page scrolls sideways/)
+  assert.match(calls.find(c=>c.kind==='draft'&&c.role==='qa-engineer').input,/"defects"/)
+  assert.doesNotMatch(calls[0].input,/"defects"/)
+  assert.match(calls[3].input,/Recorded defects: \[\{"task":"T001"/)
+  // The evidence check reads the code itself, not only the test report.
+  assert.match(calls.find(c=>c.kind==='draft'&&c.role==='code-reviewer').input,/Lunch 2/)
+  assert.deepEqual(state.mandate.log.filter(e=>e.kind==='return').map(e=>[e.task,e.from,e.detail]),[['T001',['T002'],'1']])
+  const item=state.items.find(e=>e.id==='T001')
+  assert.equal(item.extraReview,undefined)
+  assert.equal((await act({action:'accept',task:'T001',folder:item.folder})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  assert.ok(['T002','T003'].every(id=>/^Orchestrator accepted /.test(task(id).result)))
+})
+
+test('a project cannot finish with an open defect unless the owner accepts it',async t=>{
+  const {start,rest,until,act,behavior,task,calls}=await fixture(t,flowRows.slice(0,2))
+  let version=1,broken=true
+  behavior.draft=role=>role==='frontend-developer'?page(1):report(['Total is wrong'])
+  behavior.fix=(_,role)=>role==='frontend-developer'?page(++version):report(broken?['Total is wrong']:[],++version)
+  await start()
+  let state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind,a.defects,a.fixable]),[['T002','defects',['Total is wrong'],true]])
+  assert.equal(calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer').length,2)
+  assert.equal(task('T001').status,'waiting')
+  const folder=state.items.find(e=>e.id==='T002').folder
+  assert.equal((await act({action:'fix',task:'T002',folder:'projects/other'})).statusCode,409)
+  broken=false
+  assert.equal((await act({action:'fix',task:'T002',folder})).statusCode,200)
+  state=await until(s=>!s.occupied&&s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T002').folder!==folder)
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','code']])
+  await act({action:'accept',task:'T001',folder:state.items.find(e=>e.id==='T001').folder})
+  await until(s=>s.mandate.state==='finished')
+
+  const other=await fixture(t,flowRows.slice(0,2))
+  let next=1
+  other.behavior.draft=role=>role==='frontend-developer'?page(1):report(['Total is wrong'])
+  other.behavior.fix=(_,role)=>role==='frontend-developer'?page(++next):report(['Total is wrong'],++next)
+  await other.start()
+  let end=await other.rest()
+  await other.act({action:'known',task:'T002',folder:end.items.find(e=>e.id==='T002').folder})
+  end=await other.until(s=>s.mandate.asks[0]?.kind==='code')
+  await other.act({action:'accept',task:'T001',folder:end.items.find(e=>e.id==='T001').folder})
+  await other.until(s=>s.mandate.state==='finished')
+})
+
+test('a test report without a defect list is retried, then brought to the owner',async t=>{
+  const {start,rest,behavior,calls}=await fixture(t,flowRows.slice(0,2))
+  behavior.draft=role=>role==='frontend-developer'?page(1):report()
+  await start()
+  const state=await rest()
+  assert.ok(calls.filter(c=>c.role==='qa-engineer').length<=3)
+  // The code is not held back forever by a test that cannot run.
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind,a.detail]),[['T001','code',undefined],['T002','stuck','format']])
+})
+
+test('the owner can reopen code they accepted and it is tested again',async t=>{
+  const {start,rest,until,act,behavior,calls,post,page:view}=await fixture(t,flowRows.slice(0,2))
+  let version=1
+  behavior.draft=role=>role==='frontend-developer'?page(1):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?page(++version):report([],++version)
+  await start()
+  const state=await rest()
+  const {folder}=state.items.find(e=>e.id==='T001')
+  // The delivered page opens for this exact delivery only. A report is not a page.
+  const opened=await post('/page',{task:'T001',folder,index:0})
+  assert.equal(opened.statusCode,200)
+  assert.match(view(opened.json().url).body,/<p>Lunch 1<\/p>$/)
+  assert.equal((await post('/page',{task:'T001',folder:'projects/other',index:0})).statusCode,404)
+  assert.equal((await post('/page',{task:'T001',folder,index:1})).statusCode,404)
+  assert.equal((await post('/page',{task:'T002',folder:state.items.find(e=>e.id==='T002').folder,index:0})).statusCode,400)
+  await act({action:'accept',task:'T001',folder})
+  await until(s=>s.mandate.state==='finished')
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'The page scrolls sideways on a phone'})).statusCode,200)
+  const again=await until(s=>s.mandate.asks[0]?.kind==='code'&&!s.occupied)
+  assert.notEqual(again.items.find(e=>e.id==='T001').folder,folder)
+  assert.ok(calls.some(c=>c.kind==='fix'&&c.role==='qa-engineer'))
+})
+
+test('a tester that used its revisions still checks code that changed again',async t=>{
+  const {start,rest,until,act,behavior,calls}=await fixture(t,flowRows)
+  let version=1,round=0,evidence=[]
+  behavior.draft=role=>role==='frontend-developer'?page(1):role==='qa-engineer'?report(['Problem 0']):report([{task:'T001',text:'Late problem'}])
+  behavior.fix=(_,role)=>role==='frontend-developer'?page(++version):report(role==='qa-engineer'?(++round<2?['Problem '+round]:[]):evidence,++version)
+  await start()
+  let state=await rest()
+  // Two developer revisions are used by the first tester, so the later defect needs the owner.
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T003','defects']])
+  const before=calls.filter(c=>c.role==='qa-engineer'&&c.kind==='fix').length
+  await act({action:'fix',task:'T003',folder:state.items.find(e=>e.id==='T003').folder})
+  state=await until(s=>!s.occupied&&s.mandate.phase==='owner'&&s.mandate.asks[0]?.kind!=='defects')
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','code']])
+  assert.equal(calls.filter(c=>c.role==='qa-engineer'&&c.kind==='fix').length,before+1)
+})
+
+test('adding a missing defect to the list counts as a revision without a new report',async t=>{
+  const {start,rest,behavior,calls}=await fixture(t,flowRows.slice(0,2))
+  let version=1,listed=false
+  behavior.draft=role=>role==='frontend-developer'?page(1):report([])
+  behavior.review=input=>!listed&&/Recorded defects: \[\]/.test(input)?'CHANGES_REQUESTED\nThe report describes a wrong total that the list omits':'APPROVE\nFine'
+  behavior.fix=(_,role)=>{
+    if(role==='frontend-developer')return page(++version)
+    if(listed)return report([],2)
+    listed=true
+    return report(['Total is wrong'])
+  }
+  await start()
+  const state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','code']])
+  assert.match(calls.find(c=>c.kind==='fix'&&c.role==='frontend-developer').input,/Total is wrong/)
+})
+
+test('defects in two dependent developer tasks both reach their developer',async t=>{
+  const {start,rest,behavior,calls}=await fixture(t,[['backend-developer',[],'Lunch totals'],['frontend-developer',['T001'],'Lunch page'],['qa-engineer',['T002'],'Test the page']])
+  let version=1
+  const service=n=>({summary:'Service',files:[{path:'src/totals.js',content:'export const version='+n}]})
+  behavior.draft=role=>role==='backend-developer'?service(1):role==='frontend-developer'?page(1):report([{task:'T001',text:'Total is wrong'},{task:'T002',text:'Empty state is missing'}])
+  behavior.fix=(_,role)=>role==='backend-developer'?service(++version):role==='frontend-developer'?page(++version):report([],++version)
+  await start()
+  const state=await rest()
+  const sent=role=>calls.filter(c=>c.kind==='fix'&&c.role===role).map(c=>c.input)
+  assert.match(sent('backend-developer')[0],/Total is wrong/)
+  assert.equal(sent('frontend-developer').length,1)
+  assert.match(sent('frontend-developer')[0],/Prerequisite files changed/)
+  assert.match(sent('frontend-developer')[0],/Empty state is missing/)
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','code'],['T002','code']])
 })

@@ -90,7 +90,8 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
    async status(id){return (await request<Awaited<ReturnType<WorkerService['status']>>>(base(id),token)).data},
    async preview(id,config){return (await request<Awaited<ReturnType<WorkerService['preview']>>>(base(id)+'/preview',token,'POST',config)).data},
    async action(id,action,body){return (await request<Awaited<ReturnType<WorkerService['status']>>>(base(id)+'/'+action,token,'POST',body)).data},
-   async file(id,task,index){return (await request<{content:string}>(base(id)+'/files/'+encodeURIComponent(task)+'/'+index,token)).data.content}
+   async file(id,task,index){return (await request<{content:string}>(base(id)+'/files/'+encodeURIComponent(task)+'/'+index,token)).data.content},
+   async page(id,task,folder,index){return (await request<{url:string}>(base(id)+'/page',token,'POST',{task,folder,index})).data.url}
  },
  rooms:{
    async checkLogin(){return (await request<{status:Awaited<ReturnType<RoomService['checkLogin']>>}>('/v1/providers/claude/check',token,'POST',{})).data.status},

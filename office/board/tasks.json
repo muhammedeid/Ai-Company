@@ -687,6 +687,24 @@
       "after": [],
       "status": "done",
       "result": "Project mandate stage 1 built. 381 tests, sync check, type check and browser check pass. Full stand-in run in both languages. Six review findings fixed. Live providers not verified."
+    },
+    {
+      "id": "T034",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Return test defects to the developer before the owner decides",
+      "after": [],
+      "status": "done",
+      "result": "Test defects return to the developer, then review and test again. Tests, browser check and two review rounds pass; live providers not verified"
+    },
+    {
+      "id": "T035",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Preview delivered pages with their styles and scripts in isolation",
+      "after": [],
+      "status": "done",
+      "result": "Isolated live preview at phone and computer width finds the real overflow. Tests, browser check and stand-in walk pass; Windows not verified"
     }
   ]
 }

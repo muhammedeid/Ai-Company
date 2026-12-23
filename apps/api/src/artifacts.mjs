@@ -36,7 +36,18 @@ function handoff(value,sensitive){
   return {summary:brief,summaryDetail:text.trim()}
 }
 
-export function parseFiles(raw,canWrite,sensitive){
+// A test report lists its defects as data, so the orchestrator can return them to the developer.
+function defectList(value,sensitive){
+  ensure(Array.isArray(value),'format')
+  return value.slice(0,8).map(row=>{
+    const {task,text}=typeof row==='string'?{text:row}:row??{}
+    ensure(typeof text==='string'&&text.trim(),'format')
+    ensure(clean(text,sensitive),'unsafe')
+    return {...(typeof task==='string'&&/^T\d+$/.test(task)?{task}:{}),text:text.replace(/\s+/gu,' ').trim().slice(0,400).replace(/[\uD800-\uDBFF]$/u,'')}
+  })
+}
+
+export function parseFiles(raw,canWrite,sensitive,testing=false){
   ensure(clean(raw,sensitive),'unsafe')
   const text=raw.trim()
   const fence=text.match(/^```(?:json)?\s*\n([\s\S]+?)\n```$/im)
@@ -61,7 +72,7 @@ export function parseFiles(raw,canWrite,sensitive){
     ensure(![...names].some(n=>key===n||key.startsWith(n+'/')||n.startsWith(key+'/')),'duplicate')
     names.add(key)
   }
-  return {...notes,files:obj.files}
+  return {...notes,...(testing&&obj.defects!==undefined?{defects:defectList(obj.defects,sensitive)}:{}),files:obj.files}
 }
 
 // Never accept a directory from the request, follow a link/junction or replace a file.

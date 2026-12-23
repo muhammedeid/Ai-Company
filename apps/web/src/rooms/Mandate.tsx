@@ -1,28 +1,31 @@
 import {useState} from 'react'
 import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
+import {PagePreview} from './PagePreview'
 import './mandate.css'
 
 type Vote={role:string;provider?:string;verdict:string;finding:string}
-export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string}
+export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;from?:string[];by?:{role:string;provider?:string}[]}
 export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;expires?:number;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
-type Props={value:MandateState;items:{id:string;folder:string;votes:Vote[]}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
-  send:(body:object)=>Promise<boolean>;open:(task:string)=>void}
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+  send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>}
 
-const decisions=['technology','access','database','operations','sensitive','code','criteria','evidence']
+const decisions=['technology','access','database','operations','sensitive','code','criteria','evidence','unlisted']
+const coders=['frontend-developer','backend-developer','mobile-developer']
 const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
-export function Mandate({value,items,project,data,t,busy,occupied,send,open}:Props){
+export function Mandate({value,items,project,data,t,busy,occupied,send,open,page}:Props){
   const [requests,limit]=useState(value.offer.requests)
   const [antigravity,google]=useState(true)
   const [opus,strong]=useState(true)
   const [writing,write]=useState('')
   const [note,say]=useState('')
+  const [showing,display]=useState('')
   const tasks=data.tasks.filter(x=>x.project===project)
   const title=(id?:string)=>tasks.find(x=>x.id===id)?.title??id??''
-  const name=(id:string)=>id==='owner'?t('إنت','You'):id==='ci'?t('البناء','The build'):id==='inputs'?t('مهمة سابقة اتغيرت','An earlier task changed'):data.employees.find(e=>e.id===id)?.role??id
+  const name=(id:string)=>id==='owner'?t('إنت','You'):id==='ci'?t('البناء','The build'):id==='tester'?t('الاختبار','Testing'):id==='inputs'?t('مهمة سابقة اتغيرت','An earlier task changed'):data.employees.find(e=>e.id===id)?.role??id
   const {state,used=0,asks=[],log=[]}=value
   const cap=value.limit??0
   const amounts=[10,20,30].map(n=><option key={n} value={n}>{n}</option>)
@@ -32,8 +35,10 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open}:Pro
     database:[t('قرار قاعدة بيانات','A database decision'),t('تغيير البيانات صعب يرجع. راجع خطوات الرجوع.','Data changes are hard to undo. Check the recovery steps.')],
     operations:[t('قرار تشغيل أو نشر','An operations decision'),t('ده مجالك، فرأيك أهم من رأي الموديل.','This is your field, so your view counts more than a model’s.')],
     sensitive:[t('مهمة فيها أمان أو دفع أو بيانات','It touches security, payments or data'),t('الأنواع دي مبتتعتمدش من غيرك.','These are never accepted without you.')],
-    code:[t('كود اتراجع ومحدش شغّله','Reviewed code that nobody has run'),t('المراجعين قروه بس. اعتمده دلوقتي، أو استنى بناء ناجح على GitHub Actions والمنسق يعتمده.','Reviewers only read it. Accept it now, or wait for a passing GitHub Actions build and the orchestrator accepts it.')],
+    code:[t('كود اتراجع ومحدش شغّله','Reviewed code that nobody has run'),t('المراجعين قروه بس. جرّبه بنفسك قبل ما تعتمده.','Reviewers only read it. Try it yourself before you accept.')],
     criteria:[t('مهمة من غير معيار قبول','A task without acceptance criteria'),t('مفيش معيار يتقاس عليه، فالحكم ليك.','There is nothing to measure it against, so you decide.')],
+    unlisted:[t('تقرير اختبار من غير قايمة عيوب','A test report without a defect list'),t('المنسق مش عارف فيه عيوب ولا لأ. اقراه قبل ما تعتمده.','The orchestrator cannot tell whether it found defects. Read it before you accept.')],
+    defects:[t('الاختبار لقى عيوب لسه مفتوحة','Testing found defects that are still open'),t('المشروع مش هيخلص قبل ما تتصلح أو تقبلها زي ما هي.','The project cannot finish until they are fixed or you accept them as they are.')],
     evidence:[t('مفيش مراجعة مسجلة','No recorded review'),t('اقرا الملفات قبل ما تعتمد.','Read the files before you accept.')],
     sql:[t('محتاجة اختبار قاعدة بيانات','Needs a database check'),t('القبول مقفول لحد ما الاختبار ينجح.','Accepting stays locked until the check passes.')],
     build:[t('البناء محتاجك','The build needs you'),t('ارفع النسخة الحالية أو راجع نتيجة GitHub Actions. المنسق مبيرفعش من غير إذنك.','Publish this revision or check the GitHub Actions result. The orchestrator never publishes without you.')],
@@ -71,8 +76,9 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open}:Pro
       review:t('طلب مراجعة من ','Asked for a review by ')+by,
       revise:t('رجّعها لـ ','Sent back to ')+who+' · '+(e.from??[]).map(name).join('، ')+(e.detail==='approach'?t(' · وطلب طريقة مختلفة',' · and asked for a different approach'):''),
       accept:t('اعتمدها بعد موافقة ','Accepted it after approval by ')+by+(e.detail==='build'?t(' وبناء ناجح',' and a passing build'):''),
+      return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
-      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
+      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
       dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.'),
       build:t('بيتابع البناء على GitHub Actions','Watching the build on GitHub Actions'),
       built:e.reason==='passed'?t('البناء نجح','The build passed'):t('البناء فشل ','The build failed ')+(e.detail??''),
@@ -88,7 +94,20 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open}:Pro
       <label>{t('عايز إيه يتغيّر؟','What should change?')}<textarea dir="auto" maxLength={500} rows={3} value={note} data-testid={'ask-note-'+task} onChange={e=>say(e.target.value)}/></label>
       <button className="primary" disabled={busy||!note.trim()} data-testid={'ask-send-'+task}>{t('ابعت التعديل','Send the change')}</button>
     </form>
-  const accepted=items.flatMap(item=>tasks.some(x=>x.id===item.id&&x.status==='done'&&x.result?.startsWith('Orchestrator accepted '+item.folder+' '))?[item]:[])
+  const by=(who:string)=>items.filter(item=>tasks.some(x=>x.id===item.id&&x.status==='done'&&x.result?.startsWith(who+' accepted '+item.folder+' ')))
+  const accepted=by('Orchestrator'),own=by('Owner')
+  type Item=Props['items'][number]
+  const linked=!!data.projects.find(p=>p.id===project)?.repo
+  // Say plainly whether anything was built, so a review is never mistaken for a build.
+  const build=(item:Item)=>coders.includes(tasks.find(x=>x.id===item.id)?.owner??'')&&<p className="mandate-build" data-testid={'build-'+item.id}><b>{t('بناء GitHub Actions:','GitHub Actions build:')}</b> {
+    item.ci==='passed'?t('نجح للنسخة دي.','passed for this revision.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
+    linked?t('متعملش. النسخة دي ما اترفعتش.','none. This revision was not published.'):t('متعملش. المشروع مش مربوط بمستودع GitHub.','none. This project is not linked to a GitHub repository.')}
+    {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
+  const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
+  const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1
+  const tryButton=(item?:Item)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={'ask-preview-'+item.id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
+  const trial=(item?:Item)=>item&&showing===item.folder&&<PagePreview key={item.folder} name={item.files[sheet(item)]!} t={t} load={()=>page(item.id,item.folder,sheet(item))}
+    onIssue={text=>{write(item.id);say(text)}}/>
   const left=tasks.some(x=>x.status!=='done')
   const fresh=state==='none'||state==='paused'&&value.reason==='expired'||state==='finished'&&left
 
@@ -96,7 +115,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open}:Pro
     <h3>{t('سيب المنسق يكمّل المشروع','Let the orchestrator run this project')}</h3>
     <p>{value.reason==='expired'?paused.expired:t('توافق مرة واحدة، وهو يوزّع الشغل ويراجعه ويصلّحه، ويرجعلك في القرارات المهمة بس.','Approve once. It assigns, reviews and fixes the work, and returns to you only for important decisions.')}</p>
     <dl>
-      <div><dt>{t('يقرر لوحده','It decides')}</dt><dd>{t('الترتيب والموظف والموديل، والمراجعة والتعديل، وقبول المستندات اللي مراجع مستقل وافق عليها.','Order, employee and model, reviews and revisions, and accepting documents that an independent reviewer approved.')}</dd></div>
+      <div><dt>{t('يقرر لوحده','It decides')}</dt><dd>{t('الترتيب والموظف والموديل، والمراجعة، وترجيع عيوب الاختبار للمبرمج، وقبول المستندات اللي مراجع مستقل وافق عليها.','Order, employee and model, reviews, returning test defects to the developer, and accepting documents that an independent reviewer approved.')}</dd></div>
       <div><dt>{t('يرجعلك فيه','It asks you')}</dt><dd>{t('اختيار التقنية، الأمان والصلاحيات والدفع والبيانات، والكود اللي مالوش بناء ناجح.','Technology, security, access, payments and data, and code without a passing build.')}</dd></div>
       <div><dt>{t('ميعملوش أبدًا','It never')}</dt><dd>{t('رفع أو دمج أو نشر أو حذف أو صرف، ولا يبعت لبوت مشترك.','Pushes, merges, deploys, deletes, spends, or sends to a shared bot.')}</dd></div>
     </dl>
@@ -127,7 +146,8 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open}:Pro
       <h4>{t('محتاج قرارك في','Your decision is needed on')} {asks.length}</h4>
       {asks.map(ask=>{
         const [head,reason]=why[ask.kind]??[ask.kind,'']
-        const votes=items.find(e=>e.id===ask.task)?.votes??[]
+        const item=items.find(e=>e.id===ask.task)
+        const votes=item?.votes??[]
         const settled=decisions.includes(ask.kind)
         const again=['uncertain','stuck'].includes(ask.kind)&&(!ask.folder||ask.detail==='repeat')
         return <article key={ask.task} data-testid={'ask-'+ask.task} data-kind={ask.kind}>
@@ -135,25 +155,34 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open}:Pro
           <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??unreadable})</>}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
           {votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)}
           {settled&&ask.kind!=='code'&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
+          {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{text}</li>)}</ol>}
+          {item&&ask.kind==='code'&&build(item)}
           <div className="mandate-row">
+            {ask.kind==='defects'&&<>{ask.fixable&&<button className="primary" disabled={busy} data-testid={'ask-fix-'+ask.task} onClick={()=>send({action:'fix',task:ask.task,folder:ask.folder})}>{t('صلّحها','Fix them')}</button>}
+              <button disabled={busy} data-testid={'ask-known-'+ask.task} onClick={()=>send({action:'known',task:ask.task,folder:ask.folder})}>{t('اقبلها زي ما هي','Accept as they are')}</button></>}
+            {ask.kind==='code'&&tryButton(item)}
             {settled&&<button className="primary" disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها','Accept')}</button>}
             {again&&<button className="primary" disabled={busy} data-testid={'ask-retry-'+ask.task} onClick={()=>send({action:'retry',task:ask.task})}>{t('جرّب تاني','Try again')}</button>}
             {ask.folder&&!['held','sql'].includes(ask.kind)&&<button disabled={busy} aria-expanded={writing===ask.task} data-testid={'ask-revise-'+ask.task} onClick={()=>mark(ask.task)}>{t('اطلب تعديل','Ask for a change')}</button>}
             {ask.folder&&<button data-testid={'ask-files-'+ask.task} onClick={()=>open(ask.task)}>{t('شوف الملفات','See the files')}</button>}
           </div>
+          {ask.kind==='code'&&trial(item)}
           {correction(ask.task,ask.folder)}
         </article>
       })}
     </div>}
     {!!value.answers?.length&&<p role="status">{t('ردك اتسجل، وهيتطبق بعد الطلب الجاري.','Your answer is saved. It applies after the current request.')}</p>}
-    {accepted.length>0&&<details data-testid="mandate-accepted"><summary>{t('اعتمدها المنسق من غيرك','Accepted without you')} ({accepted.length})</summary>
-      <div className="mandate-asks">{accepted.map(item=><article key={item.id} data-settled="true">
+    {([['mandate-accepted',t('اعتمدها المنسق من غيرك','Accepted without you'),accepted],['mandate-own',t('اعتمدتها إنت','Accepted by you'),own]] as [string,string,Item[]][]).map(([key,heading,list])=>list.length>0&&<details key={key} data-testid={key}><summary>{heading} ({list.length})</summary>
+      <div className="mandate-asks">{list.map(item=><article key={item.id} data-settled="true">
         <strong><bdi>{title(item.id)}</bdi></strong>
-        <div className="mandate-row"><button data-testid={'done-files-'+item.id} onClick={()=>open(item.id)}>{t('شوف الملفات','See the files')}</button>
+        {reviewed(item)}
+        {build(item)}
+        <div className="mandate-row">{tryButton(item)}<button data-testid={'done-files-'+item.id} onClick={()=>open(item.id)}>{t('شوف الملفات','See the files')}</button>
           <button disabled={busy} aria-expanded={writing===item.id} data-testid={'done-revise-'+item.id} onClick={()=>mark(item.id)}>{t('اطلب تعديل','Ask for a change')}</button></div>
+        {trial(item)}
         {writing===item.id&&<small>{t('المهام اللي اتبنت عليها هترجع تتراجع معاها، وده بيستهلك طلبات.','Tasks built on it are reviewed again too, which uses requests.')}</small>}
         {correction(item.id,item.folder)}
-      </article>)}</div></details>}
+      </article>)}</div></details>)}
     {latest.length>0&&<><ol className="mandate-log" data-testid="mandate-latest">{latest.slice(0,1).map(entry)}</ol>
       {latest.length>1&&<details><summary>{t('سجل قرارات المنسق','Decision log')} ({latest.length})</summary>
         <ol className="mandate-log" data-testid="mandate-log" tabIndex={0} aria-label={t('سجل قرارات المنسق','Decision log')}>{latest.slice(1).map(entry)}</ol></details>}</>}

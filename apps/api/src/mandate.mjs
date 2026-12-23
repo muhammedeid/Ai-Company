@@ -1,7 +1,7 @@
 import {existsSync} from 'node:fs'
-import {change,json,path,LockedError} from '../../../scripts/common.mjs'
+import {change,json,path,LockedError,acceptedAs} from '../../../scripts/common.mjs'
 import {board,validate,reviseTasks} from '../../../scripts/workflow.mjs'
-import {risky,reviewState,projectScope} from './reviews.mjs'
+import {risky,reviewState,projectScope,ancestors,developer,tested} from './reviews.mjs'
 import {agyProvider} from './antigravity.mjs'
 
 // One owner approval lets the orchestrator work on one project within fixed limits.
@@ -9,7 +9,7 @@ import {agyProvider} from './antigravity.mjs'
 export const bounds={requests:30,days:7,polls:40,log:200}
 const file=id=>'office/memory/private/mandate-'+id+'.json'
 const hooks={before(){},after(){}}
-const order=['accept','revise','review','retry','draft','build']
+const order=['return','accept','revise','review','retry','draft','build']
 const recoverable=['provider','format','file-count','summary','readonly','content','duplicate','invalid-output']
 const locked=error=>error instanceof LockedError||/^Another writer holds/.test(error?.message??'')
 // A developer's delivery is code even when it arrives as Markdown.
@@ -27,16 +27,27 @@ export function reserved(task,brief){
   return risky(task,brief)?'sensitive':''
 }
 
+// Group defects by the developer task that has to fix them. Null means the report does not say which.
+function assign(defects,sources){
+  const groups=new Map()
+  for(const {task,text} of defects){
+    const id=sources.includes(task)?task:sources.length===1?sources[0]:''
+    if(!id)return null
+    groups.set(id,[...groups.get(id)??[],text])
+  }
+  return [...groups].map(([task,texts])=>({task,count:texts.length,finding:texts.map((s,i)=>(i+1)+'. '+s).join('\n').slice(0,2600)}))
+}
+
 // Pure decision step. `items` are status rows, so stale votes and changed files are already excluded.
-export function assess({tasks,brief,items,recovery=[],tries={},polls={},retries}){
+export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},retries}){
   const byId=new Map(items.map(item=>[item.id,item]))
   const failures=new Map(recovery.map(row=>[row.id,row]))
-  const usable=new Set(),moves=[],asks=[]
+  const usable=new Set(),moves=[],asks=[],ready=[]
   const done=new Set(tasks.filter(t=>t.status==='done').map(t=>t.id))
   for(const t of tasks){
     if(done.has(t.id)){usable.add(t.id);continue}
     const item=byId.get(t.id),failure=failures.get(t.id)
-    const ask=(kind,detail)=>asks.push({task:t.id,owner:t.owner,kind,folder:item?.folder??'',...(detail?{detail}:{})})
+    const ask=(kind,detail,extra)=>asks.push({task:t.id,owner:t.owner,kind,folder:item?.folder??'',...(detail?{detail}:{}),...extra})
     const move=(action,extra={})=>{
       const key=[action,t.id,item?.folder??'',item?.votes.length??0,failure?.attempts??0].join('|')
       // The same step twice without progress is not a plan. Bring it to the owner.
@@ -59,7 +70,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},retries}
       continue
     }
     if(item.stale||rejected.length){
-      if((item.revisions??0)<retries)move('revise',{from:item.stale?['inputs']:rejected.map(v=>v.role)})
+      // New inputs come from upstream work that has its own limit, so they do not use up this one.
+      if(item.stale||(item.revisions??0)<retries)move('revise',{from:item.stale?['inputs']:rejected.map(v=>v.role)})
       else ask('stuck','revisions')
       continue
     }
@@ -71,13 +83,39 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},retries}
       else ask('build')
       continue
     }
+    const sources=tested(t,tasks)
     const kind=reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length?'evidence':
-      documents(t,item)||item.ci==='passed'?'':'code')
+      sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?'':'code')
+    const open=sources.length&&!known[item.folder]?item.defects??[]:[]
+    if(open.length){
+      const fixes=assign(open,sources)
+      const current=x=>{
+        const task=tasks.find(t=>t.id===x.task),source=byId.get(x.task)
+        return task.status==='waiting'&&source&&task.reason==='Review '+source.folder&&(source.revisions??0)<retries
+      }
+      if(fixes&&fixes.every(current))move('return',{fixes})
+      else ask('defects',undefined,{defects:open.map(d=>d.text),fixable:!!fixes&&fixes.every(x=>byId.has(x.task))})
+      continue
+    }
     // Reviewed work that only lacks a build can feed the next task. Owner choices cannot.
     if(!kind||kind==='code')usable.add(t.id)
+    ready.push({t,kind,ask,move})
+  }
+  // Finished code waits for the tests that cover it, unless those tests are stopped themselves.
+  const before=new Map(tasks.map(t=>[t.id,ancestors(t,tasks)]))
+  const waits=({t,kind})=>developer(t)&&['','code'].includes(kind)
+  const settle=({t,kind,ask,move})=>{
     if(kind)ask(kind)
     else if(t.after.every(id=>done.has(id)))move('accept')
   }
+  ready.filter(row=>!waits(row)).forEach(settle)
+  const stopped=new Set(asks.filter(a=>a.kind!=='defects').map(a=>a.task))
+  for(const row of ready.filter(waits)){
+    const tests=tasks.filter(x=>before.get(x.id).has(row.t.id)&&!usable.has(x.id)&&tested(x,tasks).length)
+    if(!tests.some(x=>![x.id,...before.get(x.id)].some(id=>stopped.has(id))))settle(row)
+  }
+  const place=id=>tasks.findIndex(t=>t.id===id)
+  asks.sort((a,b)=>place(a.task)-place(b.task))
   moves.sort((a,b)=>order.indexOf(a.action)-order.indexOf(b.action))
   return {moves,asks,usable:[...usable].filter(id=>!done.has(id)),done:tasks.length>0&&done.size===tasks.length}
 }
@@ -102,7 +140,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   const strict=id=>live.has(id)&&running(load(id),id)
   const measure=(id,report,record)=>{
     const {tasks,brief}=project(id)
-    return assess({tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,retries:report.retryLimit})
+    return assess({tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,retries:report.retryLimit})
   }
 
   function view(id,report){
@@ -133,7 +171,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     note(id,{kind:'pause',reason})
   }
 
-  // Reopening keeps the files. Only work accepted by the orchestrator can move back.
+  // Reopening keeps the files.
   function reopen(id,task,folder){
     reviseTasks(data=>{
       const local=data.tasks.filter(t=>t.project===id)
@@ -142,7 +180,9 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       for(const t of local)if(t.status==='done'&&t.after.some(x=>back.has(x)))back.add(t.id)
       for(const t of local.filter(t=>back.has(t.id))){
         const own=items.get(t.id)
-        check(own&&t.status==='done'&&t.result?.startsWith('Orchestrator accepted '+own.folder+' ')&&(t.id!==task||own.folder===folder),409)
+        // The owner may reopen a delivery they accepted. Later work they accepted still blocks it.
+        check(own&&t.status==='done'&&(t.id===task?own.folder===folder&&acceptedAs(t.result,folder):
+          t.result?.startsWith('Orchestrator accepted '+own.folder+' ')),409)
         t.status='waiting'
         t.reason='Review '+own.folder
         delete t.result
@@ -150,9 +190,23 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     },hooks)
   }
 
+  // Records why a delivery must change. The usual revision step then picks it up.
+  function object(id,task,folder,vote,fresh){
+    const record=host.record(id)
+    const entry=record.items.find(e=>e.id===task)
+    const data=board(),current=data.tasks.find(x=>x.id===task)
+    check(entry&&entry.folder===folder&&current.status==='waiting'&&current.reason==='Review '+folder,409)
+    const {signature,votes}=reviewState(current,entry,tag,projectScope(data,id))
+    entry.signature=signature
+    entry.votes=[...votes.filter(v=>v.role!==vote.role),{...vote,verdict:'changes'}]
+    if(fresh)entry.revisions=0
+    host.persist(id,record)
+  }
+
   function apply(id,{action,task,folder,note:text}){
     const t=board().tasks.find(t=>t.id===task&&t.project===id)
     check(t,409)
+    const touched=[task]
     if(action==='accept')host.accept(id,task,folder,'Owner')
     else if(action==='retry'){
       const record=host.record(id)
@@ -161,23 +215,31 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         record.recovery=record.recovery.filter(f=>f.id!==task)
         host.persist(id,record)
       }
+    }else if(['fix','known'].includes(action)){
+      const record=host.record(id),report=record.items.find(e=>e.id===task)
+      check(report?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder&&report.defects?.length,409)
+      if(action==='known')save(id,data=>{(data.known??={})[folder]=true})
+      else{
+        const fixes=assign(report.defects,tested(t,project(id).tasks))
+        check(fixes?.every(x=>record.items.some(e=>e.id===x.task)),409)
+        report.revisions=0
+        host.persist(id,record)
+        for(const {task:source,finding} of fixes){
+          const own=record.items.find(e=>e.id===source)
+          if(board().tasks.find(x=>x.id===source).status==='done')reopen(id,source,own.folder)
+          object(id,source,own.folder,{role:'tester',provider:report.provider,finding},true)
+          touched.push(source)
+        }
+      }
     }else{
       if(t.status==='done')reopen(id,task,folder)
-      const record=host.record(id)
-      const entry=record.items.find(e=>e.id===task)
-      const data=board(),current=data.tasks.find(x=>x.id===task)
-      check(entry&&entry.folder===folder&&current.status==='waiting'&&current.reason==='Review '+folder,409)
-      const {signature,votes}=reviewState(current,entry,tag,projectScope(data,id))
-      entry.signature=signature
-      entry.votes=[...votes.filter(v=>v.role!=='owner'),{role:'owner',provider:'owner',verdict:'changes',finding:text}]
       // An explicit owner instruction starts a fresh, still bounded set of revisions.
-      entry.revisions=0
-      host.persist(id,record)
+      object(id,task,folder,{role:'owner',provider:'owner',finding:text},true)
     }
     save(id,data=>{
       data.answers=(data.answers??[]).filter(a=>a.task!==task)
-      data.tries=Object.fromEntries(Object.entries(data.tries??{}).filter(([key])=>key.split('|')[1]!==task))
-      if(data.asked)delete data.asked[task]
+      data.tries=Object.fromEntries(Object.entries(data.tries??{}).filter(([key])=>!touched.includes(key.split('|')[1])))
+      for(const x of touched)if(data.asked)delete data.asked[x]
       data.log.push({at:now(),kind:'answer',task,action,...(text?{detail:text}:{})})
     })
   }
@@ -233,6 +295,16 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       if(move.action==='build'){
         const known=await build(id,move,report)
         later(id,known?0:interval)
+        return
+      }
+      if(move.action==='return'){
+        count(move.key)
+        const from=report.items.find(e=>e.id===move.task)
+        for(const {task,count:found,finding} of move.fixes){
+          object(id,task,report.items.find(e=>e.id===task).folder,{role:'tester',provider:from.provider,finding})
+          note(id,{kind:'return',task,from:[move.task],detail:String(found)})
+        }
+        later(id)
         return
       }
       if(move.action==='accept'){
@@ -303,7 +375,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(id!=='company',409)
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
-      accept:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
+      accept:['task','folder'],fix:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
     check(keys&&Object.keys(body).sort().join()===['action',...keys].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
     const record=load(id)
@@ -317,7 +389,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         const log=data.log??[]
         for(const key of Object.keys(data))delete data[key]
         Object.assign(data,{version:1,state:'active',reason:'',limit:body.requests,used:0,antigravity:body.antigravity,opus:body.opus,
-          created:now(),expires:now()+bounds.days*86400000,scope:body.scope,tries:{},polls:{},asked:{},answers:[],streak:0,
+          created:now(),expires:now()+bounds.days*86400000,scope:body.scope,tries:{},polls:{},asked:{},known:{},answers:[],streak:0,
           log:[...log,{at:now(),kind:'start',detail:String(body.requests)}]})
       })
       live.add(id)

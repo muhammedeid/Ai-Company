@@ -21,3 +21,7 @@ date | who | lesson | saved in
 2026-12-23 | Owner | Join me live and teach me everything when a version is ready. Do not postpone the session or offer only a written guide. | CLAUDE.md and office/skills/document-operation/SKILL.md
 
 2026-12-23 | Owner | I send the idea and it is delivered at the best standard. The orchestrator takes real technical decisions and I handle only the important ones, because I am a DevOps engineer and not an expert in every stack. | CLAUDE.md, docs/AUTOPILOT.md and apps/api/src/mandate.mjs
+
+2026-12-23 | Owner | Defects found by testing go back to the developer before the owner decides, and a project does not finish with an open defect. | docs/AUTOPILOT.md and apps/api/src/mandate.mjs
+
+2026-12-23 | Owner | I prefer to see the page itself. A preview without its CSS is not useful. Show the build result and who reviewed it. | docs/AUTOPILOT.md and apps/web/src/rooms/PagePreview.tsx

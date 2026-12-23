@@ -1,5 +1,6 @@
 import {useMemo,useState,type ReactNode} from 'react'
 import type {Translate} from '../dashboard/Projects'
+import {PagePreview} from './PagePreview'
 import './documents.css'
 
 type Leaf={path:string;index:number}
@@ -94,19 +95,20 @@ function html(text:string){
   return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'nonce-'+nonce+'\'; base-uri \'none\'; form-action \'none\'"><style nonce="'+nonce+'">'+styles.join('\n').replaceAll('<','\\3c ')+'</style><body dir="auto">'+body+'</body>'
 }
 
-export function DocumentView({name,text,t}:{name:string;text:string;t:Translate}){
+// `live` runs the page in isolation. Without it, only a static copy is shown.
+export function DocumentView({name,text,t,live}:{name:string;text:string;t:Translate;live?:()=>Promise<string>}){
   const [source,set]=useState(false)
   const md=/\.(mdx?|markdown)$/i.test(name)
   const page=/\.html?$/i.test(name)
   const rich=(md||page)&&text.length<=120000
-  const view=useMemo(()=>!rich||source?null:page?html(text):markdown(text),[text,page,rich,source])
+  const view=useMemo(()=>!rich||source||page&&live?null:page?html(text):markdown(text),[text,page,rich,source,!live])
   return <div className="doc-panel">
     <div className="doc-tools"><bdi dir="ltr">{name.split('/').at(-1)}</bdi>
       {rich&&<button type="button" data-testid="doc-mode" onClick={()=>set(!source)}>{source?t('معاينة','Preview'):t('عرض المصدر','View source')}</button>}
     </div>
-    {page&&rich&&!source&&<small>{t('معاينة ثابتة بدون سكربتات أو موارد خارجية','Static preview without scripts or external resources')}</small>}
+    {page&&rich&&!source&&!live&&<small>{t('معاينة ثابتة بدون سكربتات أو موارد خارجية','Static preview without scripts or external resources')}</small>}
     <div data-testid="worker-file" className="doc-body" dir="auto">
-      {!rich||source?<pre dir="auto">{text}</pre>:page?<iframe data-testid="doc-html" title={name} sandbox="" referrerPolicy="no-referrer" srcDoc={String(view)}/>:view}
+      {!rich||source?<pre dir="auto">{text}</pre>:page&&live?<PagePreview name={name} load={live} t={t}/>:page?<iframe data-testid="doc-html" title={name} sandbox="" referrerPolicy="no-referrer" srcDoc={String(view)}/>:view}
     </div>
   </div>
 }

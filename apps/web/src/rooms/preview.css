@@ -1,0 +1,11 @@
+.page-preview{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.page-preview-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.page-preview-tools>div{display:flex;gap:6px}
+.page-preview .page-preview-tools button[aria-pressed=true]{background:var(--accent);color:var(--paper);border-color:var(--accent)}
+.page-preview-result{padding:10px 14px;border-radius:10px;background:var(--soft);overflow-wrap:anywhere}
+.page-preview-result[data-state=issues],.page-preview-result[data-state=failed]{border-inline-start:4px solid #a4471d}
+.page-preview-result ul{margin:6px 0;padding-inline-start:20px}
+/* The frame keeps its real width and is scaled to fit, so the page lays out as on that screen. */
+.page-preview-stage{position:relative;overflow:hidden;direction:ltr;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.page-preview-stage iframe{position:absolute;top:0;border:0;background:#fff;transform-origin:0 0}
+.page-preview-stage iframe.is-aside{visibility:hidden;pointer-events:none}

@@ -20,6 +20,7 @@ export type WorkerService={
   preview:(id:string,config:Partial<Config>)=>Promise<Plan>
   action:(id:string,action:'start'|'stop'|'accept'|'ci-check'|'extra-review'|'mandate',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
+  page:(id:string,task:string,folder:string,index:number)=>Promise<string>
 }
 type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean;delivery?:string;onState?:(project:string,state:string)=>void}
 
@@ -210,9 +211,10 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
     </div>}
     {error&&<p className="alert" role="alert">{t('تعذّر تأكيد العملية. حدّث اللوحة وراجع الملفات قبل إعادة المحاولة.','Cannot confirm. Refresh the board and check files before retrying.')} {error}</p>}
     {state?.mandate&&<Mandate value={state.mandate} items={state.items} project={id} data={data} t={t} busy={busy} occupied={state.occupied} open={openFiles}
+      page={(task,folder,index)=>service.page(id,task,folder,index)}
       send={body=>run(async()=>{edit({});update(await service.action(id,'mandate',body));await latest.current()})}/>}
     {expanded&&<>
-      <p>{t('سيب سيرفر المكتب شغّال. تقدر تقفل التبويب. الملفات بتتحفظ في مجلد جديد لكل مهمة من غير تنفيذ أو نشر.','Keep the office server running. You can close the tab. Each delivery creates a new folder. Files are never run or deployed.')}</p>
+      <p>{t('سيب سيرفر المكتب شغّال. تقدر تقفل التبويب. الملفات بتتحفظ في مجلد جديد لكل مهمة من غير نشر. الصفحات بتشتغل بس لما تفتح معاينتها، وفي إطار معزول.','Keep the office server running. You can close the tab. Each delivery creates a new folder. Files are never deployed. Pages run only when you open their preview, in an isolated frame.')}</p>
       <code dir="ltr">projects/{id}/generated/</code>
       {active?<div className="worker-list">{state?.queue.map((row,index)=><div key={index} className="queue-row" aria-current={index===0&&state?.current===row.id?'step':undefined}><strong>{index===0&&state?.current===row.id?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
         <fieldset hidden={mandated} disabled={busy||mandated||!!state?.occupied}>
@@ -418,7 +420,8 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
           </div>}<details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>
-          {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}/>}
+          {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}
+            live={()=>service.page(id,entry.id,entry.folder,entry.files.findIndex(name=>file.name===entry.folder+'/'+name))}/>}
           {task?.status==='waiting'&&<button disabled={busy||!ready||state.occupied} data-testid={'accept-'+entry.id} onClick={()=>run(()=>acceptDelivery(entry,false))}>{!ciReady?t('مستني نجاح CI للنسخة دي','Waiting for CI on this revision'):!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):!tested?t('مستني اختبار SQL','Waiting for SQL evidence'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
           {expanded&&ready&&<button type="button" disabled={busy||mandated||state.occupied} data-testid={'accept-preview-'+entry.id}
             onClick={()=>run(()=>acceptDelivery(entry,true))}>

@@ -97,6 +97,12 @@ export function buildOffice({ dist = web, token, showCode, now = Date.now } = {}
     reply.header('Cross-Origin-Resource-Policy', 'same-origin')
     const raw = req.raw
     const supplied = raw.headers.origin
+    // A delivered page runs in a sandbox without an origin, so it cannot use anything below.
+    if (req.method === 'GET' && raw.url.startsWith('/preview/') && unique(raw, 'host') && raw.headers.host === host) {
+      const file = api.page(raw.url)
+      if (!file) return fail(reply, 404, 'missing')
+      return reply.headers(file.headers).type(file.type).send(file.body)
+    }
     if (!unique(raw, 'host') || raw.headers.host !== host || !unique(raw, 'origin') ||
         (supplied !== undefined && supplied !== origin)) return fail(reply, 403, 'forbidden')
 

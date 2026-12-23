@@ -1,7 +1,10 @@
 # Project mandate
 
-Status: approved by the owner on 2026-12-23. Stage 1 is built and tested with
-stand-in replies. No live project has run under a mandate yet.
+Status: approved by the owner on 2026-12-23. Stage 1 is built. The first live project
+ran on 2026-12-23: four tasks, eight requests, one owner decision. It finished with a
+page that scrolled sideways on a phone and a test report that listed the problem. The
+defect loop and the page preview below were added because of that run. They are tested
+with stand-in replies, not with live providers.
 
 ## Goal
 
@@ -14,7 +17,8 @@ The orchestrator takes the technical decisions and brings only important ones.
 The Office plans, assigns, routes by risk, reviews and limits revisions. It then
 stops after each batch. The owner previews every batch, starts reviews and
 accepts every task. This manual flow is unchanged. Employees write files as text.
-The Office does not build or run their code on its host.
+The Office does not build or run their code on its host. A page runs only in the owner's
+browser when they open its preview.
 
 ## Who decides
 
@@ -48,6 +52,7 @@ The Office does not build or run their code on its host.
 - An independent reviewer approves, from a different provider than the author
   when one is available. [Round 1](COMPARISON-P5.md) supports using both.
 - The task is not in a category reserved for the owner.
+- Tests that cover the work report no open defect.
 - Revisions stay within the existing limit. A repeated failure changes the
   approach once, then goes to the owner.
 
@@ -78,11 +83,42 @@ The Office does not build or run their code on its host.
 - The orchestrator requires at least one independent review, even for roles that
   normally need none. With Antigravity allowed and connected, it reviews ordinary
   work that Claude wrote. Risky work stays on Claude.
+- A test or evidence task that covers a developer's work returns its defects as a list,
+  not only as text. Open defects go back to the developer, then the work is reviewed
+  and tested again. Each round uses about four requests.
+- Finished code waits for these tests before the owner is asked. If a test cannot
+  run, the owner is asked anyway and sees that the test is stuck.
+- Testing again because the code changed does not use up a test task's own revision
+  limit. The developer's limit keeps the loop bounded.
+- After two revisions, open defects go to the owner, who can order another fix or
+  accept them as they are. A project cannot finish while a defect is open.
 - The shared Instinct bot is never used under a mandate.
 - The same step may fail twice. After that, or after two revisions, it goes to the
   owner. Three failed runs in a row pause the mandate.
 - Accepted work is recorded as `Orchestrator accepted`, separate from
   `Owner accepted`. The project page lists it under "Accepted without you", and the
-  owner can ask for a change while the mandate is valid. Work that the owner already
-  accepted on top of it blocks that change.
+  owner can ask for a change while the mandate is valid. The owner can also reopen work
+  they accepted. Later work that the owner accepted on top of it blocks the change.
 - A developer's delivery counts as code even when it contains only Markdown.
+
+## Page preview
+
+"Try the page" runs a delivered HTML page with its own CSS and JavaScript at phone and
+computer width. It reports sideways scrolling, an empty page, script errors, missing
+files and blocked external addresses. "Ask for a fix" copies these into a change request.
+It uses no requests.
+
+- The page runs in the browser, in a sandboxed frame without an origin. It cannot
+  read the Office, its sign-in or other projects. Ordinary requests, external files and
+  leaving the frame are blocked. Browsers do not apply this block to WebRTC, so the
+  preview removes it for ordinary pages, but a page built to evade this could still
+  send out what is typed into it. Use made-up data only.
+- `apps/api/src/page-preview.mjs` serves only the files of that one delivery, at a
+  random address that expires after 30 minutes.
+- It runs plain HTML, CSS and JavaScript. Projects that need a build step, such as
+  React or .NET, still need GitHub Actions.
+- The check runs when the owner opens the preview. The orchestrator does not run it by
+  itself, and it does not count as a passed build.
+
+Each code delivery also says whether GitHub Actions built this exact revision and who
+reviewed it. A project without a linked repository has no build.

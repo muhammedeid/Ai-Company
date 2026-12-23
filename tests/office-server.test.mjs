@@ -45,6 +45,10 @@ test('only the exact local build paths are public', async t => {
   }
   assert.equal((await send('/', { host:'localhost:4317' })).statusCode, 403)
   assert.equal((await send('/', { origin:'null' })).statusCode, 403)
+  const preview = '/preview/00000000-0000-0000-0000-000000000000/index.html'
+  assert.equal((await send(preview, { origin:'null' })).statusCode, 404)
+  assert.equal((await send(preview, { host:'localhost:4317' })).statusCode, 403)
+  assert.equal((await send(preview, { origin:'null' }, 'POST', {})).statusCode, 403)
 })
 
 test('configured bearer bypasses pairing and API retains authentication and revision checks', async t => {
