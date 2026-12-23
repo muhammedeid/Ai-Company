@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T023. The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T024. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -140,6 +140,16 @@ Known limits:
 - The rounded Home card cut one side of the office picture. The picture now has its own straight, even frame inside the card on wide and phone layouts. The browser check measures the frame in both directions from 320 to 1360 px. The rule is recorded in `CLAUDE.md` and the `implement-view` skill.
 - On phones the **New project** button no longer drops to a second row at 390 px. At 320 px it still wraps.
 - Every main page was opened at 390 px in Arabic light and English dark. None scrolls sideways and every visible button, menu and field is at least 36 px high. This was browser emulation, not a physical phone.
+
+### Clean checkout journey: T024
+
+A fresh copy was installed and started with the documented commands, then used through the browser: an Arabic project, a pasted reply, a page refresh, a backup, deletion of the private data and a restore. Problems found and fixed:
+
+- A refresh or lock forced an Office restart, because each sign-in code works once. Pressing Enter in the terminal now shows a new code. No web request can create one, and signed-in devices stay signed in.
+- Arabic task titles could end in the middle of a word and appeared in the wrong order in the room header.
+- The meeting, team and sign-in pictures had the same rounded cut as Home. All scenes now share one straight frame.
+
+The journey ran on Linux without an AI provider. Windows and live AI replies are not verified.
 
 ### Next
 

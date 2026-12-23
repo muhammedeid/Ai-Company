@@ -129,7 +129,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm start
 ```
 
-Open [the local office](http://127.0.0.1:4317) and enter the eight digits shown in the terminal. The code expires in five minutes, after five failed attempts or after one successful use. The session lives only in browser memory. Restart with Ctrl+C and `npm start` to pair again after refresh or lock. An existing `AI_COMPANY_TOKEN` disables pairing and requires that owner secret instead.
+Open [the local office](http://127.0.0.1:4317) and enter the eight digits shown in the terminal. The code expires in five minutes, after five failed attempts or after one successful use. The session lives only in browser memory. After a refresh or lock, press Enter in that terminal for a new code. Office keeps running and other devices stay signed in. An existing `AI_COMPANY_TOKEN` disables pairing and requires that owner secret instead.
 
 Stop the standalone API first because both use port 4317. The server accepts connections only from this machine. Edits affect the same JSON files as the CLI. Starting the office never invokes a model or deploys a project.
 

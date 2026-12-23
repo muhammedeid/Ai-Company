@@ -91,7 +91,7 @@ export default function App(){
  <span className="seal"><Icon name="lock"/></span>
  <h1>{t('دخول المالك','Owner sign-in')}</h1>
  {session===null&&<p role="alert" data-testid="session-expired">{t('انتهت الجلسة. سجّل الدخول برمز جديد وراجع آخر عملية قبل تكرارها.','Session expired. Sign in with a fresh code and check the last action before retrying.')}</p>}
- <p id="hint">{t('اكتب رمز الـ ٨ أرقام من نافذة التشغيل أو الصق مفتاح المالك.','Enter the 8-digit code from the launcher or paste your owner key.')}</p>
+ <p id="hint">{t('اكتب رمز الـ ٨ أرقام من نافذة التشغيل أو الصق مفتاح المالك.','Enter the 8-digit code from the launcher or paste your owner key.')} {t('محتاج رمز جديد؟ اضغط Enter في نافذة التشغيل.','Need a new code? Press Enter in the launcher window.')}</p>
  <label>{t('رمز الدخول','Access code')}
  <input name="code" data-testid="code" type="password" dir="ltr" autoComplete="off" aria-describedby="hint" required maxLength={64} disabled={busy} placeholder="••••••••"/></label>
  <button className="primary" data-testid="unlock" disabled={busy}>{t('فتح مساحة العمل','Open workspace')}</button>

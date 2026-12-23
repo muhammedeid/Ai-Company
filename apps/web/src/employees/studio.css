@@ -3,7 +3,9 @@
 .studio-switch button[aria-pressed=true] {background:var(--paper);color:var(--accent);box-shadow:0 2px 5px #27334e15}
 .studio-layout {display:grid;grid-template-columns:minmax(0,1fr) clamp(306px,26vw,390px);align-items:start;gap:18px}
 .studio-room,.studio-chat {border:1px solid var(--line);border-radius:20px;background:var(--paper);overflow:hidden}
-.studio-space {position:relative;background-color:#e8ac72;background-image:
+.studio-room {padding:12px}
+/* Every scene is one whole picture with a straight frame. Its card stays outside it. */
+.studio-space {position:relative;border:4px solid #502e3c;background-color:#e8ac72;background-image:
  linear-gradient(110deg,transparent 13%,#ffe6a454 13% 27%,transparent 27% 52%,#fff5b44f 52% 69%,transparent 69%),
  conic-gradient(#fff2c622 25%,transparent 0 50%,#fff2c622 0 75%,transparent 0),
  linear-gradient(#93483a33 2px,transparent 2px),

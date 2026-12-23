@@ -27,7 +27,7 @@ async function fixture(t, options = {}) {
     app.inject({ method, url, headers:{ host, ...headers }, payload })
   const pair = (value = code, headers = {}) =>
     send('/session', { origin, ...headers }, 'POST', { code:value })
-  return { send, pair, code }
+  return { send, pair, code, app, latest:() => code }
 }
 
 test('only the exact local build paths are public', async t => {
@@ -86,4 +86,28 @@ test('pairing expires and five failed guesses lock out the code', async t => {
   const wrong = code === '00000000' ? '00000001' : '00000000'
   for (let i = 0; i < 5; i++) assert.equal((await pair(wrong)).statusCode, 401)
   assert.equal((await pair()).statusCode, 429)
+})
+
+test('the terminal can replace a used or limited code without ending open sessions', async t => {
+  const { send, pair, code, app, latest } = await fixture(t)
+  const first = (await pair()).json().token
+  app.renewCode()
+  const second = latest()
+  assert.match(second, /^[0-9]{8}$/)
+  if (second !== code) assert.equal((await pair(code)).statusCode, 401)
+  assert.equal((await pair(second)).json().token, first)
+  assert.equal((await send('/v1/company', { authorization:'Bearer ' + first })).statusCode, 200)
+  app.renewCode()
+  const wrong = latest() === '00000000' ? '00000001' : '00000000'
+  for (let i = 0; i < 5; i++) assert.equal((await pair(wrong)).statusCode, 401)
+  assert.equal((await pair(latest())).statusCode, 429)
+  app.renewCode()
+  assert.equal((await pair(latest())).statusCode, 200)
+})
+
+test('a configured owner key never enables terminal codes', async t => {
+  const { pair, app, latest } = await fixture(t, { token })
+  app.renewCode()
+  assert.equal(latest(), undefined)
+  assert.equal((await pair('00000000')).statusCode, 403)
 })

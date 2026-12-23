@@ -2,8 +2,8 @@
 .hub-head,.hub-context,.hub-tools {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .hub-head,.hub-context {justify-content:space-between}
 .hub-head label{flex:1 1 220px;max-width:420px}
-.hub-tools>h2,.hub-tools>bdi{margin-inline-end:auto}
-.hub-tools>bdi{font-weight:650;flex:1 1 180px}
+.hub-tools>h2,.hub-tools>bdi,.hub-tools>span{margin-inline-end:auto}
+.hub-tools>bdi,.hub-tools>span{font-weight:650;flex:1 1 180px}
 .hub .hub-tools button:not(.primary),.meeting-bar button{background:var(--paper);color:var(--accent);border-color:var(--line)}
 .hub .danger,.hub .hub-tools .danger:not(.primary){color:var(--warn)}
 .hub-context{padding:16px 20px;background:var(--paper);border:1px solid var(--line);border-radius:18px}

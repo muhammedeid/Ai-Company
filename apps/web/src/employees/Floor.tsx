@@ -88,7 +88,7 @@ export function Floor({desks,t,service,locked,talk,models,launch,visit}:Props) {
         <p>{picked.title}</p>
         {person&&<small className="model-line"><bdi>{person.route}</bdi> · <bdi>{person.modelId||models[person.route]||t('افتراضي','Default')}</bdi></small>}
       </div>
-      {picked.current&&<p dir="auto">{picked.current.id} · {picked.current.title}</p>}
+      {picked.current&&<p><bdi>{picked.current.id}</bdi> · <bdi>{picked.current.title}</bdi></p>}
       {person&&service&&<>
         <div className="desk-actions">
           <button data-testid="floor-edit" disabled={locked} onClick={()=>launch(person.id,'edit')}>{t('تعديل الملف','Edit profile')}</button>

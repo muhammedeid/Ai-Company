@@ -83,3 +83,14 @@ test('planner reviews exact scope, assignment mode, consent and current board be
   await assert.rejects(commit(request),/412/)
   assert.equal(calls,2)
 })
+
+test('long briefs end task titles on a whole word', async () => {
+  const { offline } = await import('../apps/api/src/planner.mjs')
+  const brief = 'لوحة ويب مع API لعرض نتائج البناء مع فلترة بالمشروع والتاريخ'
+  const words = new Set(brief.split(' '))
+  for (const { title } of offline({ brief, lang:'ar' }).tasks) {
+    assert.ok(title.endsWith('…'))
+    assert.ok(words.has(title.slice(0,-1).split(' ').at(-1)), title)
+  }
+  assert.ok(offline({ brief:'Short brief', lang:'en' }).tasks[0].title.endsWith('Short brief'))
+})

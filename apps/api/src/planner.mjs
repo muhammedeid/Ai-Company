@@ -16,7 +16,10 @@ import { addPipelineWork, finishPipelinePlan } from './pipeline-plan.mjs'
 
 export function offline({ brief, lang }) {
   const say = (en,ar) => lang === 'ar' ? ar : en
-  const subject = Array.from(brief).slice(0,55).join('')
+  // Titles end on a whole word.
+  const letters = Array.from(brief)
+  const start = letters.slice(0,55).join('')
+  const subject = letters.length <= 55 ? start : (/^(.{20,})\s\S*$/su.exec(start)?.[1] ?? start) + '…'
   const tasks = []
   function add(owner,title,acceptance,reason,after = [0]) {
     tasks.push({ owner, title:title + ' · ' + subject, acceptance, reason, after })

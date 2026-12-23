@@ -597,6 +597,15 @@
       "after": [],
       "status": "done",
       "result": "Whole framed picture and one-row phone header. 336 tests and the browser check pass; physical phone not verified"
+    },
+    {
+      "id": "T024",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Issue a new sign-in code from the terminal without restarting Office",
+      "after": [],
+      "status": "done",
+      "result": "Terminal issues a new code on Enter; whole scenes and Arabic titles fixed. 339 tests, browser check and clean checkout journey pass; Windows not verified"
     }
   ]
 }

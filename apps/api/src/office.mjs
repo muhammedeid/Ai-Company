@@ -72,14 +72,20 @@ export function buildOffice({ dist = web, token, showCode, now = Date.now } = {}
       }
     }
   })
+  // Replaces any earlier code. Only the terminal calls this, never a request.
+  function renew() {
+    const code = randomInt(100000000).toString().padStart(8, '0')
+    expected = Buffer.from(code)
+    expires = now() + 300000
+    attempts = 5
+    showCode(code)
+  }
+  app.decorate('renewCode', () => { if (token === undefined && showCode) renew() })
   app.addHook('onReady', async () => {
     await api.ready()
     if (token === undefined) {
       if (!showCode) throw Error('Interactive terminal or owner configuration required')
-      const code = randomInt(100000000).toString().padStart(8, '0')
-      expected = Buffer.from(code)
-      expires = now() + 300000
-      showCode(code)
+      renew()
     }
   })
   app.addHook('onClose', async () => { await api.close() })
@@ -159,7 +165,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await app.listen({ host:'127.0.0.1', port:4317 })
   process.stdout.write(origin + '\n')
   if (code) {
-    process.stdout.write('One-time pairing code (5 minutes): ' + code + '\n')
-    code = undefined
+    const print = () => {
+      process.stdout.write('One-time pairing code (5 minutes): ' + code + '\n')
+      code = undefined
+    }
+    print()
+    process.stdout.write('Press Enter here for a new code after a refresh or lock. Signed-in devices stay signed in.\n')
+    process.stdin.on('data', () => {
+      app.renewCode()
+      print()
+    })
   }
 }

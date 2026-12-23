@@ -77,7 +77,7 @@ button.primary {box-shadow:0 2px 4px #08383715}
 .pair {margin:clamp(18px,8dvh,90px) auto;box-shadow:0 22px 70px #0928321a;border:1px solid var(--line)}
 .welcome {background:radial-gradient(ellipse at 50% 42%,#1a5654,transparent 74%),#0b2933}
 .welcome-copy p {margin-top:8px}
-.welcome-scene {border-radius:16px;overflow:hidden}
+.welcome-scene {overflow:hidden}
 .welcome-scene>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 2% 12px}
 .signin form {gap:16px}
 .signin h1 {line-height:1.25;font-size:1.85rem}

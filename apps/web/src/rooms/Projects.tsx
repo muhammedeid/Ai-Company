@@ -155,7 +155,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
            onClick={()=>{locate.current=false;enter(row.id);attach('')}}><small><bdi dir="ltr">{row.id}</bdi><span data-state={row.status}>{({todo:t('للتنفيذ','To do'),doing:t('قيد التنفيذ','In progress'),done:t('تمت','Done'),waiting:t('انتظار','Waiting')} as Record<string,string>)[row.status]??row.status}</span></small><bdi title={row.title}>{row.title}</bdi></button>)}</div>
        </section>
        {task&&client.rooms?<section className="hub-room" ref={pane}>
-         <div className="hub-tools"><bdi>{task.id} · {task.title}</bdi><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
+         <div className="hub-tools"><span><bdi>{task.id}</bdi> · <bdi>{task.title}</bdi></span><button onClick={()=>open(task.id)}>{t('التفاصيل','Details')}</button></div>
          {snippet&&<details><summary>{t('مرجع مرفق','Attached reference')} · {snippet.length}</summary><pre>{snippet}</pre><button onClick={()=>attach('')}>{t('إزالة','Detach')}</button></details>}
          <Room connect={connect} pin={()=>{locate.current=false;enter(task.id)}} activity={activity.project===project.id?activity:undefined} refresh={async()=>{enter(task.id);await refresh()}} task={task} t={t} data={data} service={client.rooms} reference={snippet}/>
        </section>:<article><h3>{staff?.role??label(project)}</h3><p>{t('مفيش غرف هنا. اختار مشروع تاني أو ابدأ بتكليف.','No rooms here. Select another project or assign a task.')}</p><button className="primary" onClick={()=>view('assign')}>{t('تكليف جديد','Assign task')}</button></article>}

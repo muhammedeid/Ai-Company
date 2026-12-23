@@ -116,7 +116,7 @@ export function Team({data, t, service, refresh, disabled, visit}: Props) {
             <p>{role(e.id,t)}</p>
             {p&&<div className="model-line"><bdi>{p.route}</bdi> · <bdi>{p.modelId||models[p.route]||t('افتراضي','Default')}</bdi></div>}
             <div className="assignment" title={current?.title}>
-              {state==='off'?t('إسناد المهام متوقف','Assignments paused'):current?<bdi>{current.id} · {current.title}</bdi>:t('مفيش مهمة قيد التنفيذ','No active task')}
+              {state==='off'?t('إسناد المهام متوقف','Assignments paused'):current?<><bdi>{current.id}</bdi> · <bdi>{current.title}</bdi></>:t('مفيش مهمة قيد التنفيذ','No active task')}
             </div>
             {p&&<div className="desk-actions">
               {visit&&<button data-testid={'assign-'+e.id} disabled={disabled} onClick={()=>visit(e.id)}>{t('المهام والغرف','Tasks & rooms')}</button>}

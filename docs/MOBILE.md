@@ -28,7 +28,8 @@ the port publicly or enable wildcard origins. See [the HTTPS gateway](../deploy/
 2. Pair using the eight-digit code from the owner terminal. It expires after
    five minutes and works once. Five incorrect attempts lock pairing.
    This expiry applies to the pairing code only. Closing or reloading the page
-   can require a new code. Never put credentials in a URL.
+   can require a new code. Press Enter in the owner terminal to show one without
+   restarting Office. Never put credentials in a URL.
 3. Check portrait and landscape at 360 and 390 CSS pixels in Arabic and English.
    Confirm that the reconnect button is reachable and a second tap does not
    start another probe. Verify keyboard focus and screen reader announcements.
