@@ -748,7 +748,8 @@
       "owner": "software-architect",
       "title": "Plan a project from its idea instead of keywords",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "Smart planning built. 441 tests, web journey and rehearsals with stand-in replies pass. Independent review approved after fixes. Quick split baseline 36/49. Planning with a real model: not verified."
     }
   ]
 }
