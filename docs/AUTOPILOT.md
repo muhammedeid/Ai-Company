@@ -72,6 +72,10 @@ browser when they open its preview.
    project, because its builds only opened the page. They are tested with stand-in replies.
    In a third live project a tester wrote seven checks, but the run stopped before they ran:
    the tester repaired the code itself, which its role may not do. The report rules below fix that.
+   With them the same project finished on 2026-12-23 after 24 of 30 requests: test defects went back
+   to the developer twice, four builds passed, and the last one ran six acceptance checks in the
+   real build. The owner made one decision, to accept a small defect. A real acceptance check that
+   fails has not been seen yet. That path is tested only with stand-in replies.
 3. **Learn.** Use accepted, revised and failed work to choose the provider for each
    kind of task.
 
