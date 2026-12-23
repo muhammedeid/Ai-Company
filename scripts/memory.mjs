@@ -1,6 +1,6 @@
 import {diagnosticLesson} from './ci-diagnostics.mjs'
 import {pathToFileURL} from 'node:url'
-import {change,json,requireThat as check} from './common.mjs'
+import {acceptedAs,change,json,requireThat as check} from './common.mjs'
 import {board,validate} from './workflow.mjs'
 import {team} from './team.mjs'
 import {readOutput} from '../apps/api/src/artifacts.mjs'
@@ -39,7 +39,7 @@ export function candidate(project,input,data,staff,asOf=day()){
 
 function suggest(project,t,repo){
   const entry=json('office/memory/private/worker-'+project+'.json').items.find(e=>e.id===t.id)
-  check(entry&&t.status==='done'&&t.result.startsWith('Owner accepted '+entry.folder+' '),'Expected an accepted worker delivery')
+  check(entry&&t.status==='done'&&acceptedAs(t.result,entry.folder),'Expected an accepted worker delivery')
   entry.files.forEach((_,i)=>readOutput(project,entry,i))
   if(t.ci?.status==='passed'&&t.ci.digest===fingerprint(entry)&&t.ci.resolvedCode&&
     repo==='https://github.com/'+t.ci.repo){

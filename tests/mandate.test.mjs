@@ -1,0 +1,383 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
+import {cpSync,mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs'
+import {hostname} from 'node:os'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import child from 'node:child_process'
+import {syncBuiltinESMExports} from 'node:module'
+import {setTimeout as delay} from 'node:timers/promises'
+import {path} from '../scripts/common.mjs'
+import {assess,reserved} from '../apps/api/src/mandate.mjs'
+
+const doc=(role)=>({summary:'Draft from '+role,files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nVersion 1'}]})
+const plain=[['business-analyst',[]],['ui-ux-designer',['T001']],['technical-writer',['T002']]]
+
+async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,options={}}={}){
+  const root=mkdtempSync(path('mandate-'))
+  const env={...process.env}
+  let api
+  t.after(async()=>{
+    process.env=env
+    try{await api?.close();await delay(30)}finally{rmSync(root,{recursive:true,force:true})}
+  })
+  for(const file of ['apps/api/src','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills'])
+    cpSync(path(file),join(root,file),{recursive:true})
+  mkdirSync(join(root,'office/board'))
+  const tasks=rows.map(([owner,after,title],i)=>({id:'T00'+(i+1),project:'lunch',owner,title:title??'Lunch part '+(i+1),status:'todo',after,
+    route:'claude-standard',modelId:'sonnet',acceptance:'Covers the lunch list',rationale:'Testing'}))
+  writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[{id:'lunch',brief,...(repo?{repo}:{})}],tasks}))
+  const load=file=>import(pathToFileURL(join(root,file)).href)
+  const flow=await load('scripts/workflow.mjs')
+  flow.initializeWorkspace()
+  const cli=join(root,process.platform==='win32'?'claude.exe':'claude')
+  writeFileSync(cli,'fake')
+  process.env.AI_COMPANY_ENABLE_CLAUDE='1'
+  process.env.AI_COMPANY_CLAUDE_PATH=cli
+  const token=randomBytes(32).toString('hex')
+  const headers={host:'127.0.0.1:4317',authorization:'Bearer '+token}
+  const calls=[]
+  const behavior={
+    review:()=>'APPROVE\nMeets the criterion',
+    draft:role=>doc(role),
+    fix:(input,role)=>({summary:'Revised',files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nRevised'}]})
+  }
+  const executeClaude=async(_,args,opts,input)=>{
+    if(args[0]==='auth')return {loggedIn:true,authMethod:'claude.ai'}
+    const role=input.match(/Role: ([a-z-]+)/)?.[1]
+    const kind=input.includes('First line exactly APPROVE')?'review':/Revise the entire delivery/.test(input)?'fix':'draft'
+    calls.push({role,kind,input})
+    const value=await behavior[kind](kind==='draft'?role:input,role)
+    return {type:'result',subtype:'success',is_error:false,result:typeof value==='string'?value:JSON.stringify(value)}
+  }
+  const {buildApi}=await load('apps/api/src/server.mjs')
+  const open=()=>buildApi({token,executeClaude,readBuild,mandateOptions:{interval:10,...options}})
+  api=open()
+  const url='/v1/worker/lunch'
+  const get=async()=>(await api.inject({method:'GET',url,headers})).json()
+  const post=(route,payload)=>api.inject({method:'POST',url:url+route,headers,payload})
+  const act=payload=>post('/mandate',payload)
+  const start=async(extra={})=>act({action:'start',requests:30,antigravity:false,opus:false,scope:(await get()).mandate.offer.scope,consent:true,...extra})
+  const until=async(ok,label='state')=>{
+    for(let i=0;i<400;i++){const state=await get();if(ok(state))return state;await delay(10)}
+    const state=await get()
+    throw Error('No '+label+': '+JSON.stringify([state.state,state.error,state.issues,state.mandate]))
+  }
+  const rest=()=>until(s=>!s.occupied&&s.mandate.phase!=='working','rest')
+  return {root,flow,calls,behavior,get,post,act,start,until,rest,url,headers,
+    task:id=>flow.board().tasks.find(t=>t.id===id),
+    reopen:async()=>{await api.close();api=open()}}
+}
+
+test('one approval carries ordinary documents from draft to independent review and acceptance',async t=>{
+  const {start,until,calls,task,get}=await fixture(t)
+  assert.equal((await get()).mandate.state,'none')
+  assert.equal(calls.length,0)
+  assert.equal((await start({consent:false})).statusCode,403)
+  assert.equal((await start({scope:'"old"'})).statusCode,412)
+  assert.equal((await start({requests:31})).statusCode,400)
+  assert.equal((await start()).statusCode,200)
+  const end=await until(s=>s.mandate.state==='finished')
+  assert.equal(end.mandate.used,calls.length)
+  assert.deepEqual(calls.map(c=>c.kind+' '+c.role),['draft business-analyst','review qa-engineer','draft ui-ux-designer','review frontend-developer','draft technical-writer','review code-reviewer'])
+  for(const id of ['T001','T002','T003']){
+    assert.equal(task(id).status,'done')
+    assert.match(task(id).result,/^Orchestrator accepted projects\//)
+  }
+  assert.deepEqual(end.mandate.log.map(e=>e.kind),['start',...Array(3).fill(['draft','review','accept']).flat(),'finish'])
+  assert.deepEqual(end.mandate.log.find(e=>e.kind==='accept').by,[{role:'qa-engineer',provider:'sonnet'}])
+})
+
+test('rejected work is revised, then approached differently, then brought to the owner',async t=>{
+  const {start,rest,until,calls,behavior,act,task}=await fixture(t,plain.slice(0,1))
+  let version=1
+  behavior.review=()=>'CHANGES_REQUESTED\nMissing totals'
+  behavior.fix=()=>({summary:'Revised',files:[{path:'SRS.md',content:'# SRS\n\nVersion '+(++version)}]})
+  behavior.draft=()=>'# SRS\n\nVersion 1'
+  await start()
+  const stuck=await rest()
+  const fixes=calls.filter(c=>c.kind==='fix')
+  assert.equal(fixes.length,2)
+  assert.doesNotMatch(fixes[0].input,/different approach/)
+  assert.match(fixes[1].input,/different approach/)
+  assert.equal(stuck.mandate.phase,'owner')
+  assert.deepEqual(stuck.mandate.asks.map(a=>[a.task,a.kind]),[['T001','stuck']])
+  assert.equal(task('T001').status,'waiting')
+  const folder=stuck.items[0].folder
+  // The owner cannot be recorded as accepting work that reviewers rejected.
+  assert.equal((await act({action:'accept',task:'T001',folder})).statusCode,409)
+  behavior.review=()=>'APPROVE\nTotals exist'
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'Add a total per day'})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  assert.match(calls.filter(c=>c.kind==='fix').at(-1).input,/Add a total per day/)
+})
+
+test('code, technology and sensitive work stay with the owner while other work continues',async t=>{
+  const {start,rest,until,act,behavior,task,calls,get}=await fixture(t,[
+    ['software-architect',[],'Choose the lunch stack'],
+    ['frontend-developer',[],'Lunch page'],
+    ['technical-writer',['T002'],'Explain the lunch page'],
+    ['technical-writer',['T001'],'Explain the stack'],
+    ['technical-writer',[],'Describe payments']
+  ])
+  behavior.draft=role=>role==='frontend-developer'?{summary:'Page',files:[{path:'web/page.html',content:'<p>Lunch</p>'}]}:
+    role==='software-architect'?'# Stack\n\nPlain HTML':doc(role)
+  await start()
+  const state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','technology'],['T002','code'],['T005','sensitive']])
+  // Reviewed code feeds the next document. An unconfirmed technology choice does not.
+  assert.ok(state.items.some(e=>e.id==='T003'&&e.votes.length===1))
+  assert.ok(!state.items.some(e=>e.id==='T004'))
+  assert.ok(['T001','T002','T003','T005'].every(id=>task(id).status==='waiting'))
+  const before=calls.length
+  const folder=id=>state.items.find(e=>e.id===id).folder
+  assert.equal((await act({action:'accept',task:'T002',folder:'projects/other'})).statusCode,403)
+  assert.equal((await act({action:'accept',task:'T002',folder:folder('T002')})).statusCode,200)
+  await until(()=>task('T003').status==='done')
+  assert.match(task('T002').result,/^Owner accepted /)
+  assert.match(task('T003').result,/^Orchestrator accepted /)
+  assert.equal(calls.length,before)
+  await act({action:'accept',task:'T001',folder:folder('T001')})
+  await act({action:'accept',task:'T005',folder:folder('T005')})
+  await until(s=>s.mandate.state==='finished')
+  assert.equal((await get()).mandate.asks.length,0)
+})
+
+test('the request limit is a hard stop and needs the owner to extend it',async t=>{
+  const {start,until,calls,act,task}=await fixture(t)
+  await start({requests:3})
+  const held=await until(s=>s.mandate.state==='paused')
+  assert.equal(held.mandate.reason,'requests')
+  assert.equal(calls.length,3)
+  assert.equal(held.mandate.used,3)
+  assert.equal(task('T002').status,'waiting')
+  assert.equal((await act({action:'resume',scope:held.mandate.offer.scope})).statusCode,409)
+  assert.equal((await act({action:'extend',requests:3})).statusCode,200)
+  const end=await until(s=>s.mandate.state==='finished')
+  assert.equal(end.mandate.used,6)
+  assert.equal(end.mandate.limit,6)
+})
+
+test('a changed scope, a restart, expiry and stop all wait for the owner',async t=>{
+  let clock=Date.now()
+  const {start,until,calls,act,flow,reopen,behavior,get,post}=await fixture(t,plain,{options:{now:()=>clock}})
+  let release
+  behavior.review=()=>new Promise(resolve=>{release=()=>resolve('APPROVE\nFine')})
+  await start()
+  await until(()=>release)
+  flow.addTask('technical-writer','Extra scope','lunch')
+  release()
+  let state=await until(s=>s.mandate.state==='paused')
+  assert.equal(state.mandate.reason,'scope')
+  const seen=calls.length
+  assert.equal((await act({action:'resume',scope:'"old"'})).statusCode,412)
+  release=undefined
+  await act({action:'resume',scope:state.mandate.offer.scope})
+  await until(()=>release)
+  assert.ok(calls.length>seen)
+  await act({action:'stop'})
+  release()
+  state=await until(s=>!s.occupied)
+  assert.deepEqual([state.mandate.state,state.mandate.reason],['paused','owner'])
+  const stopped=calls.length
+  await act({action:'resume',scope:state.mandate.offer.scope})
+  await reopen()
+  state=await get()
+  assert.deepEqual([state.mandate.state,state.mandate.reason],['paused','restart'])
+  await delay(60)
+  assert.ok(calls.length<=stopped+1)
+  clock+=8*86400000
+  assert.equal((await get()).mandate.reason,'expired')
+  assert.equal((await act({action:'resume',scope:state.mandate.offer.scope})).statusCode,409)
+  assert.equal((await post('/mandate',{action:'deploy'})).statusCode,400)
+})
+
+test('owner answers during a request are applied after it, and accepted work can be reopened',async t=>{
+  const {start,until,act,behavior,task,calls}=await fixture(t,[['business-analyst',[]],['ui-ux-designer',['T001']]])
+  let hold,version=1
+  behavior.draft=role=>role==='ui-ux-designer'?new Promise(resolve=>{hold=()=>resolve(doc(role))}):'# SRS\n\nVersion 1'
+  behavior.fix=(input,role)=>role==='business-analyst'?{summary:'Revised',files:[{path:'SRS.md',content:'# SRS\n\nVersion '+(++version)}]}:
+    {summary:'Aligned',files:[{path:'docs/ui-ux-designer.md',content:'# Flow\n\nVersion '+(++version)}]}
+  await start()
+  const state=await until(()=>hold)
+  assert.match(task('T001').result,/^Orchestrator accepted /)
+  const folder=state.items[0].folder
+  const reply=await act({action:'revise',task:'T001',folder,note:'Include Fridays'})
+  assert.equal(reply.statusCode,200)
+  assert.deepEqual(reply.json().mandate.answers,[{task:'T001',action:'revise'}])
+  assert.equal(task('T001').status,'done')
+  hold()
+  const end=await until(s=>s.mandate.state==='finished')
+  assert.ok(calls.some(c=>c.kind==='fix'&&c.role==='business-analyst'&&/Include Fridays/.test(c.input)))
+  // The dependent flow was built on the old requirements, so it is refreshed too.
+  assert.ok(calls.some(c=>c.kind==='fix'&&c.role==='ui-ux-designer'))
+  assert.notEqual(end.items[0].folder,folder)
+  // A finished project can still take a correction inside the same mandate.
+  assert.equal((await act({action:'revise',task:'T002',folder:end.items[1].folder,note:'Show an empty state'})).statusCode,200)
+  await until(s=>s.mandate.state==='finished'&&s.items[1].folder!==end.items[1].folder)
+})
+
+test('unreadable reviews and provider failures stop within bounds',async t=>{
+  const {start,rest,until,calls,behavior}=await fixture(t,plain.slice(0,1))
+  behavior.review=()=>'I think it is good'
+  await start()
+  const state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.kind,a.detail]),[['stuck','repeat']])
+  assert.equal(calls.filter(c=>c.kind==='review').length,2)
+  const second=await fixture(t,plain.slice(0,1))
+  second.behavior.draft=()=>{throw Error('down')}
+  await second.start()
+  const failed=await second.until(s=>!s.occupied&&(s.mandate.phase==='owner'||s.mandate.state==='paused'))
+  assert.ok(second.calls.length<=3)
+  assert.ok(failed.mandate.log.some(e=>e.kind==='failed'&&e.reason==='provider'))
+})
+
+test('a passed build for the exact files is the evidence that lets code be accepted',async t=>{
+  let outcome=null
+  const repo='https://github.com/example/lunch'
+  const {start,rest,until,behavior,task,flow,root,act}=await fixture(t,[['frontend-developer',[],'Lunch page']],{repo,
+    readBuild:async input=>{
+      if(!outcome)throw Error('No completed run')
+      return {repo:'example/lunch',run:7,attempt:1,sha:'a'.repeat(40),digest:input.manifest.digest,status:'passed',failure:null}
+    }})
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page.html',content:'<p>Lunch</p>'}]})
+  await start()
+  const state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>a.kind),['code'])
+  const {track}=await import(pathToFileURL(join(root,'scripts/delivery-ci.mjs')).href)
+  track('lunch','T001')
+  await act({action:'stop'})
+  const held=await rest()
+  await act({action:'resume',scope:held.mandate.offer.scope})
+  await until(s=>s.mandate.phase==='building')
+  assert.equal(task('T001').status,'waiting')
+  outcome='passed'
+  const end=await until(s=>s.mandate.state==='finished')
+  assert.match(task('T001').result,/^Orchestrator accepted /)
+  assert.deepEqual(end.mandate.log.filter(e=>['build','built'].includes(e.kind)).map(e=>e.kind),['build','built'])
+  assert.equal(flow.board().tasks.length,1)
+})
+
+test('owner-only categories and evidence rules do not depend on reviewers',()=>{
+  const base={title:'Lunch',acceptance:'Works',after:[],status:'waiting',reason:'Review f',id:'T001'}
+  for(const [owner,kind] of [['security-engineer','access'],['database-engineer','database'],['devops-engineer','operations'],['software-architect','technology'],['cto','technology'],['technical-writer','']])
+    assert.equal(reserved({...base,owner},'Lunch'),kind)
+  assert.equal(reserved({...base,owner:'technical-writer'},'سيستم فيه بيانات العملاء'),'sensitive')
+  assert.equal(reserved({...base,owner:'software-architect',title:'API contract'},'Lunch'),'')
+  for(const title of ['Choose the API framework','اختيار تقنية الواجهة','Rapid stack choice','Compare contract vendors'])
+    assert.equal(reserved({...base,owner:'software-architect',title},'Lunch'),'technology')
+  const item={id:'T001',folder:'f',files:['a.md'],required:[],votes:[{role:'code-reviewer',verdict:'approve'}]}
+  const one=(task,change={})=>assess({tasks:[{...base,owner:'technical-writer',...task}],brief:'Lunch',items:[{...item,...change}],retries:2})
+  assert.equal(one({}).moves[0].action,'accept')
+  assert.equal(one({},{votes:[]}).asks[0].kind,'evidence')
+  assert.equal(one({acceptance:''}).asks[0].kind,'criteria')
+  assert.equal(one({},{files:['a.md','b.js']}).asks[0].kind,'code')
+  assert.equal(one({owner:'backend-developer'}).asks[0].kind,'code')
+  assert.equal(one({},{files:['a.js'],ci:'passed'}).moves[0].action,'accept')
+  assert.equal(one({},{sql:{status:'missing'}}).asks[0].kind,'sql')
+  assert.equal(one({reason:'Paused by owner'}).asks[0].kind,'held')
+})
+
+test('a second provider reviews Claude work when the owner allowed it, but never risky work',async t=>{
+  const {root,start,until,act,rest}=await fixture(t,[['ui-ux-designer',[],'Lunch flow'],['technical-writer',[],'Describe payments']])
+  const exe=join(root,process.platform==='win32'?'agy.exe':'agy')
+  writeFileSync(exe,'mock')
+  Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
+  delete process.env.AI_COMPANY_AGY_HOLD
+  const seen=[]
+  t.mock.method(child,'execFile',(file,args,opts,cb)=>({stdin:{on(){},end(input){
+    if(args[0]==='login')return cb(null,'')
+    const message=JSON.parse(input).message.content
+    const review=message.includes('First line exactly APPROVE')
+    seen.push(review?'review':'draft')
+    cb(null,[{event:'init',init:{permission_mode:'strict'}},{event:'step_update',step_update:{step_type:'agent_response'}},
+      {event:'result',result:{status:'SUCCESS',num_turns:1,response:review?'APPROVE\nFine':JSON.stringify(doc('ui-ux-designer'))}}].map(r=>JSON.stringify(r)).join('\n'))
+  }}}))
+  syncBuiltinESMExports()
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  await start({antigravity:true})
+  let state=await rest()
+  const own=state.items.find(e=>e.id==='T001'),risky=state.items.find(e=>e.id==='T002')
+  // Antigravity wrote the flow, so Claude reviewed it.
+  assert.equal(own.provider,'agy:Test Model')
+  assert.deepEqual(own.votes.map(v=>v.provider),['sonnet'])
+  assert.deepEqual(risky.votes.map(v=>v.provider),['sonnet'])
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T002','sensitive']])
+  assert.deepEqual(seen,['draft'])
+  // Claude revises on request, so the next reviewer is Antigravity.
+  await act({action:'accept',task:'T002',folder:risky.folder})
+  await until(s=>s.mandate.state==='finished')
+  await act({action:'revise',task:'T001',folder:own.folder,note:'Add an empty state'})
+  state=await until(s=>s.mandate.state==='finished'&&s.items.find(e=>e.id==='T001').folder!==own.folder)
+  assert.deepEqual(state.items.find(e=>e.id==='T001').votes.map(v=>v.provider),['agy:Test Model'])
+})
+
+test('each request rechecks the approval, even inside one run',async t=>{
+  let clock=Date.now(),release
+  const {start,until,calls,behavior,act,flow}=await fixture(t,[['frontend-developer',[],'Lunch page']],{options:{now:()=>clock}})
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page.html',content:'<p>Lunch</p>'}]})
+  // Without a later test task, code needs two reviewers in the same run.
+  behavior.review=()=>new Promise(resolve=>{release=()=>resolve('APPROVE\nFine')})
+  await start()
+  let state=await until(()=>release)
+  assert.deepEqual(state.mandate.asks,[])
+  const before=calls.length
+  flow.addTask('technical-writer','Extra scope','lunch')
+  release()
+  state=await until(s=>s.mandate.state==='paused')
+  assert.equal(state.mandate.reason,'scope')
+  assert.equal(calls.length,before)
+  assert.equal(state.mandate.used,before)
+  release=undefined
+  assert.equal((await act({action:'resume',scope:state.mandate.offer.scope})).statusCode,200)
+  await until(()=>release)
+  clock+=8*86400000
+  release()
+  state=await until(s=>!s.occupied&&s.mandate.reason==='expired')
+  assert.equal(calls.length,before+1)
+})
+
+test('a draft in progress is not shown as an uncertain request',async t=>{
+  let release
+  const {start,until,behavior}=await fixture(t,plain.slice(0,1))
+  behavior.draft=()=>new Promise(resolve=>{release=()=>resolve('# SRS\n\nVersion 1')})
+  await start()
+  const state=await until(s=>release&&s.occupied)
+  assert.equal(state.recovery[0].reason,'pending')
+  assert.deepEqual(state.mandate.asks,[])
+  release()
+  await until(s=>s.mandate.state==='finished')
+})
+
+test('a held board lock delays an owner answer instead of dropping it',async t=>{
+  let release,version=1
+  const {root,start,until,behavior,act,calls}=await fixture(t,plain.slice(0,2))
+  behavior.draft=role=>role==='ui-ux-designer'?new Promise(resolve=>{release=()=>resolve(doc(role))}):'# SRS\n\nVersion 1'
+  behavior.fix=(input,role)=>role==='business-analyst'?{summary:'Revised',files:[{path:'SRS.md',content:'# SRS\n\nVersion '+(++version)}]}:
+    {summary:'Aligned',files:[{path:'docs/ui-ux-designer.md',content:'# Flow\n\nVersion '+(++version)}]}
+  await start()
+  const state=await until(()=>release)
+  await act({action:'revise',task:'T001',folder:state.items[0].folder,note:'Include Fridays'})
+  release()
+  await until(s=>!s.occupied||s.items.length===2)
+  const lock=join(root,'office/memory/private/board.json.lock')
+  let held=false
+  try{writeFileSync(lock,JSON.stringify({pid:process.pid,thread:99,host:hostname()}),{flag:'wx'});held=true}catch{/* The loop already holds it. */}
+  await delay(80)
+  if(held)rmSync(lock,{force:true})
+  const end=await until(s=>s.mandate.state==='finished')
+  assert.ok(!end.mandate.log.some(e=>e.kind==='dropped'))
+  assert.ok(calls.some(c=>/Include Fridays/.test(c.input)))
+})
+
+test('a step that could not start can be tried again after the owner fixes it',async t=>{
+  const {start,rest,until,act,behavior}=await fixture(t,plain.slice(0,1))
+  behavior.review=()=>'No clear verdict'
+  await start()
+  const state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.kind,a.detail]),[['stuck','repeat']])
+  behavior.review=()=>'APPROVE\nFine'
+  assert.equal((await act({action:'retry',task:'T001'})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+})

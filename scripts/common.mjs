@@ -16,6 +16,9 @@ export function line(value, label, limit = 220) {
     !/[\x00-\x1f\x7f\u2028\u2029]/u.test(value), label + ' must be one nonempty line up to ' + limit + ' characters.')
   return value.trim()
 }
+// A delivery is accepted by the owner or, within a mandate, by the orchestrator.
+export const acceptedAs = (result, folder) => ['Owner','Orchestrator'].some(by =>
+  result?.startsWith(by + ' accepted ' + (folder ? folder + ' ' : 'projects/')))
 export function slug(value) {
   requireThat(/^[a-z][a-z0-9-]{0,47}$/.test(value ?? ''), 'Use a short lowercase ID with letters, numbers or hyphens.')
   return value

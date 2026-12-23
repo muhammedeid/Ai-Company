@@ -16,6 +16,7 @@ export function advice(t:Translate):Record<string,string>{
     retry:t('عاين إعادة محاولة للمهمة دي فقط','Preview a retry for this task only'),
     saved:t('راجع الرد المحفوظ قبل إعادة استخدامه','Review the saved reply before reuse'),
     preview:t('عاين خطة التشغيل والتكلفة قبل البدء','Preview routing and call limits before starting'),
+    mandate:t('المنسق شغال عليها. مش محتاج منك حاجة دلوقتي','The orchestrator is handling it. Nothing is needed from you now'),
     active:t('راجع تقدم المهمة الجارية','Check the task in progress'),
     blocked:t('راجع المهام السابقة غير المكتملة','Inspect unfinished prerequisites')
   }
@@ -28,6 +29,7 @@ export function request(t:Translate,action:string|undefined,reason=''):{state:st
     review:[t('محتاج مراجعة الفريق','Needs a team review'),t('الشغل خلص. شغّل المراجعة، وبعدها تقدر تقبله.','The work is ready. Start the team review, then you can accept it.'),t('جهّز المراجعة','Set up review')],
     owner:[t('محتاج موافقتك','Needs your approval'),t('مفيش مراجعة ناقصة. افتح الملفات وقرر تقبل التسليم ولا لأ.','No review is missing. Open the files and decide whether to accept.'),t('راجع واقبل','Review and accept')],
     changes:[t('محتاج تعديل','Needs changes'),t('مراجع طلب تعديل. اقرا السبب وشغّل التعديل.','A reviewer asked for changes. Read why and start the revision.'),t('شوف التعديل المطلوب','See the requested change')],
+    mandate:[t('مع المنسق','With the orchestrator'),t('المنسق هيكمّلها لوحده ويرجعلك لو احتاج قرار.','The orchestrator continues it and returns if it needs a decision.'),open],
     saved:[t('محتاج رأيك في رد','Needs your view on a reply'),t('الموظف كتب رد محفوظ. اقراه وقرر تستخدمه ولا لأ.','A saved reply is ready. Read it and decide whether to use it.'),t('راجع الرد','Review the reply')],
     ci:[t('محتاج فحص البناء','Needs a build check'),t('تحقق من نتيجة البناء قبل القبول.','Check the build result before accepting.'),open],
     ciFailure:[t('البناء فشل','The build failed'),t('شوف سبب الفشل قبل ما تطلب إصلاح.','See why it failed before asking for a fix.'),open],

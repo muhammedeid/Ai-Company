@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {nextStep,waitingKind} from '../apps/web/src/next-step.mjs'
+import {delegated,nextStep,waitingKind} from '../apps/web/src/next-step.mjs'
 
 const task = {id:'T1',project:'demo',owner:'qa',after:[],status:'waiting',reason:'Review folder'}
 const item = {id:'T1',folder:'folder',votes:[{role:'qa',verdict:'approve'}],required:['qa']}
@@ -65,4 +65,16 @@ test('worker reasons are recognized and owner notes stay as written',()=>{
   assert.equal(waitingKind('Review saved kickoff reply'),'reply')
   assert.equal(waitingKind('Waiting for the logo'),'')
   assert.equal(waitingKind(),'')
+})
+
+test('an active mandate hides handled work and surfaces only owner decisions',()=>{
+  const tasks=[{id:'T001',project:'p',owner:'technical-writer',status:'waiting',after:[],reason:'Review f'},
+    {id:'T002',project:'p',owner:'frontend-developer',status:'waiting',after:[],reason:'Review g'}]
+  const report={state:'running',occupied:true,current:'T001',items:[],queue:[],mandate:{state:'active',asks:[{task:'T002',kind:'code'}]}}
+  assert.deepEqual(nextStep('p',tasks,report),{id:'T002',action:'owner'})
+  assert.deepEqual(nextStep('p',tasks,report,'T001'),{id:'T001',action:'mandate'})
+  assert.equal(delegated(report,'T001'),true)
+  assert.equal(delegated(report,'T002'),false)
+  assert.equal(delegated({...report,mandate:{state:'paused',asks:[]}},'T001'),false)
+  assert.equal(nextStep('p',tasks.map(t=>({...t,status:'done'})),report),null)
 })

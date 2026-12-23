@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import {acceptedAs} from '../../../scripts/common.mjs'
 import {readOutput} from './artifacts.mjs'
 
 // Approval of the same folder does not change its identity. Replacing it does.
@@ -13,10 +14,10 @@ export function dependencies(tasks,items){
       if(parent?.project!==t.project)throw Error('changed')
       if(receipt){
         if(!(parent.status==='waiting'&&parent.reason==='Review '+receipt.folder ||
-             parent.status==='done'&&parent.result?.startsWith('Owner accepted '+receipt.folder+' ')))throw Error('changed')
+             parent.status==='done'&&acceptedAs(parent.result,receipt.folder)))throw Error('changed')
         return [id,receipt.folder,receipt.files]
       }
-      if(parent.status!=='done'||parent.result?.startsWith('Owner accepted projects/'))throw Error('changed')
+      if(parent.status!=='done'||acceptedAs(parent.result))throw Error('changed')
       return [id,parent.result]
     })
     return createHash('sha256').update(JSON.stringify(inputs)).digest('hex')

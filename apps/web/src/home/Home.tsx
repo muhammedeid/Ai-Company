@@ -18,7 +18,7 @@ type Props={
   plan:()=>void;connect:()=>void;approvals:()=>void;board:(project:string)=>void
 }
 // Steps handled in the runs panel rather than in the task conversation.
-const managed=['stale','limit','ciFailure','changes','review','sql','ci','owner','retry','saved']
+const managed=['stale','limit','ciFailure','changes','review','sql','ci','owner','retry','saved','mandate']
 
 const none:Record<string,Report>={}
 export function Home({data,client,t,busy,reviews,visit,meet,plan,connect,approvals,board}:Props){
@@ -38,7 +38,7 @@ export function Home({data,client,t,busy,reviews,visit,meet,plan,connect,approva
       const rows=results.flatMap(r=>r.status==='fulfilled'?[r.value]:[])
       load(Object.fromEntries(rows))
       fail(rows.length<results.length)
-      if(rows.some(([,r])=>r.state==='running'||r.state==='stopping'))timer=window.setTimeout(()=>again(n=>n+1),4000)
+      if(rows.some(([,r])=>r.state==='running'||r.state==='stopping'||r.mandate?.state==='active'&&r.mandate.phase!=='owner'))timer=window.setTimeout(()=>again(n=>n+1),4000)
     })
     return ()=>{active=false;clearTimeout(timer)}
   },[client,ids,data.boardTag,tick])
@@ -68,7 +68,7 @@ export function Home({data,client,t,busy,reviews,visit,meet,plan,connect,approva
   const actions:Record<string,string>={
     preview:t('افتح المهمة وابدأ','Open and start'),owner:t('راجع التسليم','Review delivery'),
     review:t('جهّز المراجعة','Set up review'),retry:t('عاين إعادة المحاولة','Preview retry'),
-    saved:t('راجع الرد','Review reply'),active:t('كمّل المهمة','Continue task')
+    saved:t('راجع الرد','Review reply'),mandate:t('تابع المنسق','Follow the orchestrator'),active:t('كمّل المهمة','Continue task')
   }
   function openStep(step:Step){
     // A blocked task is unlocked by its prerequisite, so open that one.
@@ -134,7 +134,7 @@ export function Home({data,client,t,busy,reviews,visit,meet,plan,connect,approva
           <span className="home-flag" data-kind="wait">{t('محتاجك','Needs you')}</span><span><strong>{t('قرارات مستنية ردك','Decisions waiting for you')}</strong>
           <small>{reviews}</small></span><Icon name="next"/></button></li>}
         {others.map(step=><li key={step.project}><button disabled={busy} data-testid={'home-step-'+step.id} onClick={()=>openStep(step)}>
-          <span className="home-flag" data-kind={step.attention?'wait':'ready'}>{step.attention?t('محتاجك','Needs you'):step.action==='active'?t('مفتوحة','Open'):step.action==='blocked'?t('متوقفة','Blocked'):t('جاهزة','Ready')}</span>
+          <span className="home-flag" data-kind={step.attention?'wait':'ready'}>{step.attention?t('محتاجك','Needs you'):step.action==='mandate'?t('شغال','Running'):step.action==='active'?t('مفتوحة','Open'):step.action==='blocked'?t('متوقفة','Blocked'):t('جاهزة','Ready')}</span>
           <span><strong><bdi>{task(step)?.title}</bdi></strong><small><bdi>{label(step.project)}</bdi> · {hints[step.action]}</small></span><Icon name="next"/></button></li>)}
       </ul>
     </section>}

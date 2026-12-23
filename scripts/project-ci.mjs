@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process'
 import {existsSync,lstatSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
-import {change,json,path,read,requireThat as check} from './common.mjs'
+import {acceptedAs,change,json,path,read,requireThat as check} from './common.mjs'
 import {board,reviseTasks} from './workflow.mjs'
 import {clean,directory,projectId,readOutput} from '../apps/api/src/artifacts.mjs'
 import {reviewState} from '../apps/api/src/reviews.mjs'
@@ -67,7 +67,7 @@ export function snapshot(id,task,baseline){
     for(const dep of t.after){
       const parent=data.tasks.find(x=>x.project===id&&x.id===dep)
       const receipt=record.items.find(e=>e.id===dep)
-      check(parent?.status==='done'&&receipt&&parent.result.startsWith('Owner accepted '+receipt.folder+' '),'Missing accepted parent')
+      check(parent?.status==='done'&&receipt&&acceptedAs(parent.result,receipt.folder),'Missing accepted parent')
       receipt.files.forEach((f,i)=>{
         const content=readOutput(id,receipt,i)
         check(safe(content),'Unsafe dependency')

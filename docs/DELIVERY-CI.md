@@ -2,7 +2,9 @@
 
 The general gate is opt-in for non-SQL deliveries. It reads GitHub when the
 coordinator runs ci-sync. It does not publish, poll, start an external job,
-purchase model calls or accept a task. Use project:ci for migration 002.
+purchase model calls or accept a task. Under an active [project mandate](AUTOPILOT.md)
+the orchestrator also reads the result of a tracked build and may accept that
+exact revision after a pass. Use project:ci for migration 002.
 
 ## Prepare one reviewed delivery
 

@@ -1,3 +1,5 @@
+import {delegated} from '../next-step.mjs'
+
 // Floor plan and staff placement for the living office. Pure logic, no drawing.
 // Every working position comes from the board, room members or a run record.
 export const size={width:28,depth:18}
@@ -130,8 +132,10 @@ export function place({employees,tasks,rooms=[],reports={},off=[]}){
     table++
   }
   for(const task of doing)set(task.owner,{mode:'work',task:task.id,project:task.project})
+  // Work the orchestrator still handles stays at its desk instead of queueing at the owner.
+  for(const task of tasks)if(task.status==='waiting'&&delegated(reports[task.project],task.id))set(task.owner,{mode:'work',task:task.id,project:task.project})
   let queue=0
-  for(const task of tasks)if(task.status==='waiting'&&home[task.owner]&&!result[task.owner])
+  for(const task of tasks)if(task.status==='waiting'&&!delegated(reports[task.project],task.id)&&home[task.owner]&&!result[task.owner])
     set(task.owner,{mode:'owner',task:task.id,project:task.project,spot:visitors[queue++]})
   for(const {id} of employees)set(id,{mode:'free'})
   return result

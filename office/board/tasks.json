@@ -685,8 +685,8 @@
       "owner": "software-architect",
       "title": "Let the orchestrator decide within a project mandate",
       "after": [],
-      "status": "waiting",
-      "reason": "Owner decision on automatic acceptance, request limit and where builds run"
+      "status": "done",
+      "result": "Project mandate stage 1 built. 381 tests, sync check, type check and browser check pass. Full stand-in run in both languages. Six review findings fixed. Live providers not verified."
     }
   ]
 }

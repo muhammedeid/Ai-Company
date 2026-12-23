@@ -1,0 +1,32 @@
+.mandate{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:16px;background:var(--mint);color:var(--ink);border-radius:14px;overflow-wrap:anywhere}
+.mandate h3,.mandate h4{margin:0;font-size:1.12rem}
+.mandate h4{font-size:1rem}
+.mandate p,.mandate small{color:var(--ink)}
+.mandate dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px;margin:0}
+.mandate dt{font-weight:700;color:var(--accent)}
+.mandate dd{margin:2px 0 0;font-size:.95rem}
+.mandate-form{display:grid;gap:8px}
+.mandate-form>label:first-child{max-width:12rem}
+.mandate>.primary{justify-self:start}
+.mandate-head,.mandate-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.mandate-head h3{margin-inline-end:auto}
+.mandate-row select{width:auto}
+.mandate-meter{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mandate-meter progress{flex:1 1 160px;height:10px;accent-color:var(--accent)}
+.mandate-pause,.mandate-asks,.mandate article{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.mandate-pause>.primary{justify-self:start}
+.mandate article{background:var(--paper);padding:14px;border-radius:12px;border-inline-start:4px solid var(--warn)}
+.mandate article>strong{color:var(--ink)}
+.mandate-vote{font-size:.94rem;padding-inline-start:12px;border-inline-start:2px solid var(--line)}
+.mandate-vote[data-verdict=changes]{border-color:var(--warn)}
+.mandate article form{gap:10px}
+.mandate textarea{font:inherit;color:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);resize:vertical}
+.mandate-log{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.mandate-log li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;font-size:.94rem}
+.mandate-log time{color:var(--muted);font-variant-numeric:tabular-nums}
+.mandate-log bdi{font-weight:600}
+.mandate details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}
+.mandate details .mandate-log{max-height:46vh;overflow:auto;padding-inline-end:8px}
+.worker fieldset[hidden]{display:none}
+@media(max-width:520px){.mandate-row button,.mandate>.primary,.mandate-pause>.primary{flex:1 1 auto;justify-self:stretch}}
+.mandate article[data-settled]{border-inline-start-color:var(--accent)}

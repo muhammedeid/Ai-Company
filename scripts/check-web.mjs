@@ -534,6 +534,7 @@ async function check(child, { code, board, sample, set, add }) {
   await wait('review dialog','el("plan-diff")?.closest("dialog")?.open')
   await click('plan-close')
   await click('worker-toggle')
+  await wait('mandate offer without a request','el("mandate").dataset.state==="none" && !el("mandate-start").disabled && el("mandate-limit").value==="30"')
   await wait('smart defaults','el("worker-model").value==="smart" && !el("worker-shared").checked && !el("worker-opus").checked')
   await wait('balanced preset','el("preset-balanced").ariaPressed==="true" && !el("worker-advanced").open')
   await click('preset-economy')

@@ -1,7 +1,7 @@
-# Project mandate: proposal
+# Project mandate
 
-Status: proposed 2026-12-23. Nothing here is built. The current rules stay in
-force until the owner approves this change.
+Status: approved by the owner on 2026-12-23. Stage 1 is built and tested with
+stand-in replies. No live project has run under a mandate yet.
 
 ## Goal
 
@@ -9,12 +9,12 @@ The owner sends an idea and receives a finished result at a high standard. The
 owner is a DevOps engineer and should not have to judge code in every stack.
 The orchestrator takes the technical decisions and brings only important ones.
 
-## What happens today
+## Without a mandate
 
 The Office plans, assigns, routes by risk, reviews and limits revisions. It then
 stops after each batch. The owner previews every batch, starts reviews and
-accepts every task, including work in stacks they do not know. Employees write
-files as text. The Office does not build or run their code on its host.
+accepts every task. This manual flow is unchanged. Employees write files as text.
+The Office does not build or run their code on its host.
 
 ## Who decides
 
@@ -53,16 +53,36 @@ files as text. The Office does not build or run their code on its host.
 
 ## Stages
 
-1. **Decide and continue.** Mandate, loop, decision log and one list of important
-   decisions. Test with stand-in replies before any live request.
-2. **Prove it works.** Build and test deliveries in an isolated runner. Until this
-   exists, code tasks lack real evidence, so the owner still accepts them.
-   Automatic acceptance starts with documents and plans.
+1. **Decide and continue. Built.** Mandate, loop, decision log and one list of
+   important decisions.
+2. **Prove it works. Partly built.** Builds run on GitHub Actions. Once the owner
+   publishes a revision and tracks it, the orchestrator watches the result, sends a
+   compile failure back to its author and accepts code after a pass for the exact
+   files. See [the build gate](DELIVERY-CI.md). Publishing is still a separate owner
+   step for each revision. Code without a passed build waits for the owner.
 3. **Learn.** Use accepted, revised and failed work to choose the provider for each
    kind of task.
 
-## Open decisions
+## Approved limits
 
-1. May the orchestrator accept ordinary tasks that pass every gate?
-2. What is the request limit for one mandate? Suggested: 30.
-3. Where do isolated builds run: a local Linux container or GitHub Actions?
+- The orchestrator may accept ordinary documents and plans that pass every gate.
+- One mandate allows up to 30 requests. More needs the owner.
+- Isolated builds run on GitHub Actions, in a private repository for a private project.
+
+## How it is enforced
+
+- `apps/api/src/mandate.mjs` holds the rules. The start approval names the project's
+  brief, repository and task list. If any of these changes, work pauses.
+- Each request checks the approval again and is counted before it is sent. A
+  mandate lasts seven days. After a restart it waits for the owner to continue.
+- The orchestrator requires at least one independent review, even for roles that
+  normally need none. With Antigravity allowed and connected, it reviews ordinary
+  work that Claude wrote. Risky work stays on Claude.
+- The shared Instinct bot is never used under a mandate.
+- The same step may fail twice. After that, or after two revisions, it goes to the
+  owner. Three failed runs in a row pause the mandate.
+- Accepted work is recorded as `Orchestrator accepted`, separate from
+  `Owner accepted`. The project page lists it under "Accepted without you", and the
+  owner can ask for a change while the mandate is valid. Work that the owner already
+  accepted on top of it blocks that change.
+- A developer's delivery counts as code even when it contains only Markdown.

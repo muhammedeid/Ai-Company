@@ -72,7 +72,7 @@ function single(req, name, status) {
   return req.headers[name]
 }
 
-export function buildApi({ token, port = 4317, now = Date.now, transport = fetch, executeClaude } = {}) {
+export function buildApi({ token, port = 4317, now = Date.now, transport = fetch, executeClaude, readBuild, mandateOptions } = {}) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw Error('Invalid owner configuration')
   const host = '127.0.0.1:' + port
   const bearer = Buffer.from('Bearer ' + token)
@@ -126,7 +126,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
 
   const key = process.env.WRAPPER_API_KEY
   const sensitive = value => value.includes(token) || Boolean(key && value.includes(key))
-  const batchBusy = registerRooms(app, { check, tag, sensitive, transport, key, executeClaude })
+  const batchBusy = registerRooms(app, { check, tag, sensitive, transport, key, executeClaude, readBuild, mandateOptions })
   registerRuns(app, { check, tag, sensitive, transport, key, executeClaude })
   registerPlanner(app, { check, text, sensitive })
   registerChat(app, { check, text, now, transport, key, sensitive })

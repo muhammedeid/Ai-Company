@@ -1,8 +1,18 @@
-export const priority = ['uncertain','stale','limit','ciFailure','changes','review','sql','ci','owner','inspect','retry','saved','preview','active','blocked']
+export const priority = ['uncertain','stale','limit','ciFailure','changes','review','sql','ci','owner','inspect','retry','saved','preview','mandate','active','blocked']
+
+// The orchestrator is handling this task, so nothing is needed from the owner yet.
+export const delegated=(report,id)=>report?.mandate?.state==='active'&&!report.mandate.asks.some(a=>a.task===id)
+const asked={stuck:'limit',uncertain:'uncertain',sql:'sql',build:'ci',held:'inspect'}
 
 // Advisory only. The worker rechecks evidence, consent and limits before any action.
 // Pass only to ask about one task instead of the most urgent one.
 export function nextStep(project, tasks, report, only) {
+  if (report?.mandate?.state === 'active') {
+    const open = tasks.filter(t => t.project === project && t.status !== 'done' && (!only || t.id === only))
+    const ask = report.mandate.asks.find(a => open.some(t => t.id === a.task))
+    if (ask) return {id:ask.task,action:asked[ask.kind] ?? 'owner'}
+    return open.length ? {id:(open.find(t => t.id === report.current) ?? open[0]).id,action:'mandate'} : null
+  }
   if (!report || report.occupied || ['running','stopping'].includes(report.state)) return null
   const local = tasks.filter(t => t.project === project && t.status !== 'done')
   const done = new Set(tasks.filter(t => t.status === 'done').map(t => t.id))

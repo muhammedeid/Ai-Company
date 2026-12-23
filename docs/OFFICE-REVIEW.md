@@ -228,10 +228,20 @@ During the guided session the owner asked twice what a waiting task needed. The 
 - The board and task window show "Delivery ready" instead of an internal folder name. Their button opens the delivery itself.
 - Reviewers are asked to write their reason in the language of the task title. Not verified with a live provider.
 - [Comparison round 1](COMPARISON-P5.md) ran with six approved requests. Claude and Antigravity had equal scores, and Claude was faster.
-- The owner wants an orchestrator that takes technical decisions and asks only about important ones. See the [proposal](AUTOPILOT.md).
+- The owner wants an orchestrator that takes technical decisions and asks only about important ones. See the [mandate](AUTOPILOT.md).
+
+### Project mandate, stage 1: T033
+
+- One approval lets the orchestrator assign, review, revise and accept ordinary documents in one project, up to 30 requests and seven days.
+- The project page shows its state, used requests, the decisions that need the owner with the reviewers' reasons, and a log of every step.
+- Home and the living office stop asking the owner about work that the orchestrator still handles.
+- It uses the existing GitHub Actions gate. A tracked build is watched, a compile failure goes back to its author, and code can be accepted only after a pass for the exact files.
+- A separate code review found six defects. All are fixed and covered by tests or a screen check.
+- Not verified: a mandate with live providers, and a tracked build under a mandate against real GitHub.
 
 ### Next
 
-1. CI on branches and pull requests (M4).
-2. Split `worker.mjs` and `Worker.tsx` (M1).
-3. Owner decision: connect or remove the unused packages (M2) and retire the one-off scripts (M3).
+1. An owner-approved publish step for ordinary code deliveries, so builds can run without manual Git work.
+2. CI on branches and pull requests (M4).
+3. Split `worker.mjs` and `Worker.tsx` (M1).
+4. Owner decision: connect or remove the unused packages (M2) and retire the one-off scripts (M3).

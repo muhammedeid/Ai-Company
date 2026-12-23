@@ -5,6 +5,7 @@ import {Tree,DocumentView} from './Documents'
 import {useEffect,useRef,useState} from 'react'
 import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
+import {Mandate,type MandateState} from './Mandate'
 import './worker.css'
 import {executionPlan} from './execution-plan.mjs'
 import {presets,presetOf} from './presets.mjs'
@@ -12,12 +13,12 @@ import {presets,presetOf} from './presets.mjs'
 type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={optional?:string[];extraReview?:boolean;extensionAttempts?:number;stale?:boolean;ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
-type State={retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
+type State={mandate?:MandateState;retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
   preview:(id:string,config:Partial<Config>)=>Promise<Plan>
-  action:(id:string,action:'start'|'stop'|'accept'|'ci-check'|'extra-review',body:object)=>Promise<State>
+  action:(id:string,action:'start'|'stop'|'accept'|'ci-check'|'extra-review'|'mandate',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
 type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean;delivery?:string;onState?:(project:string,state:string)=>void}
@@ -55,13 +56,14 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
         const next=await service.status(id)
         if(!alive)return
         update(next)
-        const key=[next.items.length,next.state,next.current,next.actor,next.calls,next.run].join('/')
+        const working=next.mandate?.state==='active'&&next.mandate.phase!=='owner'
+        const key=[next.mandate?.log?.at(-1)?.at,next.mandate?.state,next.items.length,next.state,next.current,next.actor,next.calls,next.run].join('/')
         if(previous.current!==key){
           onActivity({project:id,task:next.occupied?next.current??'':'',actor:next.occupied?next.actor??'':'',count:next.items.reduce((n,e)=>n+e.files.length,0),key})
           if(previous.current||next.current||next.items.some(e=>['todo','doing'].includes(data.tasks.find(task=>task.id===e.id)?.status??'')))await latest.current()
           previous.current=key
         }
-        if(alive&&next.occupied)timer=window.setTimeout(poll,1100)
+        if(alive&&(next.occupied||working))timer=window.setTimeout(poll,1100)
       }catch{if(alive)fail('load')}
     }
     if(!busy)void poll()
@@ -69,9 +71,9 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
   },[id,service,busy])
   function edit(next:Partial<Config>){notice('');set({...config,...next});preview(undefined);agree(false)}
   async function run(fn:()=>Promise<void>){
-    if(busy)return
+    if(busy)return false
     wait(true);fail('');notice('')
-    try{await fn()}catch(e){fail(e instanceof Error?e.message:'error');edit({})}
+    try{await fn();return true}catch(e){fail(e instanceof Error?e.message:'error');edit({});return false}
     finally{wait(false)}
   }
   const status:Record<string,string>={
@@ -183,6 +185,16 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
     })
   }
   const tasks=data.tasks.filter(row=>row.project===id)
+  // The manual controls return when the orchestrator stops.
+  const mandated=state?.mandate?.state==='active'
+  function openFiles(task:string){
+    toggle(true)
+    requestAnimationFrame(()=>{
+      const row=panel.current?.querySelector('[data-testid="delivery-'+CSS.escape(task)+'"]')
+      row?.querySelector('details')?.setAttribute('open','')
+      row?.scrollIntoView({block:'start'})
+    })
+  }
   return <section ref={panel} className="worker" data-testid="worker">
     <div className="worker-head">
       <div><strong>{t('شغّل الفريق على المهام الجاهزة','Run the team on ready tasks')}</strong>
@@ -197,11 +209,13 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
       <small>{t('عاين الباقي قبل إعادة التشغيل. التسليمات المحفوظة مش هتتكرر.','Preview again to retry remaining work. Saved deliveries will be skipped.')}</small>
     </div>}
     {error&&<p className="alert" role="alert">{t('تعذّر تأكيد العملية. حدّث اللوحة وراجع الملفات قبل إعادة المحاولة.','Cannot confirm. Refresh the board and check files before retrying.')} {error}</p>}
+    {state?.mandate&&<Mandate value={state.mandate} items={state.items} project={id} data={data} t={t} busy={busy} occupied={state.occupied} open={openFiles}
+      send={body=>run(async()=>{edit({});update(await service.action(id,'mandate',body));await latest.current()})}/>}
     {expanded&&<>
       <p>{t('سيب سيرفر المكتب شغّال. تقدر تقفل التبويب. الملفات بتتحفظ في مجلد جديد لكل مهمة من غير تنفيذ أو نشر.','Keep the office server running. You can close the tab. Each delivery creates a new folder. Files are never run or deployed.')}</p>
       <code dir="ltr">projects/{id}/generated/</code>
       {active?<div className="worker-list">{state?.queue.map((row,index)=><div key={index} className="queue-row" aria-current={index===0&&state?.current===row.id?'step':undefined}><strong>{index===0&&state?.current===row.id?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
-        <fieldset disabled={busy||!!state?.occupied}>
+        <fieldset hidden={mandated} disabled={busy||mandated||!!state?.occupied}>
           <div className="worker-presets" role="group" aria-label={t('طريقة التشغيل','Run mode')}>
             {(Object.keys(modes) as (keyof typeof modes)[]).map(key=><button key={key} type="button" data-testid={'preset-'+key}
               aria-pressed={preset===key} onClick={()=>edit(presets[key])}>
@@ -362,7 +376,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
             {entry.ciLink&&<a href={entry.ciLink} target="_blank" rel="noopener noreferrer"><bdi>GitHub Actions · {entry.ciRevision} ↗</bdi></a>}
             {entry.ciCheck&&<>
               <small>{t('يفحص آخر تشغيل للنسخة الحالية ويسجل النتيجة. الفشل ممكن يفتح مهمة تحقيق. مفيش رفع أو إرسال للموديلات.','Checks the latest run and records evidence. Failure may open an investigation. No push or model calls.')}</small>
-              <button type="button" disabled={busy||state.occupied} data-testid={'ci-check-'+entry.id} onClick={()=>run(async()=>{
+              <button type="button" disabled={busy||mandated||state.occupied} data-testid={'ci-check-'+entry.id} onClick={()=>run(async()=>{
                 edit({});checkTask(entry.id)
                 try{
                   update(await service.action(id,'ci-check',{task:entry.id,folder:entry.folder,approved:true}))
@@ -370,7 +384,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
                 }catch{throw Error(t('راجع اكتمال الفحص وتطابق الملفات وتسجيل دخول GitHub على السيرفر.','Check run completion, matching files and GitHub login on the host.'))}
                 finally{checkTask('')}
               })}>{checking===entry.id?t('جاري التحقق…','Checking…'):t('فحص GitHub مرة واحدة','Check GitHub once')}</button>
-              {entry.ciRepair&&<button type="button" disabled={busy||state.occupied} onClick={()=>{
+              {entry.ciRepair&&<button type="button" disabled={busy||mandated||state.occupied} onClick={()=>{
                 toggle(true);selectFocus(entry.id);repair(true);edit({})
                 requestAnimationFrame(()=>panel.current?.querySelector<HTMLButtonElement>('[data-testid="ci-independent-preview"]')?.focus())
               }}>{t('إعداد إصلاح المهمة ومراجعتها','Set up focused repair and review')}</button>}
@@ -393,20 +407,20 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
                 {vote&&<p dir="auto">{vote.finding}</p>}</div>
             })}
             <small>{!entry.required.length&&!held?t('مفيش مراجعة إجبارية هنا. اقرا الملفات قبل ما تعتمد.','No review is required here. Read the files before you accept.'):reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):held?t('المهمة متوقفة لسبب تاني. راجع سبب الانتظار في تفاصيل المهمة.','This task is on hold for another reason. Check the waiting reason in task details.'):t('الاعتماد بيفتح بعد موافقة المراجعين. المعاينة مش بتبعت حاجة.','You can accept after the reviewers approve. The preview sends nothing.')}</small>
-            {!reviewed&&!held&&<button type="button" className="primary" disabled={busy||state.occupied} data-testid={'request-review-'+entry.id} onClick={()=>requestReview(entry)}>
+            {!reviewed&&!held&&<button type="button" className="primary" disabled={busy||mandated||state.occupied} data-testid={'request-review-'+entry.id} onClick={()=>requestReview(entry)}>
               {entry.changes?t('معاينة التعديل والمراجعة','Preview revision and review'):t('معاينة مراجعة الفريق','Preview team review')}</button>}
             {!held&&!!entry.optional?.length&&(entry.extraReview?
-              !entry.votes.some(v=>entry.optional?.includes(v.role))&&<button type="button" disabled={busy||state.occupied} data-testid={'extra-cancel-'+entry.id}
+              !entry.votes.some(v=>entry.optional?.includes(v.role))&&<button type="button" disabled={busy||mandated||state.occupied} data-testid={'extra-cancel-'+entry.id}
                 onClick={()=>run(async()=>{edit({});update(await service.action(id,'extra-review',{task:entry.id,folder:entry.folder,on:false}))})}>
                 {t('إلغاء المراجعة الإضافية','Cancel the extra review')}</button>:
-              <button type="button" disabled={busy||state.occupied} data-testid={'extra-review-'+entry.id} onClick={()=>requestReview(entry,true)}>
+              <button type="button" disabled={busy||mandated||state.occupied} data-testid={'extra-review-'+entry.id} onClick={()=>requestReview(entry,true)}>
                 {entry.optional.includes('qa-engineer')?t('اطلب مراجعة اختبار كمان','Also request a QA review'):t('اطلب مراجعة كود كمان','Also request a code review')}</button>)}
           </div>}<details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>
           {file?.name.startsWith(entry.folder+'/')&&<DocumentView key={file.name} name={file.name} text={file.text} t={t}/>}
           {task?.status==='waiting'&&<button disabled={busy||!ready||state.occupied} data-testid={'accept-'+entry.id} onClick={()=>run(()=>acceptDelivery(entry,false))}>{!ciReady?t('مستني نجاح CI للنسخة دي','Waiting for CI on this revision'):!reviewed?t('مستني مراجعة الفريق','Waiting for team review'):!tested?t('مستني اختبار SQL','Waiting for SQL evidence'):ready?t('اعتماد التسليم وإنهاء المهمة','Accept delivery & finish task'):t('اعتمد المهام السابقة أولًا','Accept prerequisites first')}</button>}
-          {expanded&&ready&&<button type="button" disabled={busy||state.occupied} data-testid={'accept-preview-'+entry.id}
+          {expanded&&ready&&<button type="button" disabled={busy||mandated||state.occupied} data-testid={'accept-preview-'+entry.id}
             onClick={()=>run(()=>acceptDelivery(entry,true))}>
             {t('اعتماد التسليم ومعاينة الدفعة التالية فقط','Accept delivery and preview next batch only')}
           </button>}

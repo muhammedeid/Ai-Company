@@ -1,7 +1,7 @@
 import {nextStep,priority} from '../next-step.mjs'
 
 // Work that waits for the owner, as opposed to work that can simply continue.
-const calm=['preview','active','blocked']
+const calm=['preview','mandate','active','blocked']
 
 // Read-only view of board and run records. It never starts or accepts anything.
 export function summarize(projects,tasks,reports){

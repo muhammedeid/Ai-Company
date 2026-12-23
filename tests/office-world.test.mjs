@@ -72,3 +72,11 @@ test('only real board transitions create a moment', () => {
   assert.deepEqual(moments(before, after).map(m => m.kind + m.task), ['deliveryT1','acceptedT2'])
   assert.deepEqual(moments(after, after), [])
 })
+
+test('work the orchestrator handles does not queue at the owner',()=>{
+  const employees=[{id:'technical-writer'},{id:'frontend-developer'}]
+  const tasks=[{id:'T001',project:'p',owner:'technical-writer',status:'waiting'},{id:'T002',project:'p',owner:'frontend-developer',status:'waiting'}]
+  const result=place({employees,tasks,reports:{p:{state:'idle',mandate:{state:'active',asks:[{task:'T002'}]}}}})
+  assert.equal(result['technical-writer'].mode,'work')
+  assert.equal(result['frontend-developer'].mode,'owner')
+})

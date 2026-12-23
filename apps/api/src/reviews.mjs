@@ -25,7 +25,7 @@ export function allReviewers(task){
 
 // Wording about security, access, payments, private data, databases or releases
 // anywhere in the task or project keeps the full review.
-function risky(task,brief){
+export function risky(task,brief){
   return ['critical','sensitive'].includes(classify({title:[task.title,brief].join('\n'),acceptance:task.acceptance}))
 }
 
@@ -43,6 +43,12 @@ function testedLater(task,tasks){
 // scope: {tasks, brief} of the same project. Without it, or once CI is tracked,
 // the full review applies.
 export function reviewers(task,scope,entry){
+  const usual=usualReviewers(task,scope,entry)
+  // Under a mandate nobody else reads the work first, so one reviewer is the minimum.
+  return scope?.strict&&!usual.length?[allReviewers(task)[0]??'qa-engineer']:usual
+}
+
+function usualReviewers(task,scope,entry){
   const all=allReviewers(task)
   if(!scope||entry?.extraReview===true||task.ci||risky(task,scope.brief))return all
   if(['qa-engineer','code-reviewer'].includes(task.owner))return []
@@ -98,8 +104,9 @@ export function reviewPrompt(row,task,entry,body,parents,votes){
     row.fix?
     'Revise the entire delivery in response to the findings. Resolve actual conflicts and omit obsolete approval checklists. Preserve filenames. Stay under 5200 characters. Return JSON only {"summary":"one sentence under 240 characters","files":[{"path":"example.md","content":"full revised text"}]}. Include every file. For a single Markdown file you may return Markdown starting with # instead.':
     'Perform an independent technical review for your role. Compare the whole delivery against acceptance and available parent decisions. Flag missing evidence, inconsistent permissions, status codes, KPIs and rollback gaps. Do not request rework solely because a separate human test is pending. Reply in plain text. First line exactly APPROVE or CHANGES_REQUESTED. Second line a specific reason with file evidence and next step in under 400 characters, written in the language of the task title. No intro, bullets or code fences.'
+  const guard=row.strict&&!row.fix?' The orchestrator may accept this without the owner reading it. Request changes when an acceptance criterion has no evidence, or when the delivery adds scope, access, payments, private data or a technology choice that the task does not mention.':''
   const extra=row.fix&&contract(task)?' If needed, one optional additional file docs/openapi.yaml is allowed.':''
-  const core=common+policy+scope+instructions+extra+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
+  const core=common+policy+scope+instructions+guard+extra+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
   const prompt=core+parents.join('\n')
   ensure(prompt.length<=48000,'limit')
   return prompt

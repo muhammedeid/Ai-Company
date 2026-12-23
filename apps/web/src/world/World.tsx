@@ -6,7 +6,7 @@ import {photo} from '../employees/Photo'
 import {role} from '../employees/Team'
 import type {Stage,Zone} from './stage'
 import {moments,place} from './plan.mjs'
-import {nextStep} from '../next-step.mjs'
+import {delegated,nextStep} from '../next-step.mjs'
 import {request} from '../step-copy'
 import './world.css'
 
@@ -32,7 +32,7 @@ export default function World({data,reports,rooms,off,linked,t,visit,meet,open,f
   const placements=useMemo(()=>place({employees:data.employees,tasks:data.tasks,rooms,reports,off}),[data,rooms,reports,off])
   const people=Object.values(placements)
   const running=Object.values(reports).some(r=>['running','stopping'].includes(r.state))
-  const waiting=data.tasks.filter(x=>x.status==='waiting')
+  const waiting=data.tasks.filter(x=>x.status==='waiting'&&!delegated(reports[x.project],x.id))
   const name=(id:string)=>data.employees.find(e=>e.id===id)?.role??id
   const project=(id?:string)=>{const p=data.projects.find(x=>x.id===id);return p?.name||p?.id||''}
   const labels=[t('جديدة','To do'),t('شغالة','Doing'),t('مستنية','Waiting'),t('خلصت','Done')]
