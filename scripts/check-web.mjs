@@ -367,6 +367,15 @@ async function check(child, { code, board, sample, set, add }) {
   await fill('photo-y','-20')
   await click('photo-save')
   await wait('photo on desk','!!el("desk-qa-engineer")?.querySelector("canvas.office-photo") && !document.querySelector("dialog[open]")')
+  await fill('office-search', 'Sample Reviewer')
+  await click('view-floor')
+  await wait('saved picture replaces the pixel head in a square frame',`(() => {
+    const sprite=el('floor-qa-engineer')?.querySelector('.sprite')
+    const frame=sprite?.querySelector('canvas.office-photo')
+    return !!frame && !sprite.querySelector('.pixel-head') && getComputedStyle(frame).borderRadius==='0px'
+  })()`)
+  await click('view-cards')
+  await fill('office-search','')
   await click('photo-qa-engineer')
   await wait('preset choices', 'document.querySelectorAll("[data-testid^=portrait-]").length >= 6')
   await evaluate('document.querySelector("[data-testid^=portrait-]").click()')
@@ -498,6 +507,10 @@ async function check(child, { code, board, sample, set, add }) {
   await click('worker-consent')
   await click('worker-start')
   await wait('analyst file','!!el("delivery-'+planned[0].id+'")')
+  await wait('batch ended message',`el("batch-ended")?.dataset.project==="shipping" &&
+    !!el("batch-ended").closest("[role=status]") && document.title.startsWith("●")`)
+  await click('batch-dismiss')
+  await wait('batch message dismissed','!el("batch-ended") && !document.title.startsWith("●")')
   await click('open-'+planned[0].id+'-0')
   await wait('analyst file content','el("worker-file")?.textContent.includes("Which users")')
   await viewport(360)

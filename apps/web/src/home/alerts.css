@@ -1,0 +1,9 @@
+.batch-alerts {display:grid;gap:10px}
+.batch-alerts:not(:empty) {margin-bottom:16px}
+.batch-alert {display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 16px;border-radius:14px;background:var(--mint);border:1px solid var(--line);overflow-wrap:anywhere}
+.batch-alert p {color:var(--ink);flex:1 1 240px;margin:0}
+.batch-alert strong {display:block}
+.alert-setting {display:grid;gap:8px}
+.alert-setting label {display:flex;align-items:center;gap:10px;font-weight:650}
+.alert-setting input {width:20px;height:20px;min-height:20px;flex:none;accent-color:var(--accent)}
+.alert-setting p {margin:0}

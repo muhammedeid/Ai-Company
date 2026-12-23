@@ -28,7 +28,7 @@ export function Conference(){
 export function Attendee({id,index}:{id:string;index:number}){
   const picture=photo(id)
   return <span className="sprite">
-    <Station index={Math.max(index,0)} meeting/>
+    <Station index={Math.max(index,0)} meeting portrait={!!picture}/>
     {picture&&<Face value={picture}/>}
   </span>
 }

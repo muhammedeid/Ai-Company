@@ -29,7 +29,8 @@
 }
 .meeting-table button.meeting-seat:disabled{opacity:1}
 .meeting-face .sprite{max-width:none}
-.meeting-face .sprite .office-photo{left:28%;width:44%;top:5%;border-width:1px}
+/* Same frame in the cropped meeting viewBox (12 0 64 56). */
+.meeting-face .sprite .office-photo{left:29.6875%;width:40.625%;top:8.929%;padding:1.5625%}
 .meeting-seat bdi{display:block;max-width:100%;width:fit-content;margin:auto;padding:2px 8px;background:#fff4d6;color:#432c37;box-shadow:0 2px 0 #754337;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meeting-seat[data-lead=true] bdi{background:#144f50;color:white}
 .meeting-seat[data-lead=true] bdi:before{content:"";display:inline-block;width:.52em;height:.52em;background:#ffd578;transform:rotate(45deg);margin-inline-end:.5em}

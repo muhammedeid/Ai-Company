@@ -8,9 +8,9 @@ import {Library} from './Library'
 import './projects.css'
 
 type Props={data:Snapshot; t:Translate; client:Client; selected:string; select:(id:string)=>void
-  initialPerson:string; initialRoom:string; refresh:()=>Promise<void>;open:(id:string)=>void;manage?:boolean;connect?:()=>void}
+  initialPerson:string; initialRoom:string; refresh:()=>Promise<void>;open:(id:string)=>void;manage?:boolean;connect?:()=>void;onBatch?:(project:string,state:string)=>void}
 type Mode='rooms'|'create'|'edit'|'archive'|'assign'|'trash'
-export function Projects({data,t,client,selected,select,initialPerson,initialRoom,refresh,open,manage,connect}:Props){
+export function Projects({data,t,client,selected,select,initialPerson,initialRoom,refresh,open,manage,connect,onBatch}:Props){
  const [person,pick]=useState(initialPerson)
  const [roomId,enter]=useState(initialRoom)
  const [links,index]=useState<Membership[]>([])
@@ -141,7 +141,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
        <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('+ تكليف','+ Assign task')}</button></div>
      </div>
-     {project.id!=='company'&&client.worker&&<Worker open={manage} onActivity={track} library={library} key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
+     {project.id!=='company'&&client.worker&&<Worker open={manage} onState={onBatch} onActivity={track} library={library} key={project.id} id={project.id} service={client.worker} t={t} data={data} refresh={refresh}/>}
      {library&&<Library teamCount={activity.project===project.id?activity.count:0} key={project.id} project={project.id} t={t} attach={value=>{attach(value);files(false)}}/>}
      <div className="hub-layout">
        <section className="hub-list">
