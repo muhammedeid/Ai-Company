@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T027. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T028. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -159,7 +159,7 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 
 - Fixed: a delivery waiting for review had only a disabled button. It now offers a local preview of the team review, or of the revision after a rejection. Sending still needs consent. The button is hidden when the task is on hold for another reason.
 - Fixed: task numbers and Arabic titles appeared in the wrong order in deliveries, and some labels were joined without a space.
-- Open: a local plan can assign Instinct or Gemini when they are not connected. Smart batches replace them and show it in the preview, but the plan gives no warning.
+- Fixed later in T028: a local plan could assign Instinct or Gemini when they were not connected, without a warning.
 - Open: a delivery can be accepted without opening its files.
 
 ### Live Claude task and launcher repair: T026
@@ -169,6 +169,13 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 - On the owner's Windows computer at revision 7ebf973, one synthetic task ran with real Claude through the office routes: one page in 21 seconds and two approving reviews in 26 seconds, three requests in total. The delivery waits for owner acceptance and has not been opened in a browser.
 - One synthetic chat message each then succeeded on the same computer: Instinct in 27.6 seconds and Antigravity (gemini-4-hydrogen-medium) in 11.9 seconds. Neither has produced project files in this trial.
 - The Instinct reply came close to the 30 second limit of the Office, so longer tasks would have failed. The limit is now 120 seconds (T027). A longer live Instinct task is not verified.
+
+### Plan connection warning: T028
+
+- The plan review now lists each task whose AI is not connected or is connected with another model. One button moves these tasks to connected models and asks for approval again. It never chooses the shared Instinct bot.
+- A task room now selects the planned Antigravity model when exactly that model is connected. Before, the owner had to choose it every time.
+- The warning reads the launch settings. It does not check login or quota.
+- Checked with no provider, Claude only and all three providers enabled, using local stand-ins, in Arabic and English at 390 and 1366 pixels.
 
 ### Next
 

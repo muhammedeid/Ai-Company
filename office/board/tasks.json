@@ -633,6 +633,15 @@
       "after": [],
       "status": "done",
       "result": "Instinct limit raised from 30 to 120 seconds with a test. One live chat reply each from Instinct and Antigravity on Windows"
+    },
+    {
+      "id": "T028",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Warn in the plan when a task needs an AI that is not connected",
+      "after": [],
+      "status": "done",
+      "result": "Plan review warns about AI that is not connected and can switch to connected models. 346 tests and browser check pass"
     }
   ]
 }

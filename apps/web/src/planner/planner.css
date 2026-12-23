@@ -41,3 +41,8 @@
 .plan-options summary {cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center;flex-wrap:wrap}
 .plan-options[open] summary {margin-bottom:8px}
 .planner .plan-template {color:var(--accent);justify-self:center}
+.plan-connection {background:var(--paper);border:1px solid var(--warn)}
+.plan-connection h3 {color:var(--warn)}
+.plan-connection p {color:var(--ink)}
+.plan-connection ul {margin:0;padding-inline-start:20px}
+.plan-connection button {justify-self:start;background:var(--mint);color:var(--accent);font-weight:650}

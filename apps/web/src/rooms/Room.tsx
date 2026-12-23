@@ -116,10 +116,11 @@ function Meeting({connect,pin,activity,task,t,data,service,reference,refresh}:Pr
   const recipient=kind==='note'?'':choices.includes(target)?target:
     choices.find(id=>id===room?.lead)??choices[0]??''
   const external=starting||kind==='ask'||kind==='review'
-  const planned=task.modelId||({instinct:'instinct','claude-standard':'sonnet','claude-opus':'opus'} as Record<string,string>)[task.route??'']||''
+  const google=!!task.route?.startsWith('google-')&&!!task.modelId
+  const planned=google?'agy:'+task.modelId:task.modelId||({instinct:'instinct','claude-standard':'sonnet','claude-opus':'opus'} as Record<string,string>)[task.route??'']||''
   const preferred=recipient===task.owner?planned:''
   const compatible=task.route==='instinct'?planned==='instinct':
-    task.route?.startsWith('claude-')?['haiku','sonnet','opus'].includes(planned):false
+    task.route?.startsWith('claude-')?['haiku','sonnet','opus'].includes(planned):google
   const roomDefault=useContext(RoomDefault)
   const selection=provider||(compatible?preferred:!task.route&&!task.modelId?roomDefault:'')
   const source=external&&room?.providers.includes(selection)?selection:''

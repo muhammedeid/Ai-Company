@@ -4,6 +4,8 @@ import type {Translate} from '../dashboard/Projects'
 import type {Directory} from '../employees/profiles'
 import {Icon} from '../dashboard/icons'
 import {suggestId} from '../home/summary.mjs'
+import type {Provider} from '../Providers'
+import {missing} from './connection.mjs'
 import './planner.css'
 
 type Props={
@@ -12,7 +14,7 @@ type Props={
   taken:string[]; template:()=>void
 }
 type Draft=Omit<PlanRequest,'lang'>
-type Review=PlanPreview & {request:PlanRequest; directory:Directory}
+type Review=PlanPreview & {request:PlanRequest; directory:Directory; providers?:Provider[]}
 const initial:Draft={id:'',brief:'',strategy:'balanced',mode:'hybrid',ai:false,consent:false}
 const safeModel=(value:string)=>!value||(
   value.length<=100 && /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?: [A-Za-z0-9._:/-]+)*$/.test(value)
@@ -82,7 +84,9 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
         const request:PlanRequest={...draft,brief:draft.brief.trim(),lang:t('ar','en')==='ar'?'ar':'en'}
         const directory=await client.profiles.list()
         const plan=await client.planner.preview(request)
-        show({...plan,directory,request})
+        // A failed status read only hides the connection note.
+        const providers=await client.providers?.(false).then(result=>result.providers,()=>undefined)
+        show({...plan,directory,request,providers})
       }
     } catch(e) {fail(e instanceof Error?e.message:'network')}
     finally {approve(false);write(old=>({...old,consent:false}));work(false);wait(false)}
@@ -94,6 +98,12 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
   const complete=review?.tasks.every(task=>task.title.trim()&&task.reason.trim()&&task.acceptance.trim()
     &&review.directory.profiles.some(p=>p.active&&p.id===task.owner)
     &&review.directory.routes.includes(task.route)&&safeModel(task.modelId))
+  const unready=review?.providers?missing(review.tasks,review.providers):[]
+  const repairable=!locked&&unready.some(row=>row.fix)
+  const connected=review?.providers?.some(row=>row.enabled&&row.models.length)
+  function useConnected(){
+    if(review)revise(review.tasks.map((task,index)=>({...task,...unready.find(row=>row.index===index)?.fix})))
+  }
   return <section className="planner">
     <div className="plan-banner">
       <div>
@@ -168,6 +178,14 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
           {review.questions.length>0&&<div className="plan-note">
             <h3>{t('أسئلة للمراجعة','Questions to consider')}</h3>
             {review.questions.map((q,i)=><p dir="auto" key={i}>{q}</p>)}
+          </div>}
+          {unready.length>0&&<div className="plan-note plan-connection" role="status" data-testid="planner-connection">
+            <h3>{connected?t('مهام محتاجة AI مش جاهز','Some tasks need an AI that is not ready'):t('مفيش AI متصل في التشغيل ده','No AI is connected in this launch')}</h3>
+            {connected&&<ul>{unready.map(row=><li key={row.index}>{t('مهمة','Task')} {row.index+1} · <bdi>{row.name}</bdi> · {row.connected?
+              t('متصل بموديل تاني','connected with another model'):t('مش متصل','not connected')}</li>)}</ul>}
+            <p>{connected?t('تقدر تحفظ الخطة كده. المهام دي مش هتبدأ من الغرفة قبل ما تختار موديل متاح.','You can still save. These tasks cannot start in a room until you choose an available model.'):
+              t('تقدر تحفظ الخطة وتوصّل AI بعدين من الإعدادات.','You can save the plan and connect an AI later in Settings.')}</p>
+            {repairable&&<button type="button" data-testid="planner-use-connected" onClick={useConnected}>{t('استخدم الموديلات المتصلة','Use connected models')}</button>}
           </div>}
           {review.tasks.map((task,index)=><TaskEditor key={index} {...{task,index,t,locked}} defaults={draft.strategy==='custom'} directory={review.directory}
             tasks={review.tasks} remove={()=>remove(index)}
