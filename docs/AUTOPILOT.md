@@ -3,8 +3,8 @@
 Status: approved by the owner on 2026-12-23. Stage 1 is built. The first live project
 ran on 2026-12-23: four tasks, eight requests, one owner decision. It finished with a
 page that scrolled sideways on a phone and a test report that listed the problem. The
-defect loop and the page preview below were added because of that run. They are tested
-with stand-in replies, not with live providers.
+defect loop and the page preview below were added because of that run. Both have since
+worked in a live project with real providers.
 
 ## Goal
 
