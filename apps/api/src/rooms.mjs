@@ -243,4 +243,5 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
   app.get(route, req => context(req.params.id).info)
   app.post(route + '/preview', limits, req => submit(req,true))
   app.post(route, limits, req => submit(req,false))
+  return workerBusy
 }

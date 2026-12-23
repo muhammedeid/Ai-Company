@@ -13,6 +13,9 @@ office/*.lock
 office/*.recovery
 office/*.tmp
 office/memory/private/
+# Backups hold private conversations in plain text
+office/backups/
+office-backup-*.json
 projects/*/
 !.gitkeep
 .claude/settings.local.json

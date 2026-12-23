@@ -12,6 +12,7 @@ import {Icon,Mark} from './dashboard/icons'
 import {Home} from './home/Home'
 import {useBatchAlerts} from './home/useBatchAlerts'
 import {AlertSetting,BatchAlerts,systemAlert} from './home/BatchAlerts'
+import {Backup} from './settings/Backup'
 import {Backdrop,Station} from './employees/Studio'
 import {Board,Intake,Detail,Modal,type Translate} from './dashboard/Projects'
 import './dashboard/styles.css'
@@ -122,7 +123,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const visible={...data,projects:active,tasks:data.tasks.filter(row=>active.some(p=>p.id===row.project))}
  const projectName=(id:string)=>data.projects.find(p=>p.id===id)?.name||id
  const batches=useBatchAlerts(client.worker,active.filter(p=>p.id!=='company').map(p=>p.id),
-   id=>systemAlert(projectName(id),t('الدفعة مبقتش شغالة. النتايج محتاجة مراجعة.','The batch ended. Results need review.')))
+   id=>systemAlert(projectName(id),t('الدفعة وقفت. راجع النتايج.','The batch ended. Results need review.')))
  function openRuns(project:string){
    batches.dismiss(project)
    const row=visible.tasks.find(x=>x.project===project&&x.status!=='done')??visible.tasks.find(x=>x.project===project)
@@ -237,8 +238,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {page==='team'&&<Team data={visible} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 
  {page==='settings'&&client.providers&&<Providers service={client.providers} t={t} value={roomDefault} select={setRoomDefault}/>}
- {page==='settings'&&<AlertSetting t={t}/>}
- {page==='settings'&&<article className="company-settings"><form onSubmit={e=>{
+ {page==='settings'&&<div className="settings-grid"><div><article className="company-settings"><form onSubmit={e=>{
  e.preventDefault()
  announce(false)
  run(async()=>{await client.rename(name.trim(),data.companyTag);await saved()})
@@ -247,7 +247,9 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <input data-testid="company-name" dir="auto" required maxLength={80} value={name} disabled={busy} onChange={e=>{edit(e.target.value);announce(false)}}/>
  <small>{t('الاسم الحالي','Current name')} · <bdi>{data.name}</bdi></small></label>
  <button data-testid="rename" className="primary" disabled={busy||!name.trim()||name.trim()===data.name}>{t('حفظ الاسم','Save name')}</button>
- </form></article>}
+ </form></article>
+ <AlertSetting t={t}/></div>
+ {client.backup&&<Backup service={client.backup} t={t}/>}</div>}
  </main>
  {panel&&<Modal {...editor} label={task?.id??create}>
  {notice}

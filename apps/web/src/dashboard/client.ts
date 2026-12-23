@@ -23,9 +23,11 @@ export type PlanTask={
 }
 export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
 export type RevisionPlan={changes:{task:Task;previous:Task|null}[];revision:string}
+import type {BackupService,BackupSummary} from '../settings/Backup'
 import type {ProviderService} from '../Providers'
 export interface Client {
  providers?:ProviderService
+ backup?:BackupService
  worker?:WorkerService
  reviewPlan?(id:string,approval:string,tag:string):Promise<RevisionPlan>
  rooms?:RoomService
@@ -69,6 +71,16 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
  const token=/^\d{8}$/.test(code)?(await request<{token:string}>('/session','','POST',{code})).data.token:code
  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('401')
  const base=(id:string)=>'/v1/worker/'+encodeURIComponent(id)
+ // Backups move whole files, so they get longer timeouts than ordinary requests.
+ async function large(path:string,timeout:number,body?:Blob){
+   if(expired)throw Error('401')
+   const r=await fetch(path,{method:body?'POST':'GET',credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(timeout),
+     headers:{Authorization:'Bearer '+token,...(body&&{'Content-Type':'application/json'})},body})
+   if(r.status===401&&!expired){expired=true;onExpired?.()}
+   if(r.status===409&&r.headers.has('Retry-After'))throw Error('locked')
+   if(!r.ok)throw Error(String(r.status))
+   return r
+ }
  return {
  async providers(check){
    const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check==='antigravity'?{reconnect:check}:check?{}:undefined)
@@ -138,6 +150,13 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
      if(!tag)throw Error('428')
      return {profile:data.profile,tag}
    }
+ },
+ backup:{
+   async download(){
+     const r=await large('/v1/backup',120000)
+     return {file:await r.blob(),skipped:Number(r.headers.get('X-Backup-Skipped'))||0}
+   },
+   async verify(file){return await (await large('/v1/backup/verify',145000,file)).json() as BackupSummary}
  },
  async read(){
  const [b,c,s]=await Promise.all([
