@@ -29,3 +29,5 @@ date | who | lesson | saved in
 2026-12-23 | Owner | A project asks for its repository at the start, or uploads and builds automatically once GitHub is connected in Settings. | CLAUDE.md, docs/AUTOPILOT.md and scripts/delivery-publish.mjs
 
 2026-12-23 | Owner | I want to add providers of my own, such as a local Ollama model. | docs/LOCAL-MODELS.md and apps/api/src/local-models.mjs
+
+2026-12-23 | Owner | Run the demo yourself, let me watch, and explain exactly what happens. Do not ask me to do the clicking. | CLAUDE.md and office/skills/document-operation/SKILL.md
