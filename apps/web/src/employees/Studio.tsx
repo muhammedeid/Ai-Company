@@ -23,16 +23,8 @@ function WindowView() {
   </>
 }
 
-export function Backdrop() {
-  return <svg aria-hidden="true" className="studio-wall" viewBox="0 0 320 72" shapeRendering="crispEdges">
-    <path fill="#f4d6a2" d="M0 0h320v72H0z"/>
-    <path fill="#e9c18e" d="M0 0h320v6H0zM0 54h320v9H0Z"/>
-    <path fill="#965442" d="M0 62h320v10H0z"/>
-    <path fill="#ca8050" d="M0 64h320v4H0z"/>
-    <g transform="translate(32 8)"><WindowView/></g>
-    <g transform="translate(204 8)"><WindowView/></g>
-    <g transform="translate(7 34)"><Plant/></g>
-    <g transform="translate(291 34)"><Plant/></g>
+function Shelf() {
+  return <>
     <path fill="#603741" d="M152 6h16v3h4v4h3v14h-3v4h-4v3h-16v-3h-4v-4h-3V13h3V9h4z"/>
     <path fill="#fff0c3" d="M153 9h14v3h3v3h2v11h-3v3h-3v2h-12v-2h-3v-3h-3V15h2v-3h3z"/>
     <path fill="#502e3c" d="M159 13h2v7h6v2h-8Z"/>
@@ -42,6 +34,26 @@ export function Backdrop() {
     <path fill="#367878" d="M133 34h4v11h-4zM143 36h4v9h-4z"/>
     <path fill="#d85b49" d="M138 31h4v14h-4zM147 36h4l3 9h-4z"/>
     <g transform="translate(173 24) scale(.66)"><Plant/></g>
+  </>
+}
+
+// The compact wall is for narrow panels: one whole window beside the clock and shelf.
+export function Backdrop({compact=false}:{compact?:boolean}) {
+  return <svg aria-hidden="true" className={compact?'studio-wall is-compact':'studio-wall'} viewBox={compact?'0 0 176 72':'0 0 320 72'} shapeRendering="crispEdges">
+    <path fill="#f4d6a2" d="M0 0h320v72H0z"/>
+    <path fill="#e9c18e" d="M0 0h320v6H0zM0 54h320v9H0Z"/>
+    <path fill="#965442" d="M0 62h320v10H0z"/>
+    <path fill="#ca8050" d="M0 64h320v4H0z"/>
+    {compact?<>
+      <g transform="translate(8 8)"><WindowView/></g>
+      <g transform="translate(-25 0)"><Shelf/></g>
+    </>:<>
+      <g transform="translate(32 8)"><WindowView/></g>
+      <g transform="translate(204 8)"><WindowView/></g>
+      <g transform="translate(7 34)"><Plant/></g>
+      <g transform="translate(291 34)"><Plant/></g>
+      <g className="studio-shelf"><Shelf/></g>
+    </>}
   </svg>
 }
 
@@ -52,7 +64,8 @@ const styles = [
   'M-12 0V-7H-9V-11H1V-14H9V-10H12V0H9V-6H5V-3H-5V-5H-9V0Z'
 ]
 
-export function Station({index:i,meeting=false}:{index:number;meeting?:boolean}) {
+// With a portrait the drawn head is left out, so no hair or ears show around the picture.
+export function Station({index:i,meeting=false,portrait=false}:{index:number;meeting?:boolean;portrait?:boolean}) {
   const skin=['#ffc597','#b56644','#ec9862','#834531','#eed0ab'][i%5]
   const hair=['#402846','#592839','#893f2c','#332a38','#605e76','#492728'][i%6]
   const outfit=['#16857a','#6654a6','#ba5347','#3277b5','#d3952d','#567544','#ba4774'][i%7]
@@ -60,7 +73,7 @@ export function Station({index:i,meeting=false}:{index:number;meeting?:boolean})
     {!meeting&&<path fill="#733f3a" opacity=".23" d="M7 57h74v6h-4v4H11v-4H7z"/>}
     <path fill="#463549" d="M26 23h36v27H26z"/>
     <path fill="#666785" d="M28 25h32v22H28z"/>
-    <g className="pixel-head">
+    {!portrait&&<g className="pixel-head">
       <g transform="translate(44 20)">
         {i%4===2&&<path fill={hair} d="M-15-4h30v19h-30ZM-9-17h7v7h-7Z"/>}
         <path fill={skin} d="M-10-8H10V1H13V6H10V9H7V12H-7V9H-10V6H-13V1H-10Z"/>
@@ -72,7 +85,7 @@ export function Station({index:i,meeting=false}:{index:number;meeting?:boolean})
         {i%3===1&&<path fill="#203c58" d="M-14 0v-9h3v-4h5v-2H6v2h5v4h3v9h-2v-8H9v-3H-9v3h-3v8ZM-15 0h4v7h-4ZM11 0h4v7h-4Z"/>}
         {i%4===3&&<path fill={hair} d="M-10 5h3v3h4v2h6V8h4V5h3v5H7v3H-7v-3h-3Z"/>}
       </g>
-    </g>
+    </g>}
     <path fill={outfit} d="M30 34h6v-3h16v3h6v12H30Z"/>
     <path fill="#f9dec0" d="M39 31h10v3h-3v2h-4v-2h-3Z"/>
     {meeting?<path fill="#f6b675" d="M26 42h36v9H26z"/>:<>

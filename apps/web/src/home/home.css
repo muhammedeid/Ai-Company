@@ -4,7 +4,7 @@
 /* The next step is spoken by the employee who owns it. */
 .home-lead {display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden}
 .home-scene {display:grid;align-content:space-between;overflow:hidden;min-height:236px}
-.home-scene .studio-wall {width:150%;max-width:none;margin-inline:-25%}
+.home-scene .studio-wall:not(.is-compact) {display:none}
 .home-scene .sprite {width:74%;margin-bottom:6px}
 .home-say {display:grid;gap:10px;align-content:center;justify-items:start;padding:clamp(18px,3vw,38px)}
 .home-say h2 {font-size:clamp(1.3rem,2.4vw,1.8rem);line-height:1.4;justify-self:stretch}
@@ -41,8 +41,10 @@
 @media(max-width:760px) {
   .home {gap:18px}
   .home-lead,.home-pair,.home-steps {grid-template-columns:minmax(0,1fr)}
-  .home-scene {min-height:0;height:138px;grid-template-columns:minmax(0,1fr)}
-  .home-scene .studio-wall {position:absolute;width:100%;margin:0}
+  /* Grows with the panel so the full wall is not cut at the bottom. */
+  .home-scene {min-height:0;height:clamp(138px,23vw,166px);grid-template-columns:minmax(0,1fr);align-content:end}
+  .home-scene .studio-wall.is-compact,.home-scene .studio-shelf {display:none}
+  .home-scene .studio-wall:not(.is-compact) {display:block;position:absolute}
   .home-scene .sprite {width:150px;align-self:end;justify-self:center}
   .home-say .primary {width:100%}
 }

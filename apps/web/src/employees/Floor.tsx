@@ -56,7 +56,7 @@ export function Floor({desks,t,service,locked,talk,models,launch,visit}:Props) {
               aria-controls="office-conversation" disabled={locked} title={name+' · '+title}
               data-testid={'floor-'+e.id} onClick={()=>pick(e.id)}>
               <span className="sprite">
-                <Station index={index}/>
+                <Station index={index} portrait={!!picture}/>
                 {picture&&<Face value={picture}/>}
               </span>
               <span className="station-label">
