@@ -167,7 +167,7 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 - Defect introduced on this branch: `office-portable.mjs --check` and `--setup` stopped because an edited App.tsx no longer matched their exact text. They now look for the connection itself, and a test runs both connection checks on the current source.
 - `npm start` runs without AI and now says so. `npm run start:all` starts Claude, Instinct and Antigravity together. An unknown launcher option prints usage.
 - On the owner's Windows computer at revision 7ebf973, one synthetic task ran with real Claude through the office routes: one page in 21 seconds and two approving reviews in 26 seconds, three requests in total. The delivery waits for owner acceptance and has not been opened in a browser.
-- One synthetic chat message each then succeeded on the same computer: Instinct in 27.6 seconds and Antigravity (gemini-4-hydrogen-medium) in 11.9 seconds. Neither has produced project files in this trial.
+- One synthetic chat message each then succeeded on the same computer: Instinct in 27.6 seconds and Antigravity (gemini-4-hydrogen-medium) in 11.9 seconds. File tasks followed later, see below.
 - The Instinct reply came close to the 30 second limit of the Office, so longer tasks would have failed. The limit is now 120 seconds (T027). A longer live Instinct task is not verified.
 
 ### Plan connection warning: T028
@@ -208,6 +208,17 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 - The 3D code is a separate file of about 147 KB compressed, loaded after Home opens.
 - Not verified: a physical phone and a real graphics card. Checks used software rendering.
 - The links about external tools are answered in [External tools](EXTERNAL-TOOLS.md).
+
+### Live file tasks from Instinct and Antigravity
+
+On 2026-12-23, with owner approval, each provider received one synthetic page task through the running Office on Windows. The Office made one request to each, with no retry, fallback or review.
+
+| Provider | Task | Time | Result |
+| --- | --- | --- | --- |
+| Instinct | Static coffee list | 28 seconds | One HTML file. Three items, right to left |
+| Antigravity, gemini-4-hydrogen-medium | Counter with two buttons | 23 seconds | One HTML file. Increase, reset and keyboard work |
+
+Both pages were opened in Chromium at 900 and 390 pixels. They had no script errors, outside requests or sideways scrolling. Each result is a single small sample, so it does not compare the providers. Larger tasks are not verified. Both deliveries still need two team reviews before the owner can accept them.
 
 ### Next
 
