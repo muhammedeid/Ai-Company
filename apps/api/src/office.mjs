@@ -164,6 +164,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   })
   await app.listen({ host:'127.0.0.1', port:4317 })
   process.stdout.write(origin + '\n')
+  if (!['CLAUDE','INSTINCT','AGY'].some(name => process.env['AI_COMPANY_ENABLE_' + name] === '1')) {
+    process.stdout.write('AI replies are off for this launch. To use Claude, Instinct and Antigravity, stop and run: npm run start:all\n')
+  }
   if (code) {
     const print = () => {
       process.stdout.write('One-time pairing code (5 minutes): ' + code + '\n')

@@ -615,6 +615,15 @@
       "after": [],
       "status": "done",
       "result": "Review preview on deliveries and mixed-direction text fixed. Full synthetic project trial, 339 tests and browser check pass; live AI not verified"
+    },
+    {
+      "id": "T026",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Repair the portable launcher check and add one command for all providers",
+      "after": [],
+      "status": "done",
+      "result": "Launcher check repaired with a regression test, one start command added. Tests and browser check pass; one live Claude task passed on Windows at 7ebf973"
     }
   ]
 }

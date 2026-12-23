@@ -15,6 +15,7 @@
     "build": "npm run build --workspaces",
     "project:ci": "node scripts/project-ci.mjs",
     "check:claude": "node scripts/check-claude.mjs",
+    "start:all": "npm run build --workspace apps/web && node scripts/office-portable.mjs --start --claude --instinct --agy=gemini-4-hydrogen-medium",
     "start:claude": "npm run build --workspace apps/web && node apps/api/src/office.mjs --claude",
     "start": "npm run build --workspace apps/web && node apps/api/src/office.mjs"
   },

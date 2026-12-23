@@ -29,9 +29,9 @@ Open http://127.0.0.1:4317 and enter the eight digits from the terminal. After a
 
 Do this only after the first part passes. Use a synthetic task. It uses your own subscription.
 
-1. Stop the office and run `npm run start:claude`.
-2. In **Settings** choose **Check connections**. Claude should show as signed in.
+1. Stop the office. `npm start` always runs without AI. Run `npm run start:all` for Claude, Instinct and Antigravity, or `npm run start:claude` for Claude only.
+2. In **Settings** choose **Check connections**. Each one should show as ready. Start the Instinct wrapper first if you use it. It forwards to a shared bot, so send it synthetic text only.
 3. Open a task room, preview the exact request, consent and send one request.
 4. In **Runs & deliveries** use the Economy preset with one task. Wait for the batch-ended message, then review the file before accepting it.
 
-A green automatic check does not replace this part. No live AI reply was tested on this branch.
+A green automatic check does not replace this part. One live Claude task passed on Windows. Instinct and Antigravity replies were not tested.

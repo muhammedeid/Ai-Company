@@ -21,7 +21,11 @@ for(const arg of args){
   if(arg.startsWith('--agy=')){
     process.env.AI_COMPANY_AGY_MODEL=arg.slice(6)
     process.env.AI_COMPANY_ENABLE_AGY='1'
-  }else if(!options.has(arg))throw Error('Unknown option')
+  }else if(!options.has(arg)){
+    console.error('Usage: node scripts/office-portable.mjs [--setup] [--check] [--start] [--claude] [--instinct] [--agy=MODEL]\n'+
+      'Saved choices: --save-profile FLAGS, then --profile --check or --profile --start')
+    process.exit(1)
+  }
 }
 const require=createRequire(path('apps/web/package.json'))
 function run(file,params=[],cwd=root){

@@ -101,6 +101,6 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
    </div>
    {value==='instinct'&&<p role="status">{t('لا ترسل معلومات خاصة للبوت المشترك.','Keep private information out of the shared bot.')}</p>}
    <BenchmarkHistory rows={history} t={t}/>
-   <small>{t('أمر التشغيل على السيرفر أو اللابتوب','Host launch command')} <code dir="ltr">node scripts/office-portable.mjs --start</code></small>
+   <small>{t('أمر التشغيل على السيرفر أو اللابتوب','Host launch command')} <code dir="ltr">npm run start:all</code></small>
  </section>
 }
