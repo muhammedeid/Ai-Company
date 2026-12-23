@@ -37,7 +37,7 @@ browser when they open its preview.
 ## How one project runs
 
 1. The owner writes the idea. The orchestrator asks at most three questions in
-   plain language, each with a recommended answer.
+   plain language, each with a recommended answer. [Smart planning](PLANNING.md) does this.
 2. The owner approves one mandate: project, goal, providers and a maximum number
    of requests. It covers nothing else, expires and can be stopped at any time.
 3. The orchestrator repeats: choose ready work, run it, check it, review it, then

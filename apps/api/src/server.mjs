@@ -5,6 +5,7 @@ import { registerBackup } from './backup.mjs'
 import { registerRooms } from './rooms.mjs'
 import { registerRuns } from './runs.mjs'
 import { registerPlanner } from './planner.mjs'
+import { clean as usable } from './artifacts.mjs'
 import { registerChat } from './chat.mjs'
 import { registerActivity } from './events/activity.mjs'
 import { registerProfiles } from './profiles/routes.mjs'
@@ -131,7 +132,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
   const batchBusy = registerRooms(app, { check, tag, sensitive, transport, key, executeClaude, readBuild, mandateOptions, uploadDelivery:githubTools.upload })
   registerGithub(app, { check, account:githubTools.account })
   registerRuns(app, { check, tag, sensitive, transport, key, executeClaude })
-  registerPlanner(app, { check, text, sensitive })
+  registerPlanner(app, { check, text, sensitive, transport, key, executeClaude })
   registerChat(app, { check, text, now, transport, key, sensitive })
   registerLocalModels(app, { check, safe:value => !sensitive(value) && !credentials.test(value) && !secrets.test(value) })
   registerProfiles(app, check, tag, sensitive)
@@ -175,14 +176,21 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
       return result
     },hooks))
   })
-  app.post('/v1/workspace/:id', (req,reply)=>{
+  app.post('/v1/workspace/:id', {bodyLimit:16384}, (req,reply)=>{
     const { id }=req.params
     const { action }=req.body??{}
     check(/^[a-z][a-z0-9-]{0,47}$/.test(id))
     check(['create','edit','archive','restore','assign'].includes(action))
     const details={}
     if(action==='create'||action==='edit'){
-      const body=fields(req.body,'action','name','brief','repo')
+      const {decisions,...rest}=req.body
+      const body=fields(rest,'action','name','brief','repo')
+      // Left out means unchanged. An empty list removes them.
+      if(decisions!==undefined){
+        check(action==='edit'&&Array.isArray(decisions)&&decisions.length<=8)
+        details.decisions=decisions.map(value=>text(value,460))
+        check(details.decisions.every(value=>usable(value,sensitive)))
+      }
       details.name=text(body.name,80)
       details.brief=text(body.brief,600)
       details.repo=body.repo.trim()
@@ -197,7 +205,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
       details.title=text(body.title,220)
       details.owner=text(body.owner,80)
     } else fields(req.body,'action')
-    check(!sensitive(JSON.stringify(details))&&Object.values(details).every(value=>!credentials.test(value)&&!secrets.test(value)))
+    check(!sensitive(JSON.stringify(details))&&Object.values(details).flat().every(value=>!credentials.test(value)&&!secrets.test(value)))
     return mutate(req,reply,hooks=>manageProject(id,action,details,hooks,check))
   })
   app.post('/v1/preview', req => ({ plan:charter(...draft(req.body),true) }))

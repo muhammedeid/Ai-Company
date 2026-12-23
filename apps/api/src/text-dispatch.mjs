@@ -3,7 +3,7 @@ import {executionFor} from './harness.mjs'
 // Dispatch one already authorized text request. No retries, fallback or shell access.
 export function textDispatcher({claude,antigravity,instinct,local}) {
   return async function requestText({provider,role,prompt,consent,recheck,artifactContext=false,
-    transport,key,executeClaude,preserveWhitespace=true,harness='auto'}) {
+    transport,key,executeClaude,preserveWhitespace=true,planning=false,harness='auto'}) {
     if (consent!==true || typeof recheck!=='function' || typeof prompt!=='string' ||
         !prompt.trim() || typeof provider!=='string' ||
         (role!==undefined && (typeof role!=='string'||!/^[-a-z0-9]+$/.test(role)))) {
@@ -19,7 +19,7 @@ export function textDispatcher({claude,antigravity,instinct,local}) {
     }
     if (plan.id==='claude-restricted') {
       recheck()
-      return claude({...request,modelId:provider},executeClaude)
+      return claude({...request,modelId:provider,...(planning?{planning}:{})},executeClaude)
     }
     if (plan.id==='antigravity-plan') {
       recheck()

@@ -55,10 +55,10 @@ function collectHandoff(task, rows, clean) {
   return {outcomes,omitted}
 }
 
-function instruction({ task, acceptance, brief, outcomes, room, staff }, { kind, target, text, reference }) {
+function instruction({ task, acceptance, brief, decisions, outcomes, room, staff }, { kind, target, text, reference }) {
   const { role, persona } = staff.get(target)
   const input = {
-    role, persona, brief, task:task.id, title:task.title, acceptance,
+    role, persona, brief, decisions, task:task.id, title:task.title, acceptance,
     ...(task.after.some(id=>!outcomes.some(row=>row.id===id)) ? {incompleteHandoff:true} : {}),
     lead:room.lead, outcomes, reference, question:text, historyOmitted:0, latestReplyMissing:false, recent:[]
   }
@@ -127,7 +127,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     const data = validate(board())
     const task = data.tasks.find(t => t.id === id)
     check(task,404)
-    const { brief, archived } = data.projects.find(p => p.id === task.project)
+    const { brief, decisions, archived } = data.projects.find(p => p.id === task.project)
     const staff = team()
     const providers = process.env.AI_COMPANY_ENABLE_INSTINCT === '1' ? ['instinct'] : []
     for (const modelId of ['sonnet','haiku','opus']) {
@@ -146,13 +146,13 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     const {outcomes} = handoff
     const start = {...startState(data,task,room,staff,archived),handoff}
     const acceptance = taskAcceptance(task)
-    const revision = tag([task, acceptance, brief, outcomes, archived, room, providers, Array.from(staff.values(),profile)])
+    const revision = tag([task, acceptance, brief, outcomes, archived, room, providers, Array.from(staff.values(),profile), ...(decisions ? [decisions] : [])])
     // Only suggest a configured route. The owner still selects and previews the request.
     const choice=start.reason==='ready'&&remaining>0 ? planSmart({...task,acceptance},providers,
       {shared:false,antigravity:Boolean(google),opus:false,claudeLimit:1},0) : null
     const suggestion=choice&&!choice.hold&&providers.includes(choice.provider)
       ? {provider:choice.provider,tier:choice.tier,policy:choice.policy} : null
-    return { task, acceptance, brief, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start, suggestion } }
+    return { task, acceptance, brief, decisions, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start, suggestion } }
   }
 
   const workerBusy=registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,readBuild,mandateOptions,uploadDelivery,occupied:()=>busy||checking})

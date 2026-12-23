@@ -72,14 +72,14 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
      if(best){select(best.project);enter(best.id)}},()=>{if(current)fail('index')})
    return ()=>{current=false}
  },[client,data,mode,roomId,activity.key])
- async function update(id:string,body:Record<string,string>){
+ async function update(id:string,body:Record<string,string|string[]>){
    if(busy||!client.manage)return
    wait(true);fail('')
    try{
      const result=await client.manage(id,body,data.boardTag)
      await refresh()
      if(body.action==='archive')changeProject(active.find(p=>p.id!==id)?.id??'')
-     else if(body.action==='assign'){pick(body.owner);enter(result.id);attach('');view('rooms')}
+     else if(body.action==='assign'){pick(String(body.owner));enter(result.id);attach('');view('rooms')}
      else {changeProject(id);if(body.action==='create')view('assign')}
    }catch(e){fail(e instanceof Error?e.message:'network')}
    finally{wait(false)}
@@ -115,7 +115,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
        const d=new FormData(e.currentTarget)
        const get=(k:string)=>String(d.get(k)??'').trim()
        if(mode==='assign')void update(project.id,{action:mode,title:get('title'),owner:get('owner')})
-       else void update(mode==='create'?get('id'):project.id,{action:mode,name:get('name'),brief:get('brief'),repo:get('repo')})
+       else void update(mode==='create'?get('id'):project.id,{action:mode,name:get('name'),brief:get('brief'),repo:get('repo'),...(mode==='edit'&&project.decisions?{decisions:get('decisions').split('\n').map(line=>line.trim()).filter(Boolean)}:{})})
      }}>
        <fieldset disabled={busy}>
        {mode==='assign'?<>
@@ -126,6 +126,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
          {mode==='create'&&<label>{t('معرّف بالإنجليزي','Project ID')}<input name="id" dir="ltr" data-testid="workspace-id" required pattern={'[a-z][a-z0-9\\x2d]{0,47}'} placeholder="ops-monitor"/></label>}
          <label>{t('اسم المشروع','Project name')}<input name="name" data-testid="workspace-name" dir="auto" required maxLength={80} defaultValue={mode==='edit'?label(project):''}/></label>
          <label>{t('ملخص ثابت للفريق','Shared project brief')}<input name="brief" data-testid="workspace-brief" dir="auto" required maxLength={600} defaultValue={mode==='edit'?project.brief:''}/></label>
+         {mode==='edit'&&project.decisions&&<label>{t('قرارات التخطيط، كل قرار في سطر','Planning decisions, one per line')}<textarea name="decisions" rows={6} data-testid="workspace-decisions-edit" dir="auto" maxLength={3600} defaultValue={project.decisions.join('\n')}/></label>}
          <label>{t('رابط المستودع بدون مفاتيح','Repository URL without credentials')}<input type="url" name="repo" data-testid="workspace-repo" dir="ltr" maxLength={500} defaultValue={mode==='edit'?project.repo??'':''}/></label>
        </>}
        <div className="hub-tools">
@@ -137,6 +138,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
    </article>:project&&<>
      <div className="hub-context">
        <div><h2><bdi>{label(project)}</bdi></h2><p><bdi>{project.brief}</bdi></p>
+         {project.decisions&&<details className="hub-decisions" data-testid="workspace-decisions"><summary>{t('قرارات التخطيط','Planning decisions')}</summary><ul>{project.decisions.map((d,i)=><li dir="auto" key={i}>{d}</li>)}</ul></details>}
          {project.repo&&/^https?:\/\//i.test(project.repo)&&<a href={project.repo} target="_blank" rel="noopener noreferrer" dir="ltr">{project.repo}</a>}</div>
        <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
        <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('+ تكليف','+ Assign task')}</button></div>

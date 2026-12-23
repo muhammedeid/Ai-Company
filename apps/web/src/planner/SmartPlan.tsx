@@ -1,0 +1,151 @@
+import {useState} from 'react'
+import type {PlanPreview,PlanRequest,PlanTask} from '../dashboard/client'
+import type {Translate} from '../dashboard/Projects'
+import type {Provider} from '../Providers'
+
+export type PlanModels={plan:string;review:string}
+export type PlanQuestion={question:string;why:string;options:string[];recommended:number}
+export type PlanSession={
+  phase:'idle'|'understanding'|'questions'|'planning'|'repairing'|'checking'|'improving'|'ready'|'failed'
+  limit:number; ticket:string; used:number; models:PlanModels; request:PlanRequest
+  summary:string; questions:PlanQuestion[]; answers:{question:string;answer:string}[]
+  failure:''|'provider'|'format'|'limit'; again:boolean
+  review?:'approved'|'improved'|'open'|'missing'; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
+  stack?:{choice:string;reason:string;alternative:string}; later?:string[]
+  requests?:number; owner?:{index:number;kind:string}[]; plan?:PlanPreview
+}
+export type PlanSessionService={
+  read():Promise<PlanSession>
+  start(body:PlanRequest&{models:PlanModels}):Promise<PlanSession>
+  answer(ticket:string,answers:string[]):Promise<PlanSession>
+  again(ticket:string):Promise<PlanSession>
+  drop(ticket:string):Promise<PlanSession>
+}
+
+const running=['understanding','planning','repairing','checking','improving']
+// Text follows the language of the plan. A line that starts with an English name must not flip.
+const dirOf=(s:PlanSession)=>s.request.lang==='ar'?'rtl':'ltr'
+export const isRunning=(s?:PlanSession)=>!!s&&running.includes(s.phase)
+
+export function modelName(id:string,t:Translate){
+  const claude={opus:'Claude Opus',sonnet:'Claude Sonnet',haiku:'Claude Haiku'}[id]
+  return claude??(id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?t('موديل محلي','Local model')+' '+id.split(':').slice(2).join(':'):id)
+}
+// The shared Instinct bot never receives an idea.
+export function planners(rows:Provider[]){
+  const of=(id:string)=>rows.find(r=>r.id===id&&r.enabled)?.models??[]
+  const claude=['opus','sonnet','haiku'].filter(m=>of('claude').includes(m))
+  return [...claude,...of('antigravity'),...of('local')]
+}
+const family=(id:string)=>id.includes(':')?id.split(':')[0]:'claude'
+// The reviewer comes from another provider when one is connected.
+export function suggestModels(list:string[]):PlanModels{
+  const plan=list[0]??''
+  return {plan,review:list.find(m=>family(m)!==family(plan))??list.find(m=>m!==plan)??plan}
+}
+
+export function PlanModelsForm({t,list,value,change,limit}:{t:Translate;list:string[];value:PlanModels;change:(v:PlanModels)=>void;limit:number}){
+  const pick=(key:keyof PlanModels,label:string)=><label>{label}
+    <select data-testid={'planner-model-'+key} value={value[key]} onChange={e=>change({...value,[key]:e.target.value})}>
+      {list.map(m=><option key={m} value={m}>{modelName(m,t)}</option>)}
+    </select></label>
+  return <>
+    <div className="plan-pair">
+      {pick('plan',t('مين يخطط','Who plans'))}
+      {pick('review',t('مين يراجع الخطة','Who checks the plan'))}
+    </div>
+    {family(value.plan)===family(value.review)&&<small>{t('الاتنين من نفس المزوّد. المراجعة أقوى لو من مزوّد تاني.','Both are from one provider. A check by another provider is stronger.')}</small>}
+    <small>{t('الحد الأقصى '+limit+' طلبات للفكرة دي.','At most '+limit+' requests for this idea.')}</small>
+  </>
+}
+
+export function PlanProgress({s,t,busy,again,stop,open}:{s:PlanSession;t:Translate;busy:boolean;again:()=>void;stop:()=>void;open:()=>void}){
+  const rows=[
+    {on:['understanding'],text:t('بيفهم الفكرة','Understands the idea'),by:s.models.plan},
+    {on:['planning','repairing'],text:t('بيختار التقنية ويقسّم المهام','Chooses the technology and splits the work'),by:s.models.plan},
+    {on:['checking'],text:t('مراجع مستقل بيراجع الخطة','An independent reviewer checks the plan'),by:s.models.review},
+    {on:['improving'],text:t('بيعدّل الخطة لو فيه ملاحظات','Improves the plan if the reviewer found something'),by:s.models.plan}
+  ]
+  const failed=s.phase==='failed'
+  const ready=s.phase==='ready'
+  const at=ready?rows.length:failed?(s.summary?1:0):rows.findIndex(r=>r.on.includes(s.phase))
+  const reasons={
+    provider:t('الـAI ما ردش. ممكن يكون مش مسجل دخول أو الحصة خلصت.','The AI did not answer. It may be signed out or out of quota.'),
+    format:t('الرد وصل بس ما ينفعش يتحول لخطة.','A reply arrived but could not be used as a plan.'),
+    limit:t('الطلبات اللي وافقت عليها خلصت. ابدأ من جديد لو عايز تكمل.','The requests you approved are used up. Start again to continue.'),'':''
+  }
+  return <article className="plan-form" data-testid="planner-progress" data-phase={s.phase}>
+    {s.summary&&<p dir={dirOf(s)}>{s.summary}</p>}
+    <ol className="plan-steps">{rows.map((r,i)=><li key={i} data-state={i<at?'done':i===at?failed?'failed':'now':'next'} aria-current={i===at?'step':undefined}>
+      <span><b>{r.text}</b><small>{modelName(r.by,t)}</small></span></li>)}</ol>
+    <p role="status">{ready?t('الخطة وصلت وبتتفتح.','The plan arrived and is opening.'):failed?reasons[s.failure]:t('ممكن ياخد كام دقيقة. تقدر تسيب الشاشة وترجع.','This can take a few minutes. You can leave this screen and come back.')}</p>
+    <div className="plan-actions">
+      <small>{t('الطلبات','Requests')} <bdi>{s.used} / {s.limit}</bdi></small>
+      {failed&&s.again&&<button type="button" className="primary" disabled={busy} data-testid="planner-again" onClick={again}>{t('جرّب الخطوة دي تاني','Try this step again')}</button>}
+      {ready&&<button type="button" className="primary" disabled={busy} data-testid="planner-open" onClick={open}>{t('افتح الخطة','Open the plan')}</button>}
+      <button type="button" disabled={busy} data-testid="planner-stop" onClick={stop}>{failed?t('ارجع للوصف','Back to the brief'):t('وقّف التخطيط','Stop planning')}</button>
+    </div>
+  </article>
+}
+
+export function PlanQuestions({s,t,busy,send,stop}:{s:PlanSession;t:Translate;busy:boolean;send:(answers:string[])=>void;stop:()=>void}){
+  const [picked,pick]=useState<number[]>(()=>s.questions.map(q=>q.recommended))
+  const [own,write]=useState<string[]>(()=>s.questions.map(()=>''))
+  const answers=s.questions.map((q,i)=>picked[i]===q.options.length?own[i].trim():q.options[picked[i]]??'')
+  return <div className="plan-stack" data-testid="planner-questions">
+    <div className="plan-note"><h3>{t('المنسق فهم الفكرة كده','How the orchestrator understood it')}</h3><p dir={dirOf(s)}>{s.summary}</p></div>
+    {s.questions.map((q,i)=><article className="plan-form" key={i}><fieldset className="plan-choice">
+      <legend dir={dirOf(s)}>{q.question}</legend>
+      {q.why&&<p dir={dirOf(s)}>{q.why}</p>}
+      {q.options.map((o,k)=><label className="plan-check" key={k}>
+        <input type="radio" name={'question-'+i} data-testid={'planner-answer-'+i+'-'+k} checked={picked[i]===k} onChange={()=>pick(picked.map((v,n)=>n===i?k:v))}/>
+        <span><bdi>{o}</bdi>{k===q.recommended&&<em>{t('المقترح','Suggested')}</em>}</span></label>)}
+      <label className="plan-check"><input type="radio" name={'question-'+i} data-testid={'planner-answer-'+i+'-own'} checked={picked[i]===q.options.length} onChange={()=>pick(picked.map((v,n)=>n===i?q.options.length:v))}/>
+        <span>{t('إجابة تانية','Another answer')}</span></label>
+      {picked[i]===q.options.length&&<input dir="auto" maxLength={160} aria-label={t('إجابتك','Your answer')} data-testid={'planner-own-'+i} value={own[i]}
+        onChange={e=>write(own.map((v,n)=>n===i?e.target.value:v))}/>}
+    </fieldset></article>)}
+    <div className="plan-actions">
+      <small>{t('الطلبات','Requests')} <bdi>{s.used} / {s.limit}</bdi></small>
+      <button type="button" disabled={busy} data-testid="planner-stop" onClick={stop}>{t('وقّف التخطيط','Stop planning')}</button>
+      <button type="button" className="primary" data-testid="planner-answers" disabled={busy||answers.some(a=>!a)} onClick={()=>send(answers)}>{t('كمّل بالإجابات دي','Continue with these answers')}</button>
+    </div>
+  </div>
+}
+
+// Cost and owner decisions describe the plan as it arrived, so they are hidden once a task changes.
+export function PlanSummary({s,t,tasks,busy,edited,again}:{s:PlanSession;t:Translate;tasks:PlanTask[];busy:boolean;edited:boolean;again:()=>void}){
+  const same=tasks.length===s.plan?.tasks.length&&tasks.every((x,i)=>['title','owner','acceptance'].every(k=>x[k as 'title']===s.plan?.tasks[i][k as 'title']))
+  const [sure,confirm]=useState(false)
+  const states={
+    approved:t('مراجع مستقل وافق على الخطة.','An independent reviewer approved the plan.'),
+    improved:s.verdict==='changes'?t('المراجع لقى ملاحظات، والخطة اتعدلت بعدها. النسخة المعدلة ما اتراجعتش تاني.','The reviewer found problems and the plan was changed. The new version was not checked again.'):
+      t('فحص المكتب لقى نقص، والخطة اتعدلت بعده. النسخة المعدلة ما اتراجعتش تاني.','The Office found a gap and the plan was changed. The new version was not checked again.'),
+    open:t('فيه ملاحظات على الخطة والتعديل ما وصلش. راجعها قبل ما تحفظ.','The plan has open findings and the improved version did not arrive. Read them before you save.'),
+    missing:t('مراجعة الخطة ما وصلتش. محدش راجعها غيرك.','The check of this plan did not arrive. Nobody else has reviewed it.')
+  }
+  const kinds:Record<string,string>={access:t('أمان وصلاحيات','security or access'),database:t('قاعدة بيانات','database'),operations:t('تشغيل أو نشر','operations'),
+    technology:t('اختيار تقنية','technology'),sensitive:t('أمان أو دفع أو بيانات خاصة','security, payments or private data')}
+  const good=s.review==='approved'||s.review==='improved'&&!s.open?.length
+  return <article className="plan-form plan-summary" data-testid="planner-summary">
+    <p dir={dirOf(s)}>{s.summary}</p>
+    <dl>
+      <div><dt>{t('التقنية','Technology')}</dt><dd dir={dirOf(s)}><b>{s.stack?.choice}</b></dd><dd dir={dirOf(s)}>{s.stack?.reason}</dd>
+        {s.stack?.alternative&&<dd dir={dirOf(s)}><small>{t('البديل:','Alternative:')} {s.stack.alternative}</small></dd>}</div>
+      {s.answers.length>0&&<div><dt>{t('إجاباتك','Your answers')}</dt>{s.answers.map((a,i)=><dd dir={dirOf(s)} key={i}>{a.question} <b>{a.answer}</b></dd>)}</div>}
+      {!!s.later?.length&&<div><dt>{t('مؤجل لنسخة تانية','Left for a later version')}</dt><dd><ul>{s.later.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></dd></div>}
+      {same&&<div><dt>{t('تكلفة التنفيذ','Cost to build')}</dt><dd>{t('حوالي '+s.requests+' طلب من غير تصليحات. التفويض الواحد حده 30.','About '+s.requests+' requests without corrections. One mandate allows 30.')}</dd></div>}
+      {same&&<div><dt>{t('هيرجع لقرارك','Comes back to you')}</dt>{s.owner?.length?s.owner.map(o=><dd key={o.index}>{t('مهمة','Task')} {o.index+1}: {kinds[o.kind]??kinds.sensitive}</dd>):
+        <dd>{s.unsaid&&<b>{t('إجاباتك فيها أمان أو دفع أو بيانات خاصة، ومفيش مهمة بتقول كده. ','Your answers mention security, payments or private data, and no task does. ')}</b>}{t('مفيش مهمة مكتوب فيها أمان أو صلاحيات أو بيانات خاصة. لو مهمة فيها حاجة منهم، اكتبها في معيار القبول.','No task mentions security, access or private data. If one involves them, say so in its acceptance criteria.')}</dd>}</div>}
+    </dl>
+    <div className="plan-verdict" data-good={good} data-testid="planner-review" data-review={s.review}>
+      <strong>{states[s.review??'missing']}</strong>
+      <small>{t('خطط:','Planned by')} {modelName(s.models.plan,t)}{s.review!=='missing'&&<>{t('، راجع:',', checked by')} {modelName(s.models.review,t)}</>}</small>
+      {!!s.open?.length&&<ul>{s.open.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul>}
+      {!(s.review==='open'&&s.verdict==='changes')&&!!s.findings?.length&&<details><summary>{t('ملاحظات المراجع','What the reviewer said')} ({s.findings.length})</summary><ul>{s.findings.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></details>}
+      {s.review!=='open'&&!!s.notes?.length&&<details><summary>{t('ملاحظات فحص المكتب','What the Office found')} ({s.notes.length})</summary><ul>{s.notes.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></details>}
+      {sure&&<p role="alert">{t('ده هيمسح التعديلات اللي عملتها في المهام. دوس تاني لو موافق.','This discards the changes you made to the tasks. Press again to continue.')}</p>}
+      {s.again&&<button type="button" disabled={busy} data-testid="planner-again" onClick={()=>edited&&!sure?confirm(true):again()}>{s.review==='missing'?t('اطلب المراجعة تاني','Request the check again'):t('اطلب التعديل تاني','Request the change again')}</button>}
+    </div>
+  </article>
+}

@@ -33,6 +33,10 @@ export function validate(data, staff = team(), config = company()) {
     if (p.archived !== undefined) requireThat(typeof p.archived === 'boolean','Invalid project state')
     if (p.name !== undefined) line(p.name,'Project name',80)
     if (p.repo !== undefined) line(p.repo,'Repository',500)
+    if (p.decisions !== undefined) {
+      requireThat(Array.isArray(p.decisions) && p.decisions.length > 0 && p.decisions.length <= 8,'Invalid project decisions')
+      for (const text of p.decisions) line(text,'Project decision',460)
+    }
   }
   let plannedRoutes
   const seen = new Map()
@@ -140,11 +144,11 @@ export function charter(project, template, brief, preview, hooks) {
   return preview ? build(board()) : edit(build, hooks)
 }
 
-export function commitPlan(project, brief, review) {
+export function commitPlan(project, brief, review, decisions = []) {
   return edit(data => {
     const tasks = review(data)
     requireThat(!data.projects.some(p => p.id === slug(project)), 'Project ID already used')
-    data.projects.push({ id:project, brief:line(brief,'Project brief',600) })
+    data.projects.push({ id:project, brief:line(brief,'Project brief',600), ...(decisions.length ? { decisions } : {}) })
     const ids = []
     for (const { owner, title, after, route, modelId, acceptance, reason } of tasks) {
       const task = add(data,project,owner,title,after.map(i => ids[i]))
@@ -181,6 +185,8 @@ export function manageProject(id,action,details,hooks,check) {
       }
       project.brief=details.brief
       project.name=details.name
+      if(details.decisions?.length)project.decisions=details.decisions
+      else if(details.decisions)delete project.decisions
       if(details.repo)project.repo=details.repo
       else delete project.repo
     }

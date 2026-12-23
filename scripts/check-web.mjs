@@ -482,6 +482,9 @@ async function check(child, { code, board, sample, set, add }) {
   await click('nav-planner')
   await viewport(320,640)
   await viewport(768,1024)
+  // With a connected AI the smart plan is suggested. This journey checks the split that needs none.
+  await wait('smart plan suggested','el("planner-ai")?.checked && !!el("planner-consent") && el("planner-preview").disabled')
+  await click('planner-quick')
   await fill('planner-id','shipping')
   await fill('planner-brief','Build a shipment tracking REST API and web dashboard with tests and a deployment plan')
   await viewport(1360)

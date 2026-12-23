@@ -1,7 +1,7 @@
 // Office Antigravity integration v1
 import type {WorkerService} from '../rooms/Worker'
 import type {RoomService,RoomPreview} from '../rooms/Room'
-export type Project={id:string;brief:string;name?:string;repo?:string;archived?:boolean}
+export type Project={id:string;brief:string;decisions?:string[];name?:string;repo?:string;archived?:boolean}
 export type Membership={id:string;participants:string[];lead:string}
 import type {RunService} from '../work/Run'
 import type {ActivityService, Activity, Batch} from '../work/activity'
@@ -26,6 +26,7 @@ export type RevisionPlan={changes:{task:Task;previous:Task|null}[];revision:stri
 import type {BackupService,BackupSummary} from '../settings/Backup'
 import type {ProviderService} from '../Providers'
 import type {LocalService,LocalModel,FoundModel} from '../settings/LocalModels'
+import type {PlanSession,PlanSessionService} from '../planner/SmartPlan'
 import type {GithubService} from '../settings/Github'
 export interface Client {
  github?:GithubService
@@ -36,11 +37,12 @@ export interface Client {
  reviewPlan?(id:string,approval:string,tag:string):Promise<RevisionPlan>
  rooms?:RoomService
  memberships?():Promise<Membership[]>
- manage?(id:string,body:Record<string,string>,tag:string):Promise<{id:string}>
+ manage?(id:string,body:Record<string,string|string[]>,tag:string):Promise<{id:string}>
  runs?:RunService
  planner?:{
    preview(body:PlanRequest):Promise<PlanPreview>
-   commit(body:PlanRequest & Pick<PlanPreview,'revision'|'tasks'> & {approved:true}):Promise<{id:string}>
+   commit(body:PlanRequest & Pick<PlanPreview,'revision'|'tasks'> & {approved:true;session?:string}):Promise<{id:string}>
+   session?:PlanSessionService
  }
  activity?:ActivityService
  profiles?:ProfileService
@@ -52,7 +54,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function transport<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(/^\/v1\/rooms\/[^/]+$/.test(path)&&(body as {provider?:string}|undefined)?.provider?.startsWith('local:')?620000:path==='/v1/local-models/test'?185000:path==='/v1/github'?30000:path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
+ const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(/^\/v1\/rooms\/[^/]+$/.test(path)&&(body as {provider?:string}|undefined)?.provider?.startsWith('local:')?620000:path==='/v1/local-models/test'?185000:path==='/v1/github'?30000:path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/')) && method==='POST' ? 145000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  // Another save holds the board for a moment. Distinguish it from a real conflict.
  if(r.status===409&&r.headers.has('Retry-After'))throw Error('locked')
@@ -131,6 +133,13 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
    },
    async commit(body){
      return (await request<{id:string}>('/v1/planner/commit',token,'POST',body)).data
+   },
+   session:{
+     async read(){return (await request<PlanSession>('/v1/planner/session',token)).data},
+     async start(body){return (await request<PlanSession>('/v1/planner/session',token,'POST',body)).data},
+     async answer(ticket,answers){return (await request<PlanSession>('/v1/planner/session/answer',token,'POST',{ticket,answers})).data},
+     async again(ticket){return (await request<PlanSession>('/v1/planner/session/again',token,'POST',{ticket})).data},
+     async drop(ticket){return (await request<PlanSession>('/v1/planner/session/drop',token,'POST',{ticket})).data}
    }
  },
  activity:{

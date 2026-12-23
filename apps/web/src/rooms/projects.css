@@ -46,3 +46,6 @@
 .hub-room {scroll-margin-top:84px}
 /* Reserve space while a room loads, so a phone can scroll to it at once. */
 @media(max-width:760px){.hub-room {min-height:85vh}}
+
+.hub-decisions summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}
+.hub-decisions ul{margin:0;padding-inline-start:20px;color:var(--ink)}

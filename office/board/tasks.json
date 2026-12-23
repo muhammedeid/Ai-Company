@@ -741,6 +741,14 @@
       "after": [],
       "status": "done",
       "result": "A test report is judged as a report, code next to it is not kept, and its acceptance checks cannot be dropped. 428 tests passed, the live stop was reproduced with stand-in replies and then finished, and a separate review approved. Not run with live providers."
+    },
+    {
+      "id": "T040",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Plan a project from its idea instead of keywords",
+      "after": [],
+      "status": "doing"
     }
   ]
 }

@@ -6,6 +6,7 @@ import {Icon} from '../dashboard/icons'
 import {suggestId} from '../home/summary.mjs'
 import type {Provider} from '../Providers'
 import {missing} from './connection.mjs'
+import {PlanModelsForm,PlanProgress,PlanQuestions,PlanSummary,isRunning,modelName,planners,suggestModels,type PlanModels,type PlanSession} from './SmartPlan'
 import './planner.css'
 
 type Props={
@@ -14,7 +15,7 @@ type Props={
   taken:string[]; template:()=>void
 }
 type Draft=Omit<PlanRequest,'lang'>
-type Review=PlanPreview & {request:PlanRequest; directory:Directory; providers?:Provider[]}
+type Review=PlanPreview & {request:PlanRequest; directory:Directory; providers?:Provider[]; session?:PlanSession}
 const initial:Draft={id:'',brief:'',strategy:'balanced',mode:'hybrid',ai:false,consent:false}
 const safeModel=(value:string)=>!value||(
   value.length<=100 && /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?: [A-Za-z0-9._:/-]+)*$/.test(value)
@@ -29,8 +30,31 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
   const [error,fail]=useState('')
   const [done,finish]=useState('')
   const [working,work]=useState(false)
+  const [session,follow]=useState<PlanSession>()
+  const [list,offer]=useState<string[]>([])
+  const [models,choose]=useState<PlanModels>({plan:'',review:''})
+  const [edited,edit]=useState(false)
+  const stopped=useRef('')
   const heading=useRef<HTMLHeadingElement>(null)
-  const phase=done?'done':review?'review':'draft'
+  const service=client.planner?.session
+  const smart=draft.ai&&!!service
+  const active=!done&&!review&&session&&session.phase!=='idle'?session:undefined
+  const phase=done?'done':review?'review':active?active.phase==='questions'?'questions':'working':'draft'
+  // An idea that is still being planned continues here after leaving the screen.
+  useEffect(()=>{
+    let live=true
+    void client.providers?.(false).then(({providers})=>{
+      const found=planners(providers)
+      if(live&&service&&found.length){offer(found);choose(suggestModels(found));write(old=>({...old,ai:true}))}
+    },()=>{})
+    void service?.read().then(s=>{if(live&&s.phase!=='idle')void receive(s)},()=>{})
+    return ()=>{live=false}
+  },[])
+  useEffect(()=>{
+    if(!service||!isRunning(session))return
+    const timer=setTimeout(()=>{void service.read().then(receive,()=>follow(old=>old&&{...old}))},1500)
+    return ()=>clearTimeout(timer)
+  },[session])
   useEffect(()=>{heading.current?.focus()},[phase])
   const strategies={
     economy:t('اقتصادي','Economy'),balanced:t('متوازن','Balanced'),
@@ -49,8 +73,10 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     '400':t('راجع الحقول والتبعيات وصيغة النموذج.','Check the fields, dependencies and model ID.'),
     '409':t('راجع معرّف المشروع وحدّث المعاينة.','Check the project ID and generate a fresh preview.'),
     '412':t('البيانات اتغيّرت. اعمل معاينة جديدة.','Data changed. Generate a new preview.'),
-    '502':t('ماوصلتش خطة صالحة من Claude. راجع تسجيل الدخول وإعدادات CLI أو جرّب التخطيط المحلي.','No valid plan from Claude. Check your CLI login and settings or try local planning.'),
-    '503':t('الخدمة غير متاحة. تقدر تجرّب التخطيط المحلي.','Service unavailable. Try local planning.')
+    moved:t('اللوحة اتغيّرت وإنت بتراجع. خطتك وتعديلاتك موجودة. وافق تاني واحفظ.','The board changed while you were reviewing. Your plan and edits are still here. Approve again and save.'),
+    replaced:t('الخطة اتغيّرت من نافذة تانية. دي النسخة الجديدة، راجعها قبل الحفظ.','The plan was changed in another window. This is the new version. Review it before saving.'),
+    lost:t('المكتب نسي جلسة التخطيط دي، غالبًا لأنه اتقفل. انسخ اللي محتاجه وابدأ التخطيط من جديد.','The Office no longer has this planning session, usually after a restart. Copy what you need and plan again.'),
+    '503':t('الخدمة غير متاحة. جرّب التقسيم السريع.','Service unavailable. Try the quick split.')
   }
   function change(patch:Partial<Draft>){
     fail('')
@@ -59,6 +85,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
   function revise(tasks:PlanTask[]){
     if(!review)return
     show({...review,tasks})
+    edit(true)
     approve(false)
     fail('')
   }
@@ -68,8 +95,57 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
       ...task,after:task.after.filter(i=>i!==index).map(i=>i>index?i-1:i)
     })))
   }
+  async function receive(next:PlanSession){
+    // A reply that was on its way when the owner stopped must not bring the session back.
+    if(next.ticket&&next.ticket===stopped.current)return
+    follow(next)
+    if(next.request){const {ai:_a,consent:_c,lang:_l,...old}=next.request;write(d=>({...d,...old,ai:true,consent:false}))}
+    if(next.phase!=='ready'||!next.plan||!client.profiles)return
+    try{
+      const directory=await client.profiles.list()
+      const providers=await client.providers?.(false).then(result=>result.providers,()=>undefined)
+      // Move tasks to connected models at once. The owner still sees and can change each one.
+      const fixes=providers&&next.request.mode!=='auto'?missing(next.plan.tasks,providers):[]
+      const tasks=next.plan.tasks.map((task,index)=>({...task,...fixes.find(row=>row.index===index)?.fix}))
+      if(next.ticket===stopped.current)return
+      edit(false)
+      show({...next.plan,tasks,directory,request:next.request,providers,session:next})
+      approve(false)
+    }catch(e){fail(e instanceof Error?e.message:'network')}
+  }
+  async function drive(action:()=>Promise<PlanSession|undefined>|undefined){
+    if(busy||working)return
+    work(true)
+    fail('')
+    try{const next=await action();if(next)await receive(next)}
+    catch(e){
+      fail(e instanceof Error?e.message:'network')
+      // The step may already have moved on.
+      await service?.read().then(receive,()=>{})
+    }
+    finally{work(false)}
+  }
+  function leave(){
+    if(busy||working)return
+    const ticket=session?.ticket
+    stopped.current=ticket??''
+    follow(undefined);show(undefined);approve(false);fail('')
+    if(ticket&&service)void drive(async()=>{
+      // Still running on the Office when the stop did not arrive, so it has to come back into view.
+      try{return await service.drop(ticket)}catch(e){stopped.current='';throw e}
+    })
+  }
+  function again(){
+    const ticket=session?.ticket
+    if(!ticket||!service)return
+    void drive(async()=>{const next=await service.again(ticket);show(undefined);return next})
+  }
   async function submit(){
     if(busy||working||done||review&&!approved||!review&&draft.ai&&!draft.consent)return
+    if(!review&&smart&&service){
+      const body={...draft,brief:draft.brief.trim(),lang:t('ar','en')==='ar'?'ar' as const:'en' as const,models}
+      return drive(()=>service.start(body))
+    }
     wait(true)
     work(true)
     fail('')
@@ -77,7 +153,8 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
       if(!client.planner||!client.profiles)throw Error('503')
       if(review) {
         const {request,revision,tasks}=review
-        const result=await client.planner.commit({...request,revision,tasks,approved:true})
+        const result=await client.planner.commit({...request,revision,tasks,approved:true,...(review.session?{session:review.session.ticket}:{})})
+        follow(undefined)
         finish(result.id)
         saved(result.id)
       } else {
@@ -88,7 +165,18 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
         const providers=await client.providers?.(false).then(result=>result.providers,()=>undefined)
         show({...plan,directory,request,providers})
       }
-    } catch(e) {fail(e instanceof Error?e.message:'network')}
+    } catch(e) {
+      const code=e instanceof Error?e.message:'network'
+      fail(code)
+      // The board moved on. Keep the paid plan and the edits, and ask for approval of the current state.
+      if(code==='412'&&review?.session&&service){
+        const next=await service.read().catch(()=>undefined)
+        if(next?.phase==='ready'&&next.plan&&next.ticket===review.session.ticket){show({...review,revision:next.plan.revision,session:next});fail('moved')}
+        // The plan was changed from another window, or the Office restarted and forgot it.
+        else if(next&&next.phase!=='idle'){show(undefined);void receive(next);fail('replaced')}
+        else if(next)fail('lost')
+      }
+    }
     finally {approve(false);write(old=>({...old,consent:false}));work(false);wait(false)}
   }
   const alert=error&&<div className="alert" role="alert" data-testid="planner-error">
@@ -109,9 +197,10 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
       <div>
         <small>{done?t('تم الاعتماد','Approved'):review?t('٠٢ / المراجعة','02 / Review'):t('٠١ / التخطيط','01 / Planning')}</small>
         <h2 tabIndex={-1} ref={heading}>{done?t('المشروع جاهز على اللوحة','Project added to the board'):
-          review?t('راجع المهام قبل الاعتماد','Review the assignments'):t('إيه هدف المشروع؟','What should the team deliver?')}</h2>
+          review?t('راجع المهام قبل الاعتماد','Review the assignments'):active?active.phase==='questions'?t('محتاج رأيك قبل ما أقسّم الشغل','A few answers before the work is split'):
+          active.phase==='failed'?t('التخطيط وقف','Planning stopped'):t('المنسق بيخطط لفكرتك','The orchestrator is planning your idea'):t('إيه هدف المشروع؟','What should the team deliver?')}</h2>
         <p>{done?t('المهام محفوظة. التنفيذ لسه ما بدأش.','Tasks are saved. Execution has not started.'):
-          review?<bdi>{review.request.brief}</bdi>:t('اكتب النتيجة المطلوبة وحدّد طريقة توزيع المهام. هتراجع الخطة قبل الحفظ.','Describe the outcome and choose how to assign the work. Review the plan before saving.')}</p>
+          review?<bdi>{review.request.brief}</bdi>:active?<bdi>{active.request.brief}</bdi>:t('اكتب النتيجة المطلوبة وحدّد طريقة توزيع المهام. هتراجع الخطة قبل الحفظ.','Describe the outcome and choose how to assign the work. Review the plan before saving.')}</p>
       </div>
     </div>
     {done?<article className="plan-actions" data-testid="planner-success" role="status">
@@ -119,7 +208,11 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
       <button onClick={()=>{finish('');show(undefined);write(fresh())}}>{t('خطة جديدة','Plan another project')}</button>
       <button className="primary" disabled={busy} data-testid="planner-first" onClick={()=>first(done)}>{t('فتح أول مهمة جاهزة','Open first ready task')}</button>
       <button disabled={busy} data-testid="planner-board" onClick={board}><Icon name="board"/>{t('فتح اللوحة','Open board')}</button>
-    </article>:<form autoComplete="off" onSubmit={e=>{e.preventDefault();void submit()}}>
+    </article>:active?<>
+      {alert}
+      {active.phase==='questions'?<PlanQuestions key={active.ticket} s={active} t={t} busy={busy||working} stop={leave} send={answers=>void drive(()=>service?.answer(active.ticket,answers))}/>:
+        <PlanProgress s={active} t={t} busy={busy||working} again={again} stop={leave} open={()=>void drive(async()=>service?.read())}/>}
+    </>:<form autoComplete="off" onSubmit={e=>{e.preventDefault();void submit()}}>
       <fieldset disabled={busy||working}>
         {!review?<article className="plan-form">
           <label>{t('وصف المشروع','Project brief')}
@@ -157,24 +250,34 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
             </label>
           </div>
           </details>
-          <div className="plan-note">
-            <label><input type="checkbox" data-testid="planner-ai" checked={draft.ai} onChange={e=>change({ai:e.target.checked})}/>
-              {t('استخدم Claude Sonnet للتخطيط','Plan with Claude Sonnet')}</label>
-            {draft.ai?<label><input type="checkbox" data-testid="planner-consent" checked={draft.consent} onChange={e=>change({consent:e.target.checked})}/>
-              {t('موافق على إرسال الوصف واللغة وتخصصات الفريق المتاحة مرة واحدة من حسابي. راجعت حدود الاستخدام وعطّلت الاستخدام الإضافي.','Send the brief, language and available role IDs once through my account. I checked the quota and disabled extra usage.')}</label>:
-              <p>{t('التخطيط محلي من غير اتصال بمزوّد.','Planning stays local. No provider calls.')}</p>}
-          </div>
+          <fieldset className="plan-choice plan-ways">
+            <legend>{t('طريقة التخطيط','How to plan')}</legend>
+            <label className="plan-check"><input type="radio" name="way" data-testid="planner-ai" disabled={!list.length} checked={smart} onChange={()=>change({ai:true})}/>
+              <span><b>{t('تخطيط ذكي','Smart plan')}</b><small>{list.length?t('المنسق يفهم الفكرة ويسألك لو محتاج، ويختار التقنية ويقسّم الشغل، ومراجع مستقل يراجع الخطة.',
+                'The orchestrator reads the idea, asks if it needs to, chooses the technology and splits the work. An independent reviewer checks the plan.'):
+                t('محتاج Claude أو Antigravity أو موديل محلي متصل. وصّله من الإعدادات.','Needs Claude, Antigravity or a local model. Connect one in Settings.')}</small></span></label>
+            <label className="plan-check"><input type="radio" name="way" data-testid="planner-quick" checked={!smart} onChange={()=>change({ai:false})}/>
+              <span><b>{t('تقسيم سريع من غير AI','Quick split without AI')}</b><small>{t('بيدوّر على كلمات في الوصف بس. بداية بسيطة محتاجة تعديل منك، ومفيش حاجة بتتبعت.','Only looks for words in the brief. A rough start that you adjust. Nothing is sent.')}</small></span></label>
+          </fieldset>
+          {smart&&<div className="plan-note">
+            <PlanModelsForm t={t} list={list} value={models} limit={session?.limit??6} change={value=>{choose(value);change({})}}/>
+            <label><input type="checkbox" data-testid="planner-consent" checked={draft.consent} onChange={e=>change({consent:e.target.checked})}/>
+              <span>{models.plan===models.review?
+                t('موافق أبعت الوصف وإجاباتي لـ'+modelName(models.plan,t)+' من حسابي في حدود العدد ده.','I agree to send the brief and my answers to '+modelName(models.plan,t)+' through my account, within this limit.'):
+                t('موافق أبعت الوصف وإجاباتي لـ'+modelName(models.plan,t)+' و'+modelName(models.review,t)+' من حسابي في حدود العدد ده.','I agree to send the brief and my answers to '+modelName(models.plan,t)+' and '+modelName(models.review,t)+' through my account, within this limit.')}</span></label>
+          </div>}
           {alert}
-          <button className="primary" data-testid="planner-preview" disabled={!draft.id||!draft.brief.trim()||draft.ai&&!draft.consent}>
-            {working?t('جاري إعداد الخطة…','Preparing plan…'):t('معاينة الخطة','Preview plan')}</button>
+          <button className="primary" data-testid="planner-preview" disabled={!draft.id||!draft.brief.trim()||smart&&!draft.consent}>
+            {working?t('جاري إعداد الخطة…','Preparing plan…'):smart?t('ابدأ التخطيط','Start planning'):t('معاينة الخطة','Preview plan')}</button>
           <button type="button" className="plan-template" data-testid="new-project" onClick={template}>{t('أو ابدأ من قالب ثابت','Or start from a fixed template')}</button>
         </article>:<>
           <div className="plan-actions">
             <strong><bdi>{review.request.id}</bdi> · {review.tasks.length} {t('مهام','tasks')}</strong>
             <span>{strategies[draft.strategy]} · {modes[draft.mode]}</span>
-            <button type="button" data-testid="planner-edit" onClick={()=>{show(undefined);approve(false);fail('')}}>
+            <button type="button" data-testid="planner-edit" onClick={()=>{if(review.session)leave();else{show(undefined);approve(false);fail('')}}}>
               {t('رجوع وحذف المعاينة','Discard preview and edit brief')}</button>
           </div>
+          {review.session&&<PlanSummary s={review.session} t={t} tasks={review.tasks} edited={edited} busy={busy||working} again={again}/>}
           {review.questions.length>0&&<div className="plan-note">
             <h3>{t('أسئلة للمراجعة','Questions to consider')}</h3>
             {review.questions.map((q,i)=><p dir="auto" key={i}>{q}</p>)}
@@ -187,7 +290,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
               t('تقدر تحفظ الخطة وتوصّل AI بعدين من الإعدادات.','You can save the plan and connect an AI later in Settings.')}</p>
             {repairable&&<button type="button" data-testid="planner-use-connected" onClick={useConnected}>{t('استخدم الموديلات المتصلة','Use connected models')}</button>}
           </div>}
-          {review.tasks.map((task,index)=><TaskEditor key={index} {...{task,index,t,locked}} defaults={draft.strategy==='custom'} directory={review.directory}
+          {review.tasks.map((task,index)=><TaskEditor key={index} compact={!!review.session} {...{task,index,t,locked}} defaults={draft.strategy==='custom'} directory={review.directory}
             tasks={review.tasks} remove={()=>remove(index)}
             edit={patch=>revise(review.tasks.map((row,i)=>index===i?{...row,...patch}:row))}/>)}
           {!locked&&review.tasks.length<16&&<button data-testid="planner-add" type="button" onClick={()=>revise([...review.tasks,
@@ -208,10 +311,10 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
 
 type EditorProps={
   t:Translate; task:PlanTask; index:number; tasks:PlanTask[]
-  directory:Directory; locked:boolean; defaults:boolean
+  directory:Directory; locked:boolean; defaults:boolean; compact:boolean
   edit:(patch:Partial<PlanTask>)=>void; remove:()=>void
 }
-function TaskEditor({task,index,t,tasks,directory,locked,defaults,edit,remove}:EditorProps){
+function TaskEditor({task,index,t,tasks,directory,locked,defaults,compact,edit,remove}:EditorProps){
   const {profiles,routes,models}=directory
   const owner=profiles.find(p=>p.id===task.owner)
   const fields={title:t('المهمة','Task'),acceptance:t('معيار القبول','Acceptance criteria'),reason:t('سبب الاختيار','Assignment rationale')}
@@ -221,7 +324,7 @@ function TaskEditor({task,index,t,tasks,directory,locked,defaults,edit,remove}:E
         value={task[key]} onChange={e=>edit({[key]:e.target.value})}/>
     </label>
   }
-  return <article className="plan-form" data-testid={'planner-task-'+index}>
+  const form=<>
     <div className="plan-actions">
       <strong>{t('مهمة','Task')} {String(index+1).padStart(2,'0')}</strong>
       {locked?<small>{t('توزيع تلقائي','Automatic assignment')}</small>:
@@ -263,5 +366,12 @@ function TaskEditor({task,index,t,tasks,directory,locked,defaults,edit,remove}:E
         <span>{i+1} · <bdi>{item.title}</bdi></span>
       </label>)}
     </fieldset>}
+  </>
+  // A smart plan is read first and edited only where needed. A new task opens for writing.
+  const [reading]=useState(compact&&!!task.title)
+  return <article className="plan-form" data-testid={'planner-task-'+index}>
+    {reading?<details className="plan-task"><summary><span><b><bdi>{index+1}</bdi>. <bdi>{task.title}</bdi></b>
+      <small>{owner?<bdi>{owner.name} · {owner.id}</bdi>:t('من غير موظف','No employee')}{task.after.length>0&&<> · {t('بعد مهمة','After task')} {task.after.map(n=>n+1).join(t('، ',', '))}</>}</small>
+      <span>{task.acceptance}</span></span><em>{t('تعديل','Edit')}</em></summary>{form}</details>:form}
   </article>
 }

@@ -18,27 +18,18 @@ test('planner reviews exact scope, assignment mode, consent and current board be
   const { registerPlanner } = await import(pathToFileURL(join(root,'apps/api/src/planner.mjs')).href)
   const { board } = await import(pathToFileURL(join(root,'scripts/workflow.mjs')).href)
   const handlers = {}
-  const app = { post(url,...args) { handlers[url] = args.at(-1) } }
+  const app = { get() {}, post(url,...args) { handlers[url] = args.at(-1) } }
   function check(ok,status = 400) {
     if (!ok) throw Error(String(status))
   }
-  let calls = 0
-  let output = '{}'
   registerPlanner(app,{
     check, sensitive:value => value.includes('private-value'),
     text(value,n) {
       check(typeof value === 'string' && value.trim() && value.length <= n)
       return value.trim()
-    },
-    complete:async ({ prompt,consent,modelId }) => {
-      calls++
-      assert.equal(consent,true)
-      assert.equal(modelId,'sonnet')
-      assert.ok(prompt.includes('A mobile app'))
-      return output
     }
   })
-  const preview = body => handlers['/v1/planner/preview']({ body })
+  const preview = async body => handlers['/v1/planner/preview']({ body })
   const commit = async body => handlers['/v1/planner/commit']({ body }, {
     code(status) { assert.equal(status,201); return this },
     send(result) { return result }
@@ -63,14 +54,10 @@ test('planner reviews exact scope, assignment mode, consent and current board be
   await assert.rejects(commit(assign),/400/)
   await assert.rejects(commit({ ...assign,tasks:[{ ...tasks[0],after:[0] }] }),/400/)
   await assert.rejects(commit({ ...assign,tasks:[{ ...tasks[0],modelId:'../bad' }] }),/400/)
-  await assert.rejects(preview({ ...input,ai:true }),/403/)
-  const ai = { ...input,ai:true,consent:true }
-  await assert.rejects(preview({ ...ai,brief:'private-value' }),/400/)
-  assert.equal(calls,0)
-  await assert.rejects(preview(ai),/502/)
-  output = JSON.stringify({ questions:['Who?'],tasks:tasks.map(({ route,modelId,...row }) => row) })
-  assert.equal((await preview(ai)).tasks.length,tasks.length)
-  assert.equal(calls,2)
+  // A plan from an AI needs its own session, so neither request can skip it.
+  await assert.rejects(preview({ ...input,ai:true,consent:true }),/400/)
+  await assert.rejects(commit({ ...request,ai:true,consent:true }),/412/)
+  await assert.rejects(preview({ ...input,brief:'private-value' }),/400/)
   assert.deepEqual(await commit(request),{ id:'demo' })
   const db = openStore()
   try {
@@ -81,7 +68,6 @@ test('planner reviews exact scope, assignment mode, consent and current board be
   assert.equal(board().tasks[0].acceptance,tasks[0].acceptance)
   assert.deepEqual(board().tasks[1].after,[board().tasks[0].id])
   await assert.rejects(commit(request),/412/)
-  assert.equal(calls,2)
 })
 
 test('long briefs end task titles on a whole word', async () => {
@@ -93,4 +79,14 @@ test('long briefs end task titles on a whole word', async () => {
     assert.ok(words.has(title.slice(0,-1).split(' ').at(-1)), title)
   }
   assert.ok(offline({ brief:'Short brief', lang:'en' }).tasks[0].title.endsWith('Short brief'))
+})
+
+test('the word based split gives code to a developer and keeps records in a service', async () => {
+  const { offline } = await import('../apps/api/src/planner.mjs')
+  const owners = (brief,lang='ar') => offline({ brief,lang }).tasks.map(t => t.owner)
+  assert.ok(owners('أداة سطر أوامر بلغة Python تقرا ملف لوج').includes('backend-developer'))
+  assert.ok(owners('A Telegram bot that reports outages','en').includes('backend-developer'))
+  const clinic = owners('نظام حجز عيادة: المريض يحجز والدكتور يشوف جدوله')
+  assert.ok(clinic.includes('backend-developer') && clinic.includes('frontend-developer'))
+  assert.ok(!owners('صفحة تحسب الـerror budget من عدد الطلبات').includes('backend-developer'))
 })

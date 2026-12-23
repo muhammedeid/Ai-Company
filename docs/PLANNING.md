@@ -1,0 +1,67 @@
+# Smart planning
+
+Status: built on 2026-12-23 and tested with stand-in replies only. No real model has
+planned a project this way yet.
+
+## What it does
+
+The owner writes an idea. The orchestrator turns it into tasks that the Office can
+really deliver, and an independent reviewer checks the plan before the owner sees it.
+
+1. **Understand.** One request returns a short summary and up to three questions. Each
+   question has options and a suggested answer. Questions about technology are not allowed,
+   because the planner decides that. A clear idea has no questions.
+2. **Plan.** The planner chooses the technology, with a reason and an alternative, and
+   splits the work. Every task has an owner role, acceptance criteria and the tasks whose
+   files it needs. What does not fit the first version is listed for later.
+3. **Office checks.** Without any AI, the Office checks roles, order, tests after code and
+   the number of requests that the plan will cost.
+4. **Independent check.** Another model reviews the plan, from another provider when one is
+   connected. Its findings go back to the planner once.
+5. **Save.** The owner reads the plan, can edit any task, and saves it. Nothing reaches the
+   board before that, and saving does not start any work.
+
+## Consent and limits
+
+- One consent names both models and covers one idea, with at most six requests. A normal
+  run uses three or four.
+- The shared Instinct bot is never offered for planning.
+- An unusable plan is repaired once. A provider failure stops the session. The owner decides
+  whether to try that step again.
+- The session is kept in the memory of the Office for a day. Leaving the screen is
+  fine. Restarting the Office loses an unsaved plan.
+- An improved plan is not checked a second time. The screen says so.
+
+## Agreed decisions
+
+Saving stores the technology, the owner's answers and what was left for later on the project.
+Every employee and reviewer of that project receives these lines. They are part of an
+approval: changing them pauses a mandate like a change of the brief does. The owner can
+edit or remove them in the project's edit form.
+
+## What the planner is told
+
+`apps/api/src/plan-rules.mjs` holds the facts, the prompts and the checks. The facts repeat real
+limits of the Office: size of one delivery, which files an employee sees, what the GitHub build
+can check, and which work waits for the owner. Update them when one of those limits changes.
+
+The list of tasks that come back to the owner uses the same rules as a mandate. It
+looks for words in the brief and the task, so a task that hides personal data behind a vague
+title can be missed. When the owner's answers mention a protected subject and no task does,
+the reviewer is told and the screen says so.
+
+## Quick split without AI
+
+This option looks for words in the brief and fills a fixed template. It is a rough start that
+sends nothing. It now gives tools and bots to a developer, and gives bookings and stock a service.
+
+## Measure
+
+`node scripts/plan-bench.mjs` scores the quick split on ten synthetic ideas. The expectations
+were written before any model was asked. On 2026-12-23 it met 36 of 49. A live run needs
+`--plan`, `--review`, `--ideas` and `--yes`, and the owner's approval for its requests. Live
+result: not verified. After the first count, three patterns that passed by accident were made
+stricter, still before any model was asked.
+
+The score covers roles, a few needed details, tests and size. It does not prove that a
+plan is good. Read the saved plans too.

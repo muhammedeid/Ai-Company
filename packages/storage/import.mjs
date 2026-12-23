@@ -2,7 +2,7 @@ import { company } from '../../scripts/common.mjs';
 import { team } from '../../scripts/team.mjs';
 import { validate } from '../../scripts/workflow.mjs';
 
-const extra = p => Object.fromEntries(['name','repo','archived'].filter(k=>Object.hasOwn(p,k)).map(k=>[k,p[k]]))
+const extra = p => Object.fromEntries(['name','repo','archived','decisions'].filter(k=>Object.hasOwn(p,k)).map(k=>[k,p[k]]))
 function assertShape(snapshot) {
   const checkKeys = (value, allowed, label) => {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
@@ -12,7 +12,7 @@ function assertShape(snapshot) {
   };
   checkKeys(snapshot, ['version', 'projects', 'tasks'], 'board');
   for (const project of snapshot.projects) {
-    checkKeys(project, ['id', 'template', 'brief','name','repo','archived'], 'project');
+    checkKeys(project, ['id', 'template', 'brief','name','repo','archived','decisions'], 'project');
     if (Object.hasOwn(project, 'template') &&
         (typeof project.template !== 'string' || !project.template.trim())) {
       throw new Error('Project template must be a nonempty string when present');

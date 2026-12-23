@@ -1,0 +1,273 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {cpSync,mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {path} from '../scripts/common.mjs'
+
+const brief='A clinic page where patients book a visit'
+const input={id:'clinic',brief,lang:'en',strategy:'balanced',mode:'hybrid',ai:true,consent:true}
+const models={plan:'opus',review:'agy:gemini-4-hydrogen-medium'}
+const question={question:'Who books?',why:'It decides the screens',options:['Patients','Reception'],recommended:1}
+const task=(owner,title,after=[])=>({title,owner,acceptance:'Booking 10:00 twice shows a clear message',reason:'Fits one delivery',after})
+const plan=(tasks=[task('backend-developer','Booking service'),task('frontend-developer','Booking screen',[0]),task('qa-engineer','Test booking',[0,1])])=>
+  JSON.stringify({stack:{choice:'Node.js 22 without packages',reason:'The build can test it',alternative:'.NET, more files'},tasks,later:['Monthly reports']})
+const approve='{"verdict":"approve","findings":[]}'
+
+async function office(t,replies){
+  const root=mkdtempSync(path('planning-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  for(const file of ['apps/api/src','scripts','office/company.json','office/agents','office/skills','office/routing.json'])cpSync(path(file),join(root,file),{recursive:true})
+  mkdirSync(join(root,'office/board'))
+  writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[],tasks:[]}))
+  const {registerPlanner}=await import(pathToFileURL(join(root,'apps/api/src/planner.mjs')).href)
+  const {board}=await import(pathToFileURL(join(root,'scripts/workflow.mjs')).href)
+  const handlers={},sent=[]
+  const app={get:(url,fn)=>{handlers['GET '+url]=fn},post:(url,...args)=>{handlers[url]=args.at(-1)}}
+  const check=(ok,status=400)=>{if(!ok)throw Error(String(status))}
+  registerPlanner(app,{check,sensitive:value=>value.includes('private-value'),models:()=>Object.values(models),
+    text(value,n){check(typeof value==='string'&&value.trim()&&value.length<=n);return value.trim()},
+    ask:async options=>{
+      options.recheck()
+      sent.push(options)
+      const reply=replies.shift()
+      const raw=typeof reply==='function'?await reply():reply
+      if(raw===undefined)throw Error('Provider down')
+      return raw
+    }})
+  const reply={code(){return this},send:value=>value}
+  const base='/v1/planner/session'
+  const post=async(url,body)=>handlers[url]({body},reply)
+  const read=()=>handlers['GET '+base]()
+  // Waits until the session stops working by itself.
+  const settled=async()=>{for(let i=0;i<200;i++){const v=read();if(!['understanding','planning','repairing','checking','improving'].includes(v.phase))return v;await new Promise(r=>setTimeout(r,2))}throw Error('Still working')}
+  return {root,post,read,settled,sent,board,replies,start:(extra={})=>post(base,{...input,models,...extra}),
+    act:(name,body={})=>post(base+'/'+name,{ticket:read().ticket,...body}),
+    commit:(view,extra={})=>post('/v1/planner/commit',{...view.request,revision:view.plan.revision,tasks:view.plan.tasks,approved:true,session:view.ticket,...extra})}
+}
+
+test('one consent takes an idea through questions, a plan and an independent check to the board',async t=>{
+  const o=await office(t,[async()=>{await new Promise(r=>setTimeout(r,20));return JSON.stringify({summary:'Bookings for a clinic',questions:[question]})},plan(),approve])
+  await assert.rejects(o.start({consent:false}),/403/)
+  await assert.rejects(o.start({models:{plan:'opus',review:'instinct'}}),/409/)
+  await assert.rejects(o.start({brief:'private-value'}),/400/)
+  assert.equal(o.sent.length,0)
+  assert.equal((await o.start()).phase,'understanding')
+  await assert.rejects(o.start(),/409/)
+  let v=await o.settled()
+  assert.equal(v.phase,'questions')
+  assert.deepEqual(v.questions,[question])
+  await assert.rejects(o.act('answer',{answers:[]}),/400/)
+  await assert.rejects(o.act('answer',{answers:['private-value']}),/400/)
+  await o.act('answer',{answers:['Reception only']})
+  v=await o.settled()
+  assert.deepEqual([v.phase,v.review,v.used,v.open],['ready','approved',3,[]])
+  assert.deepEqual(o.sent.map(x=>x.provider),['opus','opus',models.review])
+  assert.ok(o.sent[1].prompt.includes('Reception only')&&o.sent[2].prompt.includes('Booking service'))
+  assert.equal(v.plan.tasks[0].modelId,'instinct')
+  assert.equal(v.requests>=6,true)
+  assert.equal(o.board().projects.length,0)
+  await assert.rejects(o.commit(v,{session:undefined}),/412/)
+  await assert.rejects(o.commit(v,{brief:'Something else'}),/412/)
+  assert.deepEqual(await o.commit(v),{id:'clinic'})
+  const [project]=o.board().projects
+  assert.deepEqual(project.decisions,['Technology: Node.js 22 without packages','Who books? Reception only','Not in this version: Monthly reports'])
+  assert.equal(o.read().phase,'idle')
+})
+
+test('a clear idea skips the questions and findings improve the plan once',async t=>{
+  const better=plan([task('backend-developer','Booking service with a double booking rule'),task('frontend-developer','Booking screen',[0]),task('qa-engineer','Test booking',[0,1])])
+  const o=await office(t,['```json\n{"summary":"Bookings","questions":[]}\n```',plan(),'{"verdict":"changes","findings":["Task 1 lets two people book one time."]}',better])
+  await o.start()
+  const v=await o.settled()
+  assert.deepEqual([v.review,v.used,v.findings],['improved',4,['Task 1 lets two people book one time.']])
+  assert.match(v.plan.tasks[0].title,/double booking/)
+  assert.ok(o.sent[3].prompt.includes('two people book one time'))
+})
+
+test('the Office finds missing tests and an oversized plan without asking an AI',async t=>{
+  const {inspect,requests}=await import('../apps/api/src/plan-rules.mjs')
+  const untested={tasks:[task('backend-developer','Service'),task('technical-writer','Guide',[0])]}
+  assert.match(inspect(untested,brief,'en').join(),/No tester follows the code in task 1/)
+  const large={tasks:[...Array.from({length:11},(_,i)=>task('backend-developer','Part '+i)),task('qa-engineer','Test all',[...Array(11).keys()])]}
+  assert.equal(requests(large.tasks,brief),24)
+  assert.deepEqual(inspect(large,brief,'en'),[])
+  large.tasks[0].acceptance='Only signed-in staff with the right permissions see patients'
+  assert.match(inspect(large,brief,'en').join(),/at least 25 requests/)
+  assert.match(inspect({tasks:[task('software-architect','Choose the framework')]},brief,'en').join(),/already chosen/)
+  // An approval does not hide a problem that the Office can see.
+  const o=await office(t,['{"summary":"x","questions":[]}',JSON.stringify({...JSON.parse(plan()),...untested}),approve,plan()])
+  await o.start()
+  const v=await o.settled()
+  assert.deepEqual([v.review,v.open,v.findings],['improved',[],[]])
+  assert.match(v.notes.join(),/No tester/)
+  assert.match(o.sent[3].prompt,/No tester/)
+})
+
+test('an unusable plan is repaired once, and a second one stops with a choice for the owner',async t=>{
+  const o=await office(t,['{"summary":"x","questions":[]}',plan([task('backend-developer','A',[3]),task('qa-engineer','B')]),plan(),approve])
+  await o.start()
+  assert.equal((await o.settled()).review,'approved')
+  assert.match(o.sent[2].prompt,/could not be used: Task 1: "after"/)
+  await o.act('drop')
+  o.replies.push('{"summary":"x","questions":[]}','no','no')
+  await o.start()
+  let v=await o.settled()
+  assert.deepEqual([v.phase,v.failure,v.used,v.again],['failed','format',3,true])
+  o.replies.push(plan(),approve)
+  await o.act('again')
+  v=await o.settled()
+  assert.deepEqual([v.phase,v.review,v.used],['ready','approved',5])
+})
+
+test('a plan survives a check or an improvement that did not arrive',async t=>{
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(),undefined])
+  await o.start()
+  let v=await o.settled()
+  assert.deepEqual([v.phase,v.review,v.failure,v.again],['ready','missing','provider',true])
+  o.replies.push('{"verdict":"changes","findings":["Say what happens when a time is taken."]}','broken')
+  await o.act('again')
+  v=await o.settled()
+  assert.deepEqual([v.review,v.open,v.used],['open',['Say what happens when a time is taken.'],5])
+  assert.equal(v.plan.tasks.length,3)
+})
+
+test('the request limit holds and a dropped session ignores a late reply',async t=>{
+  const o=await office(t,[undefined])
+  await o.start()
+  for(let i=1;i<6;i++){await o.settled();await o.act('again')}
+  const v=await o.settled()
+  assert.deepEqual([v.used,v.phase,v.again,o.sent.length],[6,'failed',false,6])
+  await assert.rejects(o.act('again'),/409/)
+  let finish
+  o.replies.push(()=>new Promise(done=>{finish=done}))
+  await o.act('drop')
+  await o.start()
+  await o.act('drop')
+  finish('{"summary":"late","questions":[]}')
+  await new Promise(r=>setTimeout(r,10))
+  assert.equal(o.read().phase,'idle')
+  assert.equal(o.sent.length,7)
+})
+
+test('long or repeated answers from an AI are cut safely and never block the owner',async()=>{
+  const {readUnderstanding,readPlan,decisions}=await import('../apps/api/src/plan-rules.mjs')
+  const {questions}=readUnderstanding(JSON.stringify({summary:'s'.repeat(900),questions:[{question:'q\n'.repeat(300),why:'',options:['A','A','B'],recommended:2},{question:'One option',options:['A']},question,question]}))
+  assert.equal(questions.length,2)
+  assert.deepEqual([questions[0].options,questions[0].recommended,questions[0].question.length<=160],[['A','B'],1,true])
+  assert.throws(()=>readPlan(plan([task('backend-developer','x'.repeat(221)),task('qa-engineer','B')]),['backend-developer','qa-engineer']),/Task 1: title/)
+  assert.throws(()=>readPlan(plan([task('ceo','A'),task('qa-engineer','B')]),['qa-engineer']),/listed roles/)
+  const p=JSON.parse(plan())
+  p.later=Array(6).fill('l'.repeat(120))
+  for(const row of decisions({lang:'ar',answers:[{question:'q'.repeat(160),answer:'a'.repeat(160)}],plan:p}))assert.ok(row.length<=460)
+})
+
+test('what is saved can always be run: hidden marks are removed and credentials are refused',async t=>{
+  const {clean}=await import('../apps/api/src/artifacts.mjs')
+  const o=await office(t,[JSON.stringify({summary:'x',questions:[question]}),plan().replace('without packages','\\u202Bwithout packages'),approve])
+  await o.start()
+  await o.settled()
+  await assert.rejects(o.act('answer',{answers:['Authorization: Basic abc']}),/400/)
+  await o.act('answer',{answers:['\u202Bالاستقبال\u202C\nبس']})
+  const v=await o.settled()
+  assert.equal(v.answers[0].answer,'الاستقبال بس')
+  await o.commit(v)
+  for(const row of o.board().projects[0].decisions)assert.ok(clean(row,()=>false),row)
+  // A plan with a header example is written again instead of stopping the project later.
+  o.replies.push('{"summary":"x","questions":[]}',plan([task('backend-developer','Accept Authorization: Bearer abc'),task('qa-engineer','B',[0])]),plan(),approve)
+  await o.start({id:'second'})
+  assert.equal((await o.settled()).used,4)
+  assert.match(o.sent.at(-2).prompt,/looks like a credential/)
+})
+
+test('a window with an earlier plan cannot save it next to newer decisions',async t=>{
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(),undefined])
+  await o.start()
+  const first=await o.settled()
+  o.replies.push('{"verdict":"changes","findings":["Use .NET."]}',plan().replace('Node.js 22 without packages','.NET 9'))
+  await o.act('again')
+  const second=await o.settled()
+  assert.equal(second.stack.choice,'.NET 9')
+  await assert.rejects(o.commit(first),/412/)
+  await o.commit(second)
+  assert.match(o.board().projects[0].decisions[0],/NET 9/)
+})
+
+test('a role suspended during planning keeps the plan readable, and unsaid risks are named',async t=>{
+  const o=await office(t,[JSON.stringify({summary:'x',questions:[question]}),plan(),approve])
+  await o.start()
+  await o.settled()
+  await o.act('answer',{answers:['Patients sign in and see their medical records']})
+  let v=await o.settled()
+  assert.deepEqual([v.unsaid,v.owner],[true,[]])
+  assert.match(o.sent[2].prompt,/no task does/)
+  const {profile,team}=await import(pathToFileURL(join(o.root,'scripts/team.mjs')).href)
+  const {allowed,...saved}=profile(team().get('frontend-developer'))
+  mkdirSync(join(o.root,'office/memory/private'),{recursive:true})
+  writeFileSync(join(o.root,'office/memory/private/profiles.json'),JSON.stringify({'frontend-developer':{...saved,active:false}}))
+  assert.equal(team().get('frontend-developer').active,false)
+  v=o.read()
+  assert.equal(v.plan.tasks[1].owner,'project-manager')
+})
+
+test('through the real API, decisions reach the employee, can be edited and survive a backup check',async t=>{
+  const root=mkdtempSync(path('plan-api-')),env={...process.env}
+  let api
+  t.after(async()=>{process.env=env;try{await api?.close()}finally{rmSync(root,{recursive:true,force:true})}})
+  for(const file of ['apps/api/src','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills'])cpSync(path(file),join(root,file),{recursive:true})
+  mkdirSync(join(root,'office/board'))
+  writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[],tasks:[]}))
+  const file=join(root,process.platform==='win32'?'claude.exe':'claude')
+  writeFileSync(file,'')
+  Object.assign(process.env,{AI_COMPANY_CLAUDE_PATH:file,AI_COMPANY_ENABLE_CLAUDE:'1'})
+  const {initializeWorkspace}=await import(pathToFileURL(join(root,'scripts/workflow.mjs')).href)
+  initializeWorkspace()
+  const token='a1'.repeat(32),limits=[],used=[]
+  const replies=['{"summary":"x","questions":[]}',plan(),approve]
+  const {buildApi}=await import(pathToFileURL(join(root,'apps/api/src/server.mjs')).href)
+  api=buildApi({token,executeClaude:async(_,args,opts)=>{
+    if(args[0]==='auth')return {loggedIn:true,authMethod:'claude.ai'}
+    limits.push(opts.timeout);used.push(args[args.indexOf('--model')+1])
+    return {type:'result',subtype:'success',is_error:false,result:replies.shift()}
+  }})
+  const call=(method,url,payload,tag)=>api.inject({method,url:'/v1/'+url,payload,headers:{host:'127.0.0.1:4317',authorization:'Bearer '+token,...(tag?{'if-match':tag}:{})}})
+  assert.equal((await call('POST','planner/session',{...input,models:{plan:'opus',review:'instinct'}})).statusCode,409)
+  assert.equal((await call('POST','planner/session',{...input,models:{plan:'opus',review:'sonnet'}})).statusCode,202)
+  let v
+  for(let i=0;i<200;i++){v=(await call('GET','planner/session')).json();if(v.phase==='ready')break;await new Promise(r=>setTimeout(r,5))}
+  assert.deepEqual([v.phase,v.review,used],['ready','approved',['opus','opus','sonnet']])
+  assert.deepEqual(limits,[180000,180000,180000])
+  const tasks=v.plan.tasks.map(x=>({...x,route:'claude-standard',modelId:'sonnet'}))
+  assert.equal((await call('POST','planner/commit',{...v.request,revision:v.plan.revision,tasks,approved:true,session:v.ticket})).statusCode,201)
+  const options={model:'sonnet',limit:1,reuse:false,drafts:false}
+  const seen=async()=>{
+    const r=await call('POST','worker/clinic/preview',options)
+    assert.equal(r.statusCode,200,r.body)
+    return JSON.parse(r.json().queue[0].payload).decisions
+  }
+  assert.equal((await seen())[0],'Technology: Node.js 22 without packages')
+  const edit=async extra=>call('POST','workspace/clinic',{action:'edit',name:'Clinic',brief,repo:'',...extra},(await call('GET','board')).headers.etag)
+  assert.equal((await edit({decisions:['Authorization: x']})).statusCode,400)
+  assert.equal((await edit({})).statusCode,200)
+  assert.equal((await seen()).length,2)
+  assert.equal((await edit({decisions:Array(8).fill('قرار '.repeat(90).trim())})).statusCode,200)
+  const backup=(await call('GET','backup')).json()
+  assert.equal((await call('POST','backup/verify',backup)).json().projects,1)
+  assert.equal((await edit({decisions:[]})).statusCode,200)
+  assert.equal(await seen(),undefined)
+})
+
+test('quoted credentials are caught, and an approval with a remark is not called a finding',async t=>{
+  const quoted=[task('backend-developer','Return {"token": "abc"}'),task('qa-engineer','B',[0])]
+  const untested=[task('backend-developer','A'),task('frontend-developer','C',[0])]
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(quoted),plan(untested),'{"verdict":"approve","findings":["Name the port."]}',undefined])
+  await o.start({brief:'\u202B'+brief+'\u202C'})
+  const v=await o.settled()
+  assert.match(o.sent[2].prompt,/looks like a credential/)
+  assert.equal(v.request.brief,brief)
+  assert.deepEqual([v.review,v.verdict,v.findings],['open','approve',['Name the port.']])
+  assert.match(v.open.join(),/No tester/)
+  assert.ok(!v.open.includes('Name the port.'))
+  await o.commit(v)
+  assert.equal(o.board().projects[0].brief,brief)
+})
