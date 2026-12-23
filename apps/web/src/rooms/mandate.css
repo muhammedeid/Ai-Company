@@ -40,3 +40,8 @@
 .mandate-repo span{color:var(--muted);flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis}
 .mandate-repo input{flex:1 1 auto;min-width:0;width:100%;min-height:44px}
 .mandate-hub .mandate-form{margin-bottom:10px}
+.mandate-tests ol{margin:4px 0;padding-inline-start:24px;overflow-wrap:anywhere}
+.mandate-tests li+li{margin-top:6px}
+.mandate-tests b{color:var(--accent);font-weight:600}
+.mandate-tests li[data-failed=true] b{color:var(--warn)}
+.mandate-tests small{display:block;color:var(--muted)}

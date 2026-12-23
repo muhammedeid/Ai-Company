@@ -2,6 +2,7 @@
 // and never becomes a prompt, board title, file path or executable instruction.
 const rules = [
   // Printed by scripts/delivery-gate/verify.mjs after it opens the page in a browser.
+  [/OFFICE_CHECK acceptance \d/,'acceptance','frontend-developer','The page does not do what an acceptance check expects. Compare it with the acceptance criteria.'],
   [/OFFICE_CHECK page-syntax\b/,'page-syntax','frontend-developer','A JavaScript file does not parse. Complete the file and check its brackets and quotes.'],
   [/OFFICE_CHECK page-missing\b/,'page-missing','frontend-developer','The page asks for a style, script, image or font file that is not in the delivery. Correct the path or add the file.'],
   [/OFFICE_CHECK page-error\b/,'page-error','frontend-developer','The page throws a JavaScript error while it loads. Handle missing data and failed requests.'],
@@ -42,6 +43,9 @@ export function diagnose(log) {
         result = {code,owner,finding}
       }
     }
+    // Numbers only. The Office looks up the matching checks in its own record.
+    const failed=[...new Set([...text.matchAll(/OFFICE_CHECK acceptance (\d{1,2})\b/g)].map(m=>Number(m[1])))].slice(0,12)
+    if (failed.length&&/^(acceptance|page-\w+)$/.test(result?.code)) result.checks=failed
     if (result) return result
     if (/SqlLocalDB|LocalDB instance/i.test(text))
       return {code:'localdb-runner',owner:'devops-engineer',finding:'Verify LocalDB installation and instance startup on the isolated runner.'}

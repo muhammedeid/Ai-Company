@@ -68,7 +68,8 @@ browser when they open its preview.
    files. Code without a passed build waits for the owner. On 2026-12-23 a first live
    project ran this way: private repository created, build passed on the first upload
    and code accepted. Returning a failed build to its author, and approving each upload,
-   were tested only with a stand-in GitHub.
+   were tested only with a stand-in GitHub. The acceptance checks below were added after a second live
+   project, because its builds only opened the page. They are tested with stand-in replies.
 3. **Learn.** Use accepted, revised and failed work to choose the provider for each
    kind of task.
 
@@ -120,7 +121,7 @@ can change both while it is valid. Nothing is uploaded before that.
   deploys or opens a pull request.
 - Each upload includes the build check from `scripts/delivery-gate`. It builds and tests npm
   and .NET projects, checks that Python and plain JavaScript parse, and opens HTML pages in
-  Chrome at 390px and 1280px. A pass does not prove behaviour that has no test. The check
+  Chrome at 390px and 1280px. A pass does not prove behaviour that has no check. The check
   trusts a package's own build script to compile its TypeScript, JSX, Vue and Sass files.
 - The check fails when a delivered code file is not reached by any of these. A delivery with
   other code, such as SQL or shell scripts, is not uploaded automatically and waits for the owner.
@@ -131,6 +132,29 @@ can change both while it is valid. Nothing is uploaded before that.
   that exact revision, even in automatic mode. This is recognised by words in the task, such as
   login, roles, salaries or payments, so a vague title can be missed. Review the task list first.
 - Builds in a private repository use the account's GitHub Actions minutes.
+
+## Acceptance checks
+
+When a project has an HTML page and GitHub is connected, the tester's report also holds up to
+12 checks: type a value, click, and what the page must show or must not show. For example:
+type 99.9 and expect 43.2. The build runs them in a real browser on every reviewed revision.
+
+- The tester writes them from the acceptance criteria. An independent reviewer reads them
+  before they run and asks for changes when a measurable criterion has no check.
+- They are data with four fixed actions and ids from the delivered page, not code. The Office
+  drops a check that names an unknown page or id. `apps/api/src/acceptance.mjs` holds the rules.
+- They run after the tester's report is approved, as a second upload of the same files with
+  `ci/acceptance.json`. A new revision is opened first, then tested again.
+- Code is accepted only after they pass. A failed check goes back to the developer in the
+  tester's words. The build log only names its number. After two revisions the owner decides,
+  and can also say that the check itself is wrong, which returns it to the tester.
+- Running them uses no AI request. A correction and its reviews do.
+- Numbers match as whole values, so 43.2 is not found in 43.25. Arabic and English digits are equal.
+- When the owner approves each upload, one approval covers a revision and its exact checks.
+- If recorded checks could not run on a revision, for example because the owner accepted an open
+  defect, the code waits for the owner. The card lists the checks that did not run.
+- They do not judge looks or cover a project that needs a server or a build step. If the
+  tester lists none, the task card says that the build only opened the page.
 
 ## Page preview
 

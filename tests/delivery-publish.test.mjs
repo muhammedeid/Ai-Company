@@ -62,6 +62,8 @@ test('the uploaded commit satisfies the build evidence check',()=>{
   const files=[['web/index.html',blob('<p>1</p>')]]
   assert.equal(inspect({manifest:delivery.manifest,slug:'me/lunch',files},5,get,()=>'').status,'passed')
   assert.throws(()=>inspect({manifest:delivery.manifest,slug:'me/lunch',files:[['web/index.html',blob('other')]]},5,get,()=>''),/mismatch/)
+  // The checks are part of the evidence too: an emptied list on GitHub is not a pass.
+  assert.throws(()=>inspect({manifest:delivery.manifest,slug:'me/lunch',files:[...files,['ci/acceptance.json',blob('[1]')]]},5,get,()=>''),/mismatch/)
 })
 
 test('uploads refuse public, foreign, missing or edited repositories without writing',()=>{
@@ -117,6 +119,40 @@ test('the build check opens pages and names what is wrong',{skip:!chrome&&'No br
     assert.equal(verify({'package.json':build,'web/view.js':'export default ()=><p>Hi</p>'})[0],0)
     assert.deepEqual(verify({'web/a.js':'let a','web/b.sql':'select 1'}),[1,'not-covered'])
     assert.equal(verify({'web/a.js':'import x from "./b.js"\nexport default x'})[0],0)
+  }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('acceptance checks use the page like a person and compare whole numbers',{skip:!chrome&&'No browser'},()=>{
+  const root=mkdtempSync(join(tmpdir(),'gate-'))
+  const page=`<!doctype html><html dir="rtl"><body><h1>SLO</h1><input id="slo" type="number" step="any">
+    <select id="days"><option value="30">٣٠ يوم</option><option value="7">٧ أيام</option></select><button id="go">Go</button><p id="out"></p><p id="err" hidden></p><script>
+    const $=i=>document.getElementById(i)
+    $('go').onclick=()=>setTimeout(()=>{const v=$('slo').value,bad=v===''||v<0||v>100
+      if(v==='150')alert('Too high')
+      $('err').hidden=!bad;$('err').textContent='From 0 to 100';$('out').textContent=bad?'':((100-v)/100*$('days').value*1440).toFixed(1).replace(/\\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]).replace('.','٫')+' دقيقة'},150)
+    </script></body></html>`
+  const type=(id,text)=>({do:'type',id,text}),go={do:'click',id:'go'},shows=(id,text)=>({do:'shows',id,text}),lacks=(id,text)=>({do:'lacks',id,text})
+  const checks=[[type('slo','99.9'),go,shows('out','43.2'),lacks('err','100')],
+    [type('slo','99.9'),type('days','7'),go,shows('out','10.1 دقيقة')],
+    [type('slo','150'),go,shows('err','100'),lacks('out','دقيقة')],
+    [type('slo',''),go,shows('err','100')],
+    // Every check below must fail.
+    [type('slo','99.9'),go,shows('out','3.2')],[type('slo','99.9'),go,shows('out','43')],
+    [{do:'click',id:'gone'},shows('out','1')],[{do:'other',id:'out'}],[lacks('gone','x')]].map(steps=>({page:'web/slo.html',about:'x',steps}))
+  try{
+    mkdirSync(join(root,'web'));mkdirSync(join(root,'ci'))
+    writeFileSync(join(root,'web/slo.html'),page)
+    writeFileSync(join(root,'ci/acceptance.json'),JSON.stringify(checks))
+    const started=Date.now()
+    const r=spawnSync(process.execPath,[path('scripts/delivery-gate/verify.mjs'),root],{encoding:'utf8',timeout:60000})
+    assert.equal(r.status,1)
+    assert.deepEqual(diagnose(r.stdout+r.stderr).checks,[5,6,7,8,9],r.stdout+r.stderr)
+    assert.ok(Date.now()-started<14000,'A spare time limit kept the check running')
+    // A page that is not there is a failed check, and a broken list never counts as a pass.
+    writeFileSync(join(root,'ci/acceptance.json'),JSON.stringify([{...checks[0],page:'web/none.html'}]))
+    assert.deepEqual(diagnose(spawnSync(process.execPath,[path('scripts/delivery-gate/verify.mjs'),root],{encoding:'utf8',timeout:60000}).stderr).checks,[1])
+    writeFileSync(join(root,'ci/acceptance.json'),'{broken')
+    assert.equal(spawnSync(process.execPath,[path('scripts/delivery-gate/verify.mjs'),root],{encoding:'utf8',timeout:60000}).status,1)
   }finally{rmSync(root,{recursive:true,force:true})}
 })
 

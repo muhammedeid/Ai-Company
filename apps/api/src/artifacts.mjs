@@ -72,7 +72,7 @@ export function parseFiles(raw,canWrite,sensitive,testing=false){
     ensure(![...names].some(n=>key===n||key.startsWith(n+'/')||n.startsWith(key+'/')),'duplicate')
     names.add(key)
   }
-  return {...notes,...(testing&&obj.defects!==undefined?{defects:defectList(obj.defects,sensitive)}:{}),files:obj.files}
+  return {...notes,...(testing&&obj.defects!==undefined?{defects:defectList(obj.defects,sensitive)}:{}),...(testing&&obj.checks!==undefined?{checks:obj.checks}:{}),files:obj.files}
 }
 
 // Never accept a directory from the request, follow a link/junction or replace a file.

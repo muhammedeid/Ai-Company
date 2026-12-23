@@ -4,6 +4,7 @@ import {read,requireThat as check} from './common.mjs'
 import {board,reviseTasks} from './workflow.mjs'
 import {gh,github} from './project-ci.mjs'
 import {blob,snapshot} from './delivery-ci.mjs'
+import {checksFile,checksKey} from '../apps/api/src/acceptance.mjs'
 import {readOutput} from '../apps/api/src/artifacts.mjs'
 
 // Uploads one reviewed delivery to the project's own private repository, on its default branch.
@@ -32,6 +33,11 @@ export function prepare(id,task,folder,name,account,safe){
     refuse(safe(content),'unsafe')
     files[file.path]=content
   })
+  // Written every time, so an earlier task's checks never run against this delivery.
+  files['ci/acceptance.json']=checksFile(entry.tests)
+  refuse(safe(files['ci/acceptance.json']),'unsafe')
+  delete manifest.checks
+  if(entry.tests?.length)manifest.checks=checksKey(entry.tests)
   return {task:t.id,repo,slug,account,linked:!!linked,manifest,files}
 }
 
@@ -86,6 +92,9 @@ export function link(id,task,input,verify=()=>{}){
     check(manifest.digest===input.manifest.digest,'Delivery changed during upload')
     data.projects.find(p=>p.id===id).repo=input.repo
     if(t.ci?.repo!==input.slug)t.ci={repo:input.slug,status:'pending'}
+    // Other checks make a new commit, so the earlier result no longer describes this upload.
+    const {upload='',repo,run,attempt,followup,failure,resolvedCode}=t.ci,checks=input.manifest.checks??''
+    if(upload!==checks)t.ci={repo,run,attempt,followup,resolvedCode:failure?.code??resolvedCode,status:'pending',...(checks?{upload:checks}:{})}
   },{before(){},after(){}})
 }
 

@@ -9,6 +9,7 @@ import child from 'node:child_process'
 import {syncBuiltinESMExports} from 'node:module'
 import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
+import {checksKey} from '../apps/api/src/acceptance.mjs'
 import {assess,reserved} from '../apps/api/src/mandate.mjs'
 
 const doc=(role)=>({summary:'Draft from '+role,files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nVersion 1'}]})
@@ -549,7 +550,7 @@ test('automatic upload builds each code revision, returns a failed build and acc
   assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
   assert.equal(uploads.length,2)
   assert.equal(uploads[0].slug,'example/team-lunch')
-  assert.deepEqual(Object.keys(uploads[0].files).sort(),['.github/workflows/delivery-check.yml','ci/verify.mjs','web/page.html'])
+  assert.deepEqual(Object.keys(uploads[0].files).sort(),['.github/workflows/delivery-check.yml','ci/acceptance.json','ci/verify.mjs','web/page.html'])
   assert.match(uploads[1].files['web/page.html'],/Lunch 2/)
   assert.match(calls.find(c=>c.kind==='fix'&&c.role==='frontend-developer').input,/Scrolls sideways/)
   assert.equal(flow.board().projects[0].repo,'https://github.com/example/team-lunch')
@@ -569,12 +570,12 @@ test('without automatic upload the owner approves each revision, and may accept 
   assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind,a.publish]),[['T001','code',true],['T002','sensitive',true],['T003','code',true]])
   assert.equal(uploads.length,0)
   const folder=id=>state.items.find(e=>e.id===id).folder
-  assert.equal((await act({action:'publish',task:'T001',folder:'projects/other'})).statusCode,409)
-  await act({action:'publish',task:'T001',folder:folder('T001')})
+  assert.equal((await act({action:'publish',task:'T001',folder:'projects/other',checks:''})).statusCode,409)
+  await act({action:'publish',task:'T001',folder:folder('T001'),checks:''})
   state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks.length===2)
   assert.equal(uploads.length,1)
   // A passed build does not decide sensitive work.
-  await act({action:'publish',task:'T002',folder:folder('T002')})
+  await act({action:'publish',task:'T002',folder:folder('T002'),checks:''})
   state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T002').ci==='passed')
   assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T002','sensitive'],['T003','code']])
   await act({action:'accept',task:'T002',folder:folder('T002')})
@@ -613,10 +614,10 @@ test('a new revision of sensitive code needs a new upload approval',async t=>{
   await start({github:'auto',repo:'lunch'})
   let state=await rest()
   assert.deepEqual(state.mandate.asks.map(a=>[a.kind,a.publish]),[['sensitive',true]])
-  await act({action:'publish',task:'T001',folder:state.items[0].folder})
+  await act({action:'publish',task:'T001',folder:state.items[0].folder,checks:''})
   state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks[0]?.kind==='publish')
   assert.equal(uploads.length,1)
-  await act({action:'publish',task:'T001',folder:state.items[0].folder})
+  await act({action:'publish',task:'T001',folder:state.items[0].folder,checks:''})
   state=await until(s=>s.mandate.phase==='owner'&&s.items[0].ci==='passed')
   assert.equal(uploads.length,2)
   assert.deepEqual(state.mandate.asks.map(a=>a.kind),['sensitive'])
@@ -686,4 +687,182 @@ test('a build that needs a missing file lets the developer add it',async t=>{
   const end=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner')
   assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
   assert.ok(uploads[1].files['web/app.css'])
+})
+
+const form=(version,tail='')=>({summary:'Page',files:[{path:'web/page.html',content:'<input id="n"><p id="sum"></p><!-- '+version+' -->'+tail}]})
+const check=(text,about='Adds the lunch prices')=>({task:'T001',page:'web/page.html',about,steps:[{do:'type',id:'n',text:'2'},{do:'shows',id:'sum',text}]})
+const checked=(checks,version=1)=>({...report([],version),checks})
+const builds=(...failures)=>{
+  const tools=hub(),runs=[]
+  return {...tools,runs,readBuild:async input=>{
+    const checks=failures[runs.length]
+    runs.push(input.manifest)
+    return {...await tools.readBuild(input),...(input.manifest.checks?{checks:input.manifest.checks}:{}),
+      ...(checks?{status:'failed',failure:{code:'acceptance',owner:'frontend-developer',finding:'General',checks}}:{status:'passed',failure:null})}
+  }}
+}
+
+test('the approved acceptance checks run on the page, and a failed one goes back to the developer',async t=>{
+  // The plain build passes, the first acceptance run fails, the corrected page passes with the same checks.
+  const {uploads,runs,...tools}=builds(null,[1],null)
+  const {start,until,behavior,calls,connect,task}=await fixture(t,flowRows,tools)
+  let version=1
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('4')]):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):checked([check('4')],++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner'||s.mandate.state==='paused')
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  const sent=uploads.map(u=>JSON.parse(u.files['ci/acceptance.json']))
+  assert.deepEqual(sent.map(x=>x.length),[0,1,0,1])
+  assert.deepEqual(sent[1],[{page:'web/page.html',about:'Adds the lunch prices',steps:check('4').steps}])
+  const fix=calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer')
+  assert.equal(fix.length,1)
+  assert.match(fix[0].input,/Adds the lunch prices.{0,80}#sum must show/)
+  assert.doesNotMatch(JSON.stringify(task('T001').ci),/"finding":"General"/)
+  assert.match(calls.find(c=>c.kind==='draft'&&c.role==='qa-engineer').input,/"checks"/)
+  assert.match(calls.find(c=>c.kind==='review'&&c.input.includes('Recorded browser checks')).input,/Adds the lunch prices/)
+  const page=end.items.find(e=>e.id==='T001')
+  assert.deepEqual([page.tests.map(c=>c.about),!!page.ciRan],[['Adds the lunch prices'],true])
+  assert.equal(task('T001').ci.resolvedCode,'acceptance')
+  const last=end.mandate.log.filter(e=>e.kind==='built').at(-1)
+  assert.deepEqual([last.reason,last.tests],['passed',1])
+})
+
+test('a check that is wrong itself is corrected by the tester when the owner says so',async t=>{
+  const {uploads,runs,...tools}=builds(null,[1],null,[1],null,[1],null)
+  const {start,until,behavior,calls,connect,act}=await fixture(t,flowRows,tools)
+  let version=1,expected='5'
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('5')]):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):checked([check(expected)],++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const asked=await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active')
+  assert.equal(asked.mandate.phase,'owner',JSON.stringify(asked.mandate))
+  const ask=asked.mandate.asks.find(a=>a.task==='T001')
+  assert.deepEqual([ask.kind,ask.detail,ask.retest],['stuck','acceptance',true])
+  assert.deepEqual(asked.items.find(e=>e.id==='T001').ciFailed,[1])
+  const before=calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer').length
+  expected='4'
+  assert.equal((await act({action:'retest',task:'T001',folder:'other'})).statusCode,409)
+  assert.equal((await act({action:'retest',task:'T001',folder:ask.folder})).statusCode,200)
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner'||s.mandate.state==='paused')
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  assert.equal(calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer').length,before)
+  const asks=calls.filter(c=>c.kind==='fix'&&c.role==='qa-engineer').at(-1).input
+  assert.match(asks,/The owner says that these browser checks are wrong.*remove a check that no criterion asks for.*#sum must show/)
+  assert.doesNotMatch(asks,/Correct the page so that each one passes/)
+  assert.equal(JSON.parse(uploads.at(-1).files['ci/acceptance.json'])[0].steps[1].text,'4')
+})
+
+test('without automatic upload the owner approves the upload that carries the checks',async t=>{
+  const {uploads,runs,...tools}=builds()
+  const {start,until,rest,behavior,connect,act}=await fixture(t,flowRows,tools)
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('4')]):report([])
+  await connect('ask')
+  await start({github:'ask',repo:'lunch'})
+  const state=await rest(),ask=state.mandate.asks[0]
+  assert.deepEqual([ask.kind,ask.publish],['code',true])
+  assert.deepEqual(ask.tests,[{page:'web/page.html',about:'Adds the lunch prices',steps:check('4').steps}])
+  // The answer has to name the checks that the owner saw.
+  for(const checks of ['','0'.repeat(32)])assert.notEqual((await act({action:'publish',task:ask.task,folder:ask.folder,checks})).statusCode,200)
+  assert.equal(uploads.length,0)
+  assert.equal((await act({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks})).statusCode,200)
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.state==='paused')
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  // One approval, one upload: the revision together with its approved checks.
+  assert.equal(uploads.length,1)
+  assert.equal(JSON.parse(uploads.at(-1).files['ci/acceptance.json']).length,1)
+})
+
+test('removing a wrong check needs a plain build again, not another change to the page',async t=>{
+  const {uploads,runs,...tools}=builds(null,[1],null,[1],null,[1],null)
+  const {start,until,behavior,calls,connect,act}=await fixture(t,flowRows,tools)
+  let version=1,list=[check('5')]
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked(list):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):checked(list,++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const asked=await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active'),ask=asked.mandate.asks[0]
+  assert.equal(ask.retest,true,JSON.stringify(asked.mandate))
+  const before=calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer').length
+  list=[]
+  await act({action:'retest',task:'T001',folder:ask.folder})
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner'||s.mandate.state==='paused')
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  assert.equal(calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer').length,before)
+  assert.deepEqual(JSON.parse(uploads.at(-1).files['ci/acceptance.json']),[])
+})
+
+test('code whose recorded checks never ran waits for the owner',async t=>{
+  const {uploads,runs,...tools}=builds()
+  const {start,until,behavior,connect,act}=await fixture(t,flowRows,tools)
+  let version=1
+  const flawed=()=>({...checked([check('4')],++version),defects:[{task:'T001',text:'The title is unclear'}]})
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?flawed():report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):role==='qa-engineer'?flawed():report([],++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active')
+  const ask=state.mandate.asks.find(a=>a.kind==='defects')
+  assert.ok(ask,JSON.stringify(state.mandate))
+  await act({action:'known',task:ask.task,folder:ask.folder})
+  state=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner'&&!s.mandate.asks.some(a=>a.kind==='defects'))
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind,a.tests.length]),[['T001','unproven',1]])
+  assert.equal(uploads.some(u=>u.manifest.checks),false)
+  await act({action:'accept',task:'T001',folder:state.mandate.asks[0].folder})
+  assert.equal((await until(s=>s.mandate.state==='finished'||s.mandate.state==='paused')).mandate.state,'finished')
+})
+
+test('a failed check that is no longer on record never sends the page back',()=>{
+  const list=text=>[(({task,...c})=>c)(check(text))]
+  const page={id:'T001',owner:'frontend-developer',title:'Lunch page',acceptance:'x',after:[],status:'waiting',reason:'Review p',ci:{checks:checksKey(list('5')),action:'rework'}}
+  const qa={id:'T002',owner:'qa-engineer',title:'Test the page',acceptance:'x',after:['T001'],status:'waiting',reason:'Review q'}
+  const vote=[{role:'code-reviewer',verdict:'approve'}],base={required:['code-reviewer'],votes:vote}
+  const run=(report,{tries={},known={},row={},title}={})=>assess({tasks:[{...page,...(title?{title}:{})},qa],brief:'Lunch',tries,known,retries:2,hub:{mode:'auto',published:{p:'1'},approved:{}},
+    items:[{...base,id:'T001',folder:'p',files:['web/page.html'],ci:'failed',ciCode:'acceptance',...row},{...base,id:'T002',folder:'q',files:['docs/qa.md'],defects:[],...report}]})
+  const steps=plan=>plan.moves.filter(m=>m.task==='T001'||m.fixes).map(m=>m.action)
+  assert.deepEqual(steps(run({checks:[check('5')]})),['revise'])
+  // Removed or corrected checks need another build, also after a refused upload forgot the local copy.
+  assert.deepEqual(steps(run({checks:[]})),['publish'])
+  assert.deepEqual(steps(run({checks:[check('4')]})),['publish'])
+  // A corrected report with a defect returns that defect, not the old result.
+  const flawed={checks:[check('4')],defects:[{task:'T001',text:'Unclear title'}]}
+  assert.deepEqual(steps(run(flawed)),['return'])
+  assert.deepEqual(steps(run(flawed,{known:{q:true}})),['publish'])
+  const returned={votes:[...vote,{role:'tester',verdict:'changes'}]}
+  const again=run(flawed,{row:returned}).moves.find(m=>m.task==='T001')
+  assert.deepEqual([again.action,again.from,again.disputed],['revise',['tester'],true])
+  assert.equal(run(flawed,{row:{...returned,revisions:2}}).asks[0].kind,'stuck')
+  assert.deepEqual(steps(run({checks:[check('4')],votes:[]})),[])
+  // Sensitive code says so when its checks never ran.
+  const plain={...page.ci};delete page.ci.checks
+  const ask=run(flawed,{known:{q:true},title:'Login page',row:{ci:'passed',ciCode:undefined}}).asks.find(a=>a.task==='T001')
+  assert.deepEqual([ask.kind,ask.unrun,ask.tests.length],['sensitive',true,1])
+  page.ci=plain
+})
+
+test('a corrected test report can return a different defect without the old result',async t=>{
+  const {uploads,runs,...tools}=builds(null,[1],null,[1],null,[1],null)
+  const {start,until,behavior,calls,connect,act}=await fixture(t,flowRows,tools)
+  let version=1,reply=()=>checked([check('5')],++version)
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('5')]):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):reply()
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const ask=(await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active')).mandate.asks[0]
+  assert.equal(ask.retest,true)
+  // The developer used both attempts, so the owner gives one more instruction after the retest.
+  let turn=0
+  reply=()=>({...checked([check('4')],++version),defects:turn++?[]:[{task:'T001',text:'The label is unclear'}]})
+  await act({action:'retest',task:'T001',folder:ask.folder})
+  const next=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner'&&!s.mandate.asks.some(a=>a.retest))
+  const open=next.mandate.asks.find(a=>a.kind==='defects')
+  assert.ok(open,JSON.stringify(next.mandate))
+  await act({action:'fix',task:open.task,folder:open.folder})
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.state==='paused'||s.mandate.phase==='owner'&&!s.mandate.asks.some(a=>a.kind==='defects'))
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  const fix=calls.filter(c=>c.kind==='fix'&&c.role==='frontend-developer').at(-1).input
+  assert.match(fix,/The label is unclear/)
+  assert.doesNotMatch(fix,/The browser ran the acceptance checks/)
 })

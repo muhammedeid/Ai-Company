@@ -31,3 +31,5 @@ date | who | lesson | saved in
 2026-12-23 | Owner | I want to add providers of my own, such as a local Ollama model. | docs/LOCAL-MODELS.md and apps/api/src/local-models.mjs
 
 2026-12-23 | Owner | Run the demo yourself, let me watch, and explain exactly what happens. Do not ask me to do the clicking. | CLAUDE.md and office/skills/document-operation/SKILL.md
+
+2026-12-23 | Owner | Acceptance criteria run as real checks in every build. A wrong result returns to the developer before I am asked. | docs/AUTOPILOT.md, office/skills/test-acceptance/SKILL.md and apps/api/src/acceptance.mjs

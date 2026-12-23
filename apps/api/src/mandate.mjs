@@ -4,6 +4,7 @@ import {board,validate,reviseTasks} from '../../../scripts/workflow.mjs'
 import {risky,reviewState,projectScope,ancestors,developer,tested} from './reviews.mjs'
 import {agyProvider} from './antigravity.mjs'
 import {localModels,localProviders} from './local-models.mjs'
+import {wanted,retesting,recorded,openDefects,corrections,checksKey} from './acceptance.mjs'
 import {githubSettings,modes} from './github.mjs'
 
 // One owner approval lets the orchestrator work on one project within fixed limits.
@@ -47,6 +48,8 @@ function assign(defects,sources){
 }
 
 // Pure decision step. `items` are status rows, so stale votes and changed files are already excluded.
+// `true` stands for a revision without checks.
+const terms=tests=>checksKey(tests)||true
 export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},retries}){
   const byId=new Map(items.map(item=>[item.id,item]))
   const failures=new Map(recovery.map(row=>[row.id,row]))
@@ -58,19 +61,48 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
   // Files that no automatic check can compile or open always need the owner.
   const supported=/(^|\/)(LICENSE|\.gitignore|\.editorconfig)$|\.([cm]?[jt]sx?|vue|svelte|s[ac]ss|less|html?|cs|cshtml|razor|csproj|slnx?|py|md|txt|css|json|svg|csv|toml|lock)$|openapi\.ya?ml$/i
   const checkable=item=>project&&item.files.every(name=>supported.test(name))
+  // An upload approval covers one revision with exactly the checks that go with it.
+  const testsOf=t=>wanted(t,tasks,byId,known)
+  const allowed=(t,item)=>refused[item.folder]||mode==='auto'&&!reserved(t,brief)||approved[item.folder]===terms(testsOf(t))
   const send=(t,{folder},ask,move)=>{
     if(!t.after.every(id=>done.has(id)))return
+    const tests=testsOf(t)
     if(refused[folder])ask('publish',refused[folder])
-    else move('publish')
+    else move('publish',tests.length?{tests}:{})
+  }
+  // Each set of acceptance checks is a separate build of the same files, with its own polls.
+  const pollOf=item=>item.folder+(item.ciUpload?'|'+item.ciUpload:'')
+  const correcting=t=>retesting(t,tasks,byId)
+  // The board keeps what the last finished build carried, even when a later upload was refused.
+  const ranOf=t=>t.ci?.checks??''
+  const recordedOf=t=>recorded(t,tasks,byId)
+  // The checks that failed are no longer the ones on record, so their result says nothing about the page.
+  const disputed=t=>!!ranOf(t)&&![checksKey(testsOf(t)),checksKey(recordedOf(t))].includes(ranOf(t))
+  const waiting=item=>item.ciCheck&&(polls[pollOf(item)]??0)<bounds.polls
+  // The tester's approved checks run on the uploaded page before anyone reads further. True when they still have to.
+  const proving=(t,item,ask,move)=>{
+    if(!coder(t)||mode==='off'||!['passed','failed'].includes(item.ci))return false
+    if(item.ci==='failed'&&item.ciCode!=='acceptance'||correcting(t))return false
+    // A tester may also have removed the checks that failed. Then the page needs a plain build again.
+    const key=checksKey(testsOf(t)),removed=item.ci==='failed'&&disputed(t)&&!openDefects(t,tasks,byId,known)
+    if(key===ranOf(t)||!key&&!removed)return false
+    if(allowed(t,item))send(t,item,ask,move)
+    else ask('publish')
+    return true
   }
   for(const t of tasks){
     if(done.has(t.id)){usable.add(t.id);continue}
     const item=byId.get(t.id),failure=failures.get(t.id)
-    const ask=(kind,detail,extra)=>asks.push({task:t.id,owner:t.owner,kind,folder:item?.folder??'',...(detail?{detail}:{}),...extra})
+    // An upload answer names these checks, so it never covers a list that the owner did not see.
+    const carried=item&&coder(t)&&mode!=='off'?testsOf(t):[]
+    const ask=(kind,detail,extra)=>asks.push({task:t.id,owner:t.owner,kind,folder:item?.folder??'',...(detail?{detail}:{}),
+      ...(carried.length?{checks:checksKey(carried),...(checksKey(carried)===ranOf(t)?{}:{tests:carried})}:{}),...extra})
+    // A failed check can also mean that the check is wrong. Only the owner decides that.
+    const retest=item?.ciCode==='acceptance'&&item.ciFailed?.length?{retest:true}:undefined
     const move=(action,extra={})=>{
-      const key=[action,t.id,item?.folder??'',item?.votes.length??0,failure?.attempts??0].join('|')
+      const key=[action,t.id,item?.folder??'',item?.votes.length??0,failure?.attempts??0,...(extra.tests?[checksKey(extra.tests)]:[])].join('|')
       // The same step twice without progress is not a plan. Bring it to the owner.
-      if((tries[key]??0)>=2)ask('stuck','repeat')
+      if((tries[key]??0)>=2)ask('stuck','repeat',retest)
       else moves.push({action,task:t.id,key,...extra})
     }
     if(!t.after.every(id=>usable.has(id)))continue
@@ -84,8 +116,16 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     if(t.status!=='waiting'||t.reason!=='Review '+item.folder){ask('held',t.reason??t.status);continue}
     const rejected=item.votes.filter(v=>v.verdict==='changes')
     if(item.ci==='failed'&&!item.stale){
+      if(!rejected.length&&proving(t,item,ask,move))continue
+      // The owner sent the checks themselves back to the tester. The page waits for the corrected list.
+      if(item.ciCode==='acceptance'&&disputed(t)&&rejected.length&&!correcting(t)){
+        if((item.revisions??0)<retries)move('revise',{from:rejected.map(v=>v.role),disputed:true})
+        else ask('stuck','revisions')
+        continue
+      }
+      if(item.ciCode==='acceptance'&&(correcting(t)||disputed(t))){usable.add(t.id);continue}
       if(t.ci?.action==='rework'&&(item.ciAttempts??0)<retries&&(item.revisions??0)<retries)move('revise',{from:['ci']})
-      else ask(t.ci?.action==='rework'?'stuck':'build',item.ciCode)
+      else ask(t.ci?.action==='rework'?'stuck':'build',item.ciCode,retest)
       continue
     }
     if(item.stale||rejected.length){
@@ -97,20 +137,21 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     const buildable=checkable(item)
     const missing=item.required.filter(role=>!item.votes.some(v=>v.role===role))
     // Linking adds a reviewer. The free build answers first, so a failure costs no review.
-    if(missing.length&&item.ci==='pending'&&item.ciCheck&&published[item.folder]&&(polls[item.folder]??0)<bounds.polls){
-      moves.push({action:'build',task:t.id,key:''});continue
+    if(missing.length&&item.ci==='pending'&&published[item.folder]&&waiting(item)){
+      moves.push({action:'build',task:t.id,key:'',poll:pollOf(item)});continue
     }
     if(missing.length){move('review',{roles:missing});continue}
     if(item.sql&&item.sql.status!=='passed'){ask('sql');continue}
     if(item.ci&&item.ci!=='passed'){
       if(buildable&&coder(t)&&!published[item.folder]){
         // Approval of one sensitive revision never covers the next one.
-        if(mode==='auto'&&!reserved(t,brief)||approved[item.folder]||refused[item.folder])send(t,item,ask,move)
+        if(allowed(t,item))send(t,item,ask,move)
         else ask('publish')
-      }else if((mode==='off'||buildable||!coder(t))&&(polls[item.folder]??0)<bounds.polls&&item.ciCheck)moves.push({action:'build',task:t.id,key:''})
+      }else if((mode==='off'||buildable||!coder(t))&&waiting(item))moves.push({action:'build',task:t.id,key:'',poll:pollOf(item)})
       else ask('build')
       continue
     }
+    if(proving(t,item,ask,move))continue
     const sources=tested(t,tasks)
     const kind=reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length?'evidence':
       sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?'':'code')
@@ -126,7 +167,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
       continue
     }
     // A build costs no AI request, so it runs before the paid tests of the same code.
-    if(kind==='code'&&mode==='auto'&&buildable&&coder(t)&&!refused[item.folder]&&t.after.every(id=>done.has(id))){move('publish');continue}
+    if(kind==='code'&&mode==='auto'&&buildable&&coder(t)&&!refused[item.folder]&&t.after.every(id=>done.has(id))){send(t,item,ask,move);continue}
     // Reviewed work that only lacks a build can feed the next task. Owner choices cannot.
     if(!kind||kind==='code')usable.add(t.id)
     ready.push({t,kind,ask,move})
@@ -137,7 +178,10 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
   const settle=({t,kind,ask,move})=>{
     const item=byId.get(t.id),open=checkable(item)&&coder(t)&&['code','sensitive'].includes(kind)&&item.ci!=='passed'
     // Sensitive code is uploaded only after the owner approves that revision.
-    if(open&&(mode==='auto'&&kind==='code'||approved[item.folder]||refused[item.folder]))send(t,item,ask,move)
+    // Recorded checks that did not run on this revision are missing evidence, not a pass.
+    const list=recordedOf(t),unrun=coder(t)&&mode!=='off'&&item.ci==='passed'&&list.length>0&&ranOf(t)!==(checksKey(testsOf(t))||'none')?{unrun:true,tests:list}:undefined
+    if(open&&allowed(t,item))send(t,item,ask,move)
+    else if(unrun)ask(kind||'unproven',undefined,unrun)
     else if(kind)ask(kind,undefined,open&&t.after.every(id=>done.has(id))?{publish:true}:undefined)
     else if(t.after.every(id=>done.has(id)))move('accept')
   }
@@ -154,6 +198,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
   moves.sort((a,b)=>order.indexOf(a.action)-order.indexOf(b.action))
   return {moves,asks,usable:[...usable].filter(id=>!done.has(id)),done:tasks.length>0&&done.size===tasks.length}
 }
+
+const forgetPolls=(data,folder)=>{data.polls=Object.fromEntries(Object.entries(data.polls??{}).filter(([key])=>key.split('|')[0]!==folder))}
 
 export function registerMandates({check,tag,safe,host,now=Date.now,interval=30000}){
   const live=new Set(),timers=new Map()
@@ -241,7 +287,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     host.persist(id,record)
   }
 
-  function apply(id,{action,task,folder,note:text}){
+  function apply(id,{action,task,folder,note:text,checks=''}){
     const t=board().tasks.find(t=>t.id===task&&t.project===id)
     check(t,409)
     const touched=[task]
@@ -256,10 +302,25 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     }else if(action==='publish'){
       const item=host.record(id).items.find(e=>e.id===task)
       check(coder(t)&&item?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder&&load(id).github!=='off'&&githubSettings().mode!=='off',409)
+      const items=new Map(host.status(id).items.map(e=>[e.id,e]))
+      const tests=wanted(t,project(id).tasks,items,load(id).known),agreed=terms(tests)
+      check(checksKey(tests)===checks,409)
       save(id,data=>{
-        (data.approved??={})[folder]=true
-        for(const key of ['refused','published','polls'])if(data[key])delete data[key][folder]
+        (data.approved??={})[folder]=agreed
+        for(const key of ['refused','published'])if(data[key])delete data[key][folder]
+        forgetPolls(data,folder)
       })
+    }else if(action==='retest'){
+      const tasks=project(id).tasks,record=host.record(id),items=new Map(record.items.map(e=>[e.id,e]))
+      check(items.get(task)?.folder===folder&&t.ci?.status==='failed'&&t.ci.failure?.code==='acceptance',409)
+      const wrong=corrections(t,tasks,items,t.ci.failure.checks??[])
+      check(wrong.length,409)
+      for(const {tester,finding} of wrong){
+        const {folder:report}=items.get(tester)
+        if(tasks.find(x=>x.id===tester).status==='done')reopen(id,tester,report)
+        object(id,tester,report,{role:'owner',provider:'owner',finding},true)
+        touched.push(tester)
+      }
     }else if(['fix','known'].includes(action)){
       const record=host.record(id),report=record.items.find(e=>e.id===task)
       check(report?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder&&report.defects?.length,409)
@@ -290,20 +351,20 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   }
 
   async function build(id,move,report){
-    const {folder}=report.items.find(e=>e.id===move.task)
-    const first=!load(id).polls?.[folder]
-    save(id,data=>{(data.polls??={})[folder]=(data.polls[folder]??0)+1})
+    const item=report.items.find(e=>e.id===move.task),{folder}=item
+    const first=!load(id).polls?.[move.poll]
+    save(id,data=>{(data.polls??={})[move.poll]=(data.polls[move.poll]??0)+1})
     if(first)note(id,{kind:'build',task:move.task})
     let result
     try{result=await host.checkBuild(id,move.task,folder)}catch{/* Not finished or unavailable. Poll again within the limit. */}
     if(!result)return false
-    note(id,{kind:'built',task:move.task,reason:result.status,detail:result.failure?.code})
+    note(id,{kind:'built',task:move.task,reason:result.status,detail:result.failure?.code,...(item.ciUpload?{tests:item.tests.length,failed:result.failure?.checks?.length}:{})})
     // Only the investigation opened by this result may extend the approved scope.
     if(result.followup&&scopeOf(id,result.followup)===load(id).scope)save(id,data=>{data.scope=scopeOf(id)})
     return true
   }
 
-  async function publish(id,{task},folder){
+  async function publish(id,{task,tests},folder){
     const {repo}=load(id)
     let result
     try{
@@ -311,10 +372,10 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         // The owner may stop, switch uploads off or change the repository while an upload runs.
         const current=load(id),{tasks,brief}=project(id)
         check(running(current,id)&&scopeOf(id)===current.scope&&current.repo===repo&&current.github!=='off'&&
-          (current.approved?.[folder]||current.github==='auto'&&!reserved(tasks.find(t=>t.id===task),brief)),409)
+          (current.approved?.[folder]===terms(tests)||current.github==='auto'&&!reserved(tasks.find(t=>t.id===task),brief)),409)
       }
       result=await host.publish(id,task,folder,repo,allowed,
-        ()=>save(id,data=>{data.scope=scopeOf(id)}))
+        ()=>save(id,data=>{data.scope=scopeOf(id)}),tests)
     }catch(error){
       if(locked(error))throw error
       result={refused:'github'}
@@ -328,8 +389,12 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     }
     // Without the link the build cannot be read. The same upload runs again and only adds the link.
     if(unlinked)return note(id,{kind:'published',task,detail:slug})
-    save(id,data=>{(data[refused?'refused':'published']??={})[folder]=refused??sha})
-    note(id,refused?{kind:'refused',task,reason:refused}:{kind:'published',task,detail:slug})
+    save(id,data=>{
+      (data[refused?'refused':'published']??={})[folder]=refused??sha
+      // Every upload starts a new build with its own polls.
+      if(!refused)forgetPolls(data,folder)
+    })
+    note(id,refused?{kind:'refused',task,reason:refused}:{kind:'published',task,detail:slug,...(tests?{tests:tests.length}:{})})
   }
 
   async function advance(id){
@@ -405,7 +470,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
       const cap=Math.min(16,left)
       const options=['revise','review'].includes(move.action)?
-        {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{open:plan.usable,google:antigravity?google:''}}:
+        {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:''}}:
         {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
           antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper}}
       count(move.key)
@@ -458,7 +523,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(id!=='company',409)
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
-      accept:['task','folder'],publish:['task','folder'],github:['github','repo'],fix:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
+      accept:['task','folder'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
     const extra=(action==='start'?['local','github','repo']:[]).filter(k=>Object.hasOwn(body,k))
     check(keys&&Object.keys(body).sort().join()===['action',...keys,...extra].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
@@ -514,9 +579,10 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(typeof body.task==='string'&&/^T\d+$/.test(body.task))
     if(action!=='retry')check(typeof body.folder==='string'&&body.folder.length<300)
     if(action==='revise')check(typeof body.note==='string'&&body.note.trim()&&body.note.length<=500&&safe(body.note))
+    if(action==='publish')check(typeof body.checks==='string'&&/^([a-f0-9]{32})?$/.test(body.checks))
     const finished=record.state==='finished'
     check(!finished||action==='revise'&&record.expires>now(),409)
-    const answer={action,task:body.task,folder:body.folder??'',note:body.note?.trim()??''}
+    const answer={action,task:body.task,folder:body.folder??'',note:body.note?.trim()??'',...(action==='publish'?{checks:body.checks}:{})}
     if(host.occupied()){
       check(finished||running(record,id),409)
       save(id,data=>{data.answers=[...(data.answers??[]).filter(a=>a.task!==answer.task),answer]})

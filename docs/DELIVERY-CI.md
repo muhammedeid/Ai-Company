@@ -6,7 +6,9 @@ purchase model calls or accept a task. Under an active [project mandate](AUTOPIL
 the orchestrator also reads the result of a tracked build and may accept that
 exact revision after a pass. With GitHub connected in Settings, the mandate also
 uploads the delivery, its manifest and the standard check in scripts/delivery-gate,
-so the manual steps below are not needed. Use project:ci for migration 002.
+so the manual steps below are not needed. That upload can also hold acceptance checks
+in ci/acceptance.json. Their fingerprint is part of the manifest, so an earlier pass
+without them, or with other checks, does not count. Use project:ci for migration 002.
 
 ## Prepare one reviewed delivery
 

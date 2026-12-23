@@ -723,6 +723,15 @@
       "after": [],
       "status": "done",
       "result": "Private GitHub upload and build check from the mandate and Settings. Full suite 411 of 411, browser check and stand-in walk passed, separate review findings fixed. Live GitHub account not verified."
+    },
+    {
+      "id": "T038",
+      "project": "company",
+      "owner": "qa-engineer",
+      "title": "Run the tester's acceptance checks in the real build",
+      "after": [],
+      "status": "done",
+      "result": "Acceptance checks run in every GitHub build. 424 tests passed with real Chrome, a stand-in cycle returned a wrong result (2 of 4) to the developer and then passed, and a separate review approved. Not run with live providers."
     }
   ]
 }

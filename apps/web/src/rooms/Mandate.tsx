@@ -5,14 +5,15 @@ import {PagePreview} from './PagePreview'
 import './mandate.css'
 
 type Vote={role:string;provider?:string;verdict:string;finding:string}
-export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;publish?:boolean}
-type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;from?:string[];by?:{role:string;provider?:string}[]}
+export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;publish?:boolean;retest?:boolean;unrun?:boolean;tests?:Check[];checks?:string}
+type Check={about:string;steps:{do:string;id:string;text?:string}[]}
+type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;tests?:number;failed?:number;from?:string[];by?:{role:string;provider?:string}[]}
 export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
-type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[]}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
   send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>}
 
-const decisions=['technology','access','database','operations','sensitive','code','criteria','evidence','unlisted']
+const decisions=['technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven']
 const coders=['frontend-developer','backend-developer','mobile-developer']
 const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?id.slice(6):id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
@@ -43,6 +44,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     criteria:[t('مهمة من غير معيار قبول','A task without acceptance criteria'),t('مفيش معيار يتقاس عليه، فالحكم ليك.','There is nothing to measure it against, so you decide.')],
     unlisted:[t('تقرير اختبار من غير قايمة عيوب','A test report without a defect list'),t('المنسق مش عارف فيه عيوب ولا لأ. اقراه قبل ما تعتمده.','The orchestrator cannot tell whether it found defects. Read it before you accept.')],
     defects:[t('الاختبار لقى عيوب لسه مفتوحة','Testing found defects that are still open'),t('المشروع مش هيخلص قبل ما تتصلح أو تقبلها زي ما هي.','The project cannot finish until they are fixed or you accept them as they are.')],
+    unproven:[t('اختبارات القبول ما اتشغلتش على النسخة دي','The acceptance tests did not run on this revision'),t('البناء فتح الصفحة بس. جرّبها بنفسك أو اطلب تعديل.','The build only opened the page. Try it yourself or ask for a change.')],
     evidence:[t('مفيش مراجعة مسجلة','No recorded review'),t('اقرا الملفات قبل ما تعتمد.','Read the files before you accept.')],
     publish:[t('الكود لسه ما اترفعش على GitHub','The code is not on GitHub yet'),''],
     sql:[t('محتاجة اختبار قاعدة بيانات','Needs a database check'),t('القبول مقفول لحد ما الاختبار ينجح.','Accepting stays locked until the check passes.')],
@@ -76,7 +78,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     unsafe:t('الملفات فيها حاجة شكلها سر أو مفتاح.','The files contain something that looks like a secret or key.'),'reserved-path':t('الملفات بتستخدم مجلد خاص بفحص البناء.','The files use a folder that belongs to the build check.'),
     github:t('GitHub مردّش أو رفض العملية. اتأكد من الإنترنت وجرّب تاني.','GitHub did not answer or refused. Check the connection and try again.')}
   // Names for what the build check found. Other codes keep their technical name.
-  const builds:Record<string,string>={'page-overflow':t('الصفحة بتتحرك بالعرض على الموبايل أو الكمبيوتر','the page scrolls sideways on a phone or computer'),
+  const builds:Record<string,string>={acceptance:t('الصفحة مش بتعمل المطلوب في اختبار القبول','the page does not do what an acceptance test expects'),'page-overflow':t('الصفحة بتتحرك بالعرض على الموبايل أو الكمبيوتر','the page scrolls sideways on a phone or computer'),
     'page-error':t('الصفحة بتطلع خطأ وهي بتفتح','the page throws an error while it opens'),'page-empty':t('الصفحة بتفتح فاضية','the page opens empty'),
     'page-missing':t('في ملف الصفحة محتاجاه ومش موجود','the page needs a file that is missing'),'page-syntax':t('في ملف JavaScript مكسور','a JavaScript file is broken'),
     'not-covered':t('في ملف كود مفيش فحص بيوصله','no check reaches one of the code files')}
@@ -105,12 +107,13 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       accept:t('اعتمدها بعد موافقة ','Accepted it after approval by ')+by+(e.detail==='build'?t(' وبناء ناجح',' and a passing build'):''),
       return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
-      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
+      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
       dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.'),
-      published:t('رفع النسخة على ','Uploaded this revision to ')+(e.detail??''),refused:t('الرفع ماتمش: ','Not uploaded: ')+(refused[e.reason??'']??e.reason),
+      published:(e.tests?t('رفع اختبارات القبول (','Uploaded the acceptance tests (')+e.tests+t(') على ',') to '):t('رفع النسخة على ','Uploaded this revision to '))+(e.detail??''),refused:t('الرفع ماتمش: ','Not uploaded: ')+(refused[e.reason??'']??e.reason),
       github:t('غيّرت إعداد الرفع: ','You changed the upload setting: ')+(uploads[e.detail??'off']??e.detail),
       build:t('بيتابع البناء على GitHub Actions','Watching the build on GitHub Actions'),
-      built:e.reason==='passed'?t('البناء نجح','The build passed'):t('البناء فشل: ','The build failed: ')+(builds[e.detail??'']??e.detail??''),
+      built:e.reason==='passed'?e.tests?t('البناء نجح، واختبارات القبول عدّت: ','The build and its acceptance tests passed: ')+e.tests:t('البناء نجح','The build passed'):
+        t('البناء فشل: ','The build failed: ')+(builds[e.detail??'']??e.detail??'')+(e.failed?' ('+e.failed+t(' من ',' of ')+e.tests+')':''),
       blocked:t('مقدرش يبدأها: ','Could not start: ')+because,failed:t('محاولة فشلت: ','An attempt failed: ')+because,
       pause:t('وقف: ','Paused: ')+(paused[e.reason??'']??e.reason),finish:t('كل المهام خلصت','All tasks are done')
     } as Record<string,string>)[e.kind]??e.kind
@@ -129,10 +132,18 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   const linked=!!hub.repo
   // Say plainly whether anything was built, so a review is never mistaken for a build.
   const build=(item:Item)=>coders.includes(tasks.find(x=>x.id===item.id)?.owner??'')&&<p className="mandate-build" data-testid={'build-'+item.id}><b>{t('بناء GitHub Actions:','GitHub Actions build:')}</b> {
-    item.ci==='passed'?t('نجح للنسخة دي.','passed for this revision.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
+    item.ci==='passed'?item.ciRan?t('نجح للنسخة دي، ومعاه اختبارات القبول.','passed for this revision, with its acceptance tests.'):t('نجح للنسخة دي. الصفحة اتفتحت بس، من غير اختبارات قبول.','passed for this revision. It only opened the page, with no acceptance tests.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
     linked?t('متعملش. النسخة دي ما اترفعتش.','none. This revision was not published.'):t('متعملش. المشروع مش مربوط بمستودع GitHub.','none. This project is not linked to a GitHub repository.')}
     {!item.ciLink&&value.uploads?.[item.folder]&&<> <a href={value.uploads[item.folder]} target="_blank" rel="noopener noreferrer">{t('النسخة على GitHub','The revision on GitHub')} ↗</a></>}
     {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
+  // What the browser did on the page, in the tester's words.
+  const steps=(check:Check)=>check.steps.map(s=>s.do==='type'?s.text?t('اكتب ','type ')+s.text:t('فضّي الخانة','clear the field'):s.do==='click'?t('دوس ','click ')+s.id:(s.do==='shows'?t('لازم يظهر ','must show '):t('مينفعش يظهر ','must not show '))+s.text).join(t('، ',', '))
+  const proof=(item:Item,pending?:Check[])=>{
+    const ran=!pending&&!!item.ciRan&&(item.ci==='passed'||!!item.ciFailed?.length)
+    const list=ran?item.tests:pending??item.checks
+    return !!list?.length&&<details className="mandate-tests" data-testid={'tests-'+item.id} open={!!pending||!!item.ciFailed?.length}><summary>{t('اختبارات القبول','Acceptance tests')} ({list.length})</summary>
+      <ol>{list.map((check,i)=><li key={i} data-failed={ran&&item.ciFailed?.includes(i+1)}><span dir="auto">{check.about}</span>{ran&&(item.ci==='passed'||item.ciFailed?.includes(i+1))&&<b> · {item.ci==='passed'?t('نجح','passed'):t('فشل','failed')}</b>}<small>{steps(check)}</small></li>)}</ol></details>
+  }
   const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
   const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1
   const tryButton=(item?:Item)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={'ask-preview-'+item.id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
@@ -192,23 +203,26 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
           <strong><bdi>{title(ask.task)}</bdi></strong>
           <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??(item?.ci==='failed'?t('البناء فشل: ','The build failed: ')+(builds[ask.detail]??ask.detail):unreadable)})</>}{ask.kind==='publish'&&(ask.detail?refused[ask.detail]??refused.github:t('وافق على رفع النسخة دي عشان تتبني.','Approve this upload to build it.'))}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
           {votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)}
-          {settled&&ask.kind!=='code'&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
+          {settled&&!['code','unproven'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
           {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{text}</li>)}</ol>}
-          {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish)&&build(item)}
+          {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish||ask.retest)&&build(item)}
+          {ask.unrun&&ask.kind!=='unproven'&&<p>{t('اختبارات القبول دي ما اتشغلتش على النسخة دي.','These acceptance tests did not run on this revision.')}</p>}
+          {item&&proof(item,ask.tests)}
           {item&&(ask.publish||ask.kind==='publish')&&<p>{t('هيترفع لـ ','Uploads to ')}<bdi>{shortName(hub.repo)||hub.account+'/'+(value.repo||hub.name)}</bdi>: <bdi>{item.files.join(', ')}</bdi></p>}
           <div className="mandate-row">
             {ask.kind==='defects'&&<>{ask.fixable&&<button className="primary" disabled={busy} data-testid={'ask-fix-'+ask.task} onClick={()=>send({action:'fix',task:ask.task,folder:ask.folder})}>{t('صلّحها','Fix them')}</button>}
               <button disabled={busy} data-testid={'ask-known-'+ask.task} onClick={()=>send({action:'known',task:ask.task,folder:ask.folder})}>{t('اقبلها زي ما هي','Accept as they are')}</button></>}
-            {(ask.publish||ask.kind==='publish')&&<button className={ask.kind==='publish'?'primary':undefined} disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder})}>{ask.detail?t('جرّب الرفع تاني','Try the upload again'):t('ارفعها وابنيها','Upload and build it')}</button>}
-            {ask.kind==='build'&&value.uploads?.[ask.folder]&&<button disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder})}>{t('شوف البناء تاني','Check the build again')}</button>}
+            {(ask.publish||ask.kind==='publish')&&<button className={ask.kind==='publish'?'primary':undefined} disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{ask.detail?t('جرّب الرفع تاني','Try the upload again'):t('ارفعها وابنيها','Upload and build it')}</button>}
+            {ask.kind==='build'&&value.uploads?.[ask.folder]&&<button disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{t('شوف البناء تاني','Check the build again')}</button>}
             {ask.kind==='publish'&&!item?.ci&&<button disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها من غير بناء','Accept without a build')}</button>}
-            {['code','publish','stuck'].includes(ask.kind)&&tryButton(item)}
+            {['code','publish','stuck','unproven'].includes(ask.kind)&&tryButton(item)}
             {settled&&<button className="primary" disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها','Accept')}</button>}
+            {ask.retest&&<button disabled={busy} data-testid={'ask-retest-'+ask.task} onClick={()=>send({action:'retest',task:ask.task,folder:ask.folder})}>{t('الاختبار نفسه غلط','The test itself is wrong')}</button>}
             {again&&<button className="primary" disabled={busy} data-testid={'ask-retry-'+ask.task} onClick={()=>send({action:'retry',task:ask.task})}>{t('جرّب تاني','Try again')}</button>}
             {ask.folder&&!['held','sql'].includes(ask.kind)&&<button disabled={busy} aria-expanded={writing===ask.task} data-testid={'ask-revise-'+ask.task} onClick={()=>mark(ask.task)}>{t('اطلب تعديل','Ask for a change')}</button>}
             {ask.folder&&<button data-testid={'ask-files-'+ask.task} onClick={()=>open(ask.task)}>{t('شوف الملفات','See the files')}</button>}
           </div>
-          {['code','publish','stuck'].includes(ask.kind)&&trial(item)}
+          {['code','publish','stuck','unproven'].includes(ask.kind)&&trial(item)}
           {correction(ask.task,ask.folder)}
         </article>
       })}
@@ -219,6 +233,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         <strong><bdi>{title(item.id)}</bdi></strong>
         {reviewed(item)}
         {build(item)}
+        {proof(item)}
         <div className="mandate-row">{tryButton(item)}<button data-testid={'done-files-'+item.id} onClick={()=>open(item.id)}>{t('شوف الملفات','See the files')}</button>
           <button disabled={busy} aria-expanded={writing===item.id} data-testid={'done-revise-'+item.id} onClick={()=>mark(item.id)}>{t('اطلب تعديل','Ask for a change')}</button></div>
         {trial(item)}

@@ -5,6 +5,7 @@ import {github,failedLog} from './project-ci.mjs'
 import {diagnose} from './ci-diagnostics.mjs'
 import {dependencies} from '../apps/api/src/dependencies.mjs'
 import {directory,projectId,readOutput} from '../apps/api/src/artifacts.mjs'
+import {checksFile,explain} from '../apps/api/src/acceptance.mjs'
 import {fingerprint,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
 
 const workflow='.github/workflows/delivery-check.yml'
@@ -29,7 +30,9 @@ export function snapshot(data,id,task,repo){
   check(!inputs.stale(t)&&t.after.every(dep=>data.tasks.some(d=>d.id===dep&&d.status==='done')),'Refresh dependencies first')
   inputs.verify(t)
   const files=entry.files.map((file,i)=>[file.path,blob(readOutput(id,entry,i))])
-  const manifest={project:id,task,digest:fingerprint(entry)}
+  if(t.ci?.upload)files.push(['ci/acceptance.json',blob(checksFile(entry.tests))])
+  // Set by the last upload. A run counts only when it carried the same acceptance checks.
+  const manifest={project:id,task,digest:fingerprint(entry),...(t.ci?.upload?{checks:t.ci.upload}:{})}
   const slug=target.slice('https://github.com/'.length)
   check(!slug.split('/').some(part=>['.','..'].includes(part)),'Invalid repository')
   return {t,manifest,slug,files,entry}
@@ -89,13 +92,13 @@ export function inspect({manifest,slug,files},runId,get,logs){
   newest()
   const latest=get(url)
   check(head()===sha&&latest.run_attempt===run.run_attempt&&latest.conclusion===run.conclusion,'Run changed during analysis')
-  return {repo:slug,run:runId,attempt:run.run_attempt,sha,digest:manifest.digest,status:failure?'failed':'passed',failure}
+  return {repo:slug,run:runId,attempt:run.run_attempt,sha,digest:manifest.digest,...(manifest.checks?{checks:manifest.checks}:{}),status:failure?'failed':'passed',failure}
 }
 
 // The Office's own check names faults in the delivered files, so they belong to the developer who wrote them.
-const authored=['page-overflow','page-error','page-empty','page-missing','page-syntax','not-covered']
+const authored=['acceptance','page-overflow','page-error','page-empty','page-missing','page-syntax','not-covered']
 const developers=['frontend-developer','backend-developer','mobile-developer']
-export function recordResult(data,t,next){
+export function recordResult(data,t,next,entry){
   const old=t.ci
   check(old?.repo===next.repo,'Track the delivery before synchronization')
   if(old.run===next.run&&old.attempt===next.attempt){
@@ -103,8 +106,10 @@ export function recordResult(data,t,next){
     return {...old,duplicate:true}
   }
   check(!old.run||next.run>old.run||next.run===old.run&&next.attempt>old.attempt,'Out-of-order run')
+  if(old.upload)next.upload=old.upload
   const f=next.failure
   if(f){
+    if(f.checks?.length&&entry?.tests)f.finding=(f.code==='acceptance'?'':f.finding+' ')+explain(entry.tests,f.checks)
     if(authored.includes(f.code)&&developers.includes(t.owner))f.owner=t.owner
     const canRevise=f.owner===t.owner&&['backend-compile','frontend-compile','mobile-build','sql-schema',...authored].includes(f.code)
     if(canRevise)next.action='rework'
@@ -174,7 +179,7 @@ export function syncCI(id,task,run,get=url=>github('GET',url),logs=failedLog){
   return reviseTasks(data=>{
     const current=snapshot(data,id,task)
     check(JSON.stringify(current)===JSON.stringify(input),'Delivery changed during analysis')
-    return recordResult(data,current.t,result)
+    return recordResult(data,current.t,result,current.entry)
   },hooks)
 }
 
@@ -185,6 +190,6 @@ export async function checkTracked(id,task,folder,read){
   return reviseTasks(data=>{
     const current=snapshot(data,id,task)
     check(JSON.stringify(current)===JSON.stringify(input),'Delivery changed during check')
-    return recordResult(data,current.t,result)
+    return recordResult(data,current.t,result,current.entry)
   },hooks)
 }
