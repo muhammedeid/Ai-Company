@@ -12,6 +12,10 @@ Search by task ID, title or owner and filter by state. On phones, use the bottom
 
 [Phone layout](docs/screens/phone.jpg) · Screenshots use a disposable test project.
 
+## Back up your office data
+
+Tasks, rooms, chats and project files live only on this computer. Download a backup from **Settings**, and see [backup and restore](docs/BACKUP.md).
+
 ## Private migration checks on GitHub
 
 For the reviewed migration 002 delivery, use Node 22, the GitHub CLI and a personal GitHub login with private repository and workflow permissions. Check available hosted Windows minutes first. The office does not know your billing settings.

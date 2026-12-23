@@ -43,7 +43,7 @@ const abandonedAfter = 60000
 // A lock names its owner. Recover it only when that owner provably cannot
 // return: the process is gone from this host, or this same thread restarted
 // with a recycled PID. Unknown hosts and other threads count as alive.
-function abandoned(lock) {
+export function abandoned(lock) {
   let owner
   try { owner = JSON.parse(readFileSync(lock, 'utf8')) } catch (e) {
     if (e.code === 'ENOENT') return false

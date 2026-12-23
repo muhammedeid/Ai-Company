@@ -10,6 +10,7 @@ import {useState,useEffect,type ReactNode} from 'react'
 import {connect,type Client,type Snapshot} from './dashboard/client'
 import {Icon,Mark} from './dashboard/icons'
 import {Home} from './home/Home'
+import {Backup} from './settings/Backup'
 import {Backdrop,Station} from './employees/Studio'
 import {Board,Intake,Detail,Modal,type Translate} from './dashboard/Projects'
 import './dashboard/styles.css'
@@ -235,6 +236,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  <small>{t('الاسم الحالي','Current name')} · <bdi>{data.name}</bdi></small></label>
  <button data-testid="rename" className="primary" disabled={busy||!name.trim()||name.trim()===data.name}>{t('حفظ الاسم','Save name')}</button>
  </form></article>}
+ {page==='settings'&&client.backup&&<Backup service={client.backup} t={t}/>}
  </main>
  {panel&&<Modal {...editor} label={task?.id??create}>
  {notice}

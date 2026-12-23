@@ -19,9 +19,8 @@ export function describe(data,t) {
   return [t.id, t.project, t.status, t.owner, t.title,
     deps.length ? 'needs ' + deps.join(',') : '', t.reason || t.result].filter(Boolean).join(' | ')
 }
-export function validate(data) {
-  const staff = team()
-  const config = company()
+// Restore checks pass the profiles and settings that a backup will bring back.
+export function validate(data, staff = team(), config = company()) {
   line(config.name,'Company name',80)
   requireThat(Number.isInteger(config.maxConcurrentTasks) && config.maxConcurrentTasks > 0, 'Invalid parallelism')
   requireThat(config.automaticProviderCalls === false && config.extraSpendLimit === 0, 'This version supports offline mode only.')

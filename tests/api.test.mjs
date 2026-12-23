@@ -19,7 +19,7 @@ test('local owner API and CLI share one isolated JSON store', async t => {
   })
   for (const rel of ['apps/api/src', 'office/routing.json',
     'office/agents', 'office/skills', 'office/templates',
-    ...['common','team','workflow','board','company','ci-diagnostics'].map(name => 'scripts/' + name + '.mjs')]) {
+    ...['common','team','workflow','board','company','ci-diagnostics','backup'].map(name => 'scripts/' + name + '.mjs')]) {
     cpSync(join(root, rel), path(rel), {
       recursive: true, filter: src => !/[\\/]node_modules$/.test(src)
     })

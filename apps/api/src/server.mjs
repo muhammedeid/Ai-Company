@@ -1,4 +1,5 @@
 import { refine } from './refine.mjs'
+import { registerBackup } from './backup.mjs'
 import { registerRooms } from './rooms.mjs'
 import { registerRuns } from './runs.mjs'
 import { registerPlanner } from './planner.mjs'
@@ -125,12 +126,13 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
 
   const key = process.env.WRAPPER_API_KEY
   const sensitive = value => value.includes(token) || Boolean(key && value.includes(key))
-  registerRooms(app, { check, tag, sensitive, transport, key, executeClaude })
+  const batchBusy = registerRooms(app, { check, tag, sensitive, transport, key, executeClaude })
   registerRuns(app, { check, tag, sensitive, transport, key, executeClaude })
   registerPlanner(app, { check, text, sensitive })
   registerChat(app, { check, text, now, transport, key, sensitive })
   registerProfiles(app, check, tag, sensitive)
   registerActivity(app, { check, tag, text, now })
+  registerBackup(app, { check, busy:batchBusy })
   app.get('/v1/company', (_req,reply) => {
     const data = company()
     reply.header('ETag',tag(data))
