@@ -577,7 +577,8 @@
       "owner": "frontend-developer",
       "title": "Fit employee pictures into the pixel scenes and alert the owner when a batch ends",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "Pixel-framed pictures and batch-ended alerts merged. 336 tests and the browser check pass; real photos and system notifications not verified"
     },
     {
       "id": "T022",
@@ -585,7 +586,8 @@
       "owner": "backend-developer",
       "title": "Back up Office state from Settings and restore it safely while the office is stopped",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "Backup download and check in Settings, CLI restore. 336 tests, browser check and byte-identical restore pass; Windows not verified"
     }
   ]
 }

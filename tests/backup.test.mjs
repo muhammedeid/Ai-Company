@@ -89,6 +89,14 @@ test('round trip into an empty office keeps every byte', async t => {
   assert.deepEqual([again.add, again.replace, again.safety], [[], [], ''])
 })
 
+test('settings that the office accepts never block a backup', async t => {
+  const source = await office(t)
+  const { id, maxRetries, ...rest } = JSON.parse(source.get('office/company.json'))
+  assert.ok(id && Number.isInteger(maxRetries))
+  source.put('office/company.json', rest)
+  assert.equal(source.backup.readBackup(source.make()).projects, source.flow.board().projects.length)
+})
+
 test('excluded, linked and outside files never enter a backup', async t => {
   const source = await office(t)
   for (const rel of ['office/memory/private/board.json.lock.recovery', 'office/memory/private/a.tmp',

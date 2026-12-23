@@ -3,7 +3,7 @@ import type {Client,Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {Icon} from '../dashboard/icons'
 import {Backdrop,Station} from '../employees/Studio'
-import {Face,photo} from '../employees/Photo'
+import {PixelHead,photo} from '../employees/Photo'
 import {role} from '../employees/Team'
 import {Decisions} from '../Decisions'
 import {advice} from '../step-copy'
@@ -148,6 +148,6 @@ function Scene({id,data}:{id:string;data:Snapshot}){
   return <div className="home-scene studio-space" aria-hidden="true">
     <Backdrop compact/>
     <Backdrop/>
-    <span className="sprite"><Station portrait={!!picture} index={Math.max(0,data.employees.findIndex(e=>e.id===id))}/>{picture&&<Face value={picture}/>}</span>
+    <span className="sprite"><Station portrait={!!picture} index={Math.max(0,data.employees.findIndex(e=>e.id===id))}/>{picture&&<PixelHead value={picture}/>}</span>
   </div>
 }

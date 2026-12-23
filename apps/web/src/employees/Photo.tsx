@@ -112,6 +112,11 @@ export function Face({value}:{value:string}) {
   return <canvas width="256" height="256" aria-hidden="true" className="office-photo" ref={ref}/>
 }
 
+// A saved picture drawn as the head of a pixel employee.
+export function PixelHead({value}:{value:string}) {
+  return <span className="pixel-portrait"><Face value={value}/></span>
+}
+
 export function Photo({id,t,close}:{id:string;t:Translate;close:()=>void}) {
   const [value,set]=useState(()=>photo(id))
   const [choices]=useState(portraits)

@@ -1,5 +1,5 @@
 import {Backdrop,Station} from '../employees/Studio'
-import {Face,photo} from '../employees/Photo'
+import {PixelHead,photo} from '../employees/Photo'
 import '../employees/studio.css'
 
 export function Conference(){
@@ -29,6 +29,6 @@ export function Attendee({id,index}:{id:string;index:number}){
   const picture=photo(id)
   return <span className="sprite">
     <Station index={Math.max(index,0)} meeting portrait={!!picture}/>
-    {picture&&<Face value={picture}/>}
+    {picture&&<PixelHead value={picture}/>}
   </span>
 }

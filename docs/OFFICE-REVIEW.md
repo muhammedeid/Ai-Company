@@ -60,9 +60,9 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 | Priority | Feature | Why |
 | --- | --- | --- |
 | Must | Guided first run: connect AI, describe the project, approve the first task | A new user must reach a first delivery without the README. |
-| Must | Backup and restore from Settings | All work lives in one ignored folder. Losing it loses everything. |
+| Must (done, restore is CLI only) | Backup and restore from Settings | All work lives in one ignored folder. Losing it loses everything. |
 | Must | CI on branches and pull requests | Problems should surface before `main`. |
-| Should | Notifications when a batch finishes or a review waits | The owner can close the tab during a run. |
+| Should (batch part done) | Notifications when a batch finishes or a review waits | The owner can close the tab during a run. |
 | Should | Usage view per project and provider | Limits count calls today. Nothing shows the trend. |
 | Should | Idle lock with a configurable timeout | The session stays open as long as the tab does. |
 | Should | Project search across tasks, rooms and deliveries | Finding an old decision needs opening each room. |
@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-22. Board tasks T019 and T020.
+Updated 2026-12-23. Board tasks T019 to T022. The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -116,10 +116,29 @@ Updated 2026-12-22. Board tasks T019 and T020.
 - A crash during lock recovery itself can leave a `.recovery` file that must be removed by hand.
 - Key screening finds known formats. It cannot recognize every secret.
 
+### Second round: T021 and T022
+
+| Change | Evidence |
+| --- | --- |
+| A saved employee picture is now drawn as the character's head: a stepped pixel outline on the same grid, with no pixel hair or ears showing behind it. It applies to Home, Team and meetings. | Screenshots at 1440 and 390 px in both languages. The browser check asserts that the drawn head is gone. |
+| The Home scene shows one whole window, the clock and the shelf. Before, both windows were cut at the edges. | Same screenshots. |
+| A message appears on any page when a project batch ends, with a button that opens its runs. The tab title is marked. A system notification is optional and off by default. It carries the project name only. | `tests/batch-alerts.test.mjs` and the browser check. |
+| **Settings** downloads one backup file and checks an existing one. `scripts/backup.mjs` restores it with the office stopped: dry run by default, safety copy first, rollback if a write fails. See [BACKUP.md](BACKUP.md). | `tests/backup.test.mjs`, a restore into a second office with identical files, and a path-escape file that was refused. The browser check downloads, checks and rejects a changed file. |
+| Settings uses two columns on wide screens. | Measured from 320 to 1440 px in both directions with no horizontal overflow. |
+
+The combined review found one defect before release: a backup was refused when `company.json` lacked an ID or a retry limit, although the office runs without them. It is fixed and has a regression test.
+
+Not verified: a real system notification, real employee photos, restore on Windows or macOS, a backup close to 64 MiB in a browser, and power loss during a restore.
+
+Known limits:
+
+- Alerts need an open tab. A batch started from another device after sign-in is not noticed.
+- Anyone signed in as the owner can download the whole backup, including through the mobile gateway. The owner may want to limit this to the office computer.
+
 ### Next
 
-1. Backup and restore from Settings.
-2. CI on branches and pull requests (M4).
-3. Split `worker.mjs` and `Worker.tsx` (M1).
+1. CI on branches and pull requests (M4).
+2. Split `worker.mjs` and `Worker.tsx` (M1).
+3. Owner decision: whether a phone may download backups.
 4. Owner decision: connect or remove the unused packages (M2) and retire the one-off scripts (M3).
 5. Bundle an Arabic web font so both languages look the same on every device. This needs a font rule in the content policy and static serving.

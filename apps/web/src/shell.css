@@ -51,7 +51,9 @@ button.primary {box-shadow:0 2px 4px #08383715}
 .views button[aria-current=page] {color:var(--accent);border-bottom-color:var(--accent)}
 .views button:focus-visible {outline-offset:-3px}
 .views b {background:var(--warn);color:var(--paper);border-radius:8px;padding:0 7px;font-size:.8rem}
-.company-settings {max-width:600px;box-shadow:var(--elevation)}
+.settings-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start;max-width:1120px}
+.settings-grid>div {display:grid;gap:16px}
+.company-settings {box-shadow:var(--elevation)}
 .company-settings .primary {justify-self:start}
 #content > [role=status]:not(:empty) {
   margin-bottom:16px;background:var(--mint);color:var(--accent);padding:10px 14px;border-radius:10px

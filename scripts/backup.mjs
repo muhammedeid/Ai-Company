@@ -114,9 +114,10 @@ function checkContent(content) {
   try {
     const config = pick(companyFile, () => json(companyFile))
     need(config !== null && typeof config === 'object' && !Array.isArray(config), 'Invalid company settings.')
-    line(config.id, 'Company ID', 48)
+    // The office runs without these two, so a backup must not require them.
+    if (config.id !== undefined) line(config.id, 'Company ID', 48)
     line(config.name, 'Company name', 80)
-    need(Number.isInteger(config.maxRetries) && config.maxRetries >= 0 && config.maxRetries <= 100, 'Invalid retry limit.')
+    need(config.maxRetries === undefined || Number.isInteger(config.maxRetries) && config.maxRetries >= 0 && config.maxRetries <= 100, 'Invalid retry limit.')
     const data = validate(pick(boardFile, board), team(pick(profilesFile, overrides)), config)
     return content.has(boardFile) ? data : { projects:[], tasks:[] }
   } catch (error) {

@@ -30,7 +30,7 @@
 .meeting-table button.meeting-seat:disabled{opacity:1}
 .meeting-face .sprite{max-width:none}
 /* Same frame in the cropped meeting viewBox (12 0 64 56). */
-.meeting-face .sprite .office-photo{left:29.6875%;width:40.625%;top:8.929%;padding:1.5625%}
+.meeting-face .pixel-portrait{left:29.6875%;width:40.625%;top:8.929%}
 .meeting-seat bdi{display:block;max-width:100%;width:fit-content;margin:auto;padding:2px 8px;background:#fff4d6;color:#432c37;box-shadow:0 2px 0 #754337;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meeting-seat[data-lead=true] bdi{background:#144f50;color:white}
 .meeting-seat[data-lead=true] bdi:before{content:"";display:inline-block;width:.52em;height:.52em;background:#ffd578;transform:rotate(45deg);margin-inline-end:.5em}
@@ -42,7 +42,7 @@
  .meeting-seat bdi{padding:1px 4px}
 }
 @media(prefers-reduced-motion:no-preference){
- .meeting-seat .pixel-head{animation:pixel-nod 4s steps(3) infinite}
+ .meeting-seat :is(.pixel-head,.pixel-portrait){animation:pixel-nod 4s steps(3) infinite}
  .meeting-seat .pixel-eyes{animation:pixel-blink 4.5s steps(1) infinite}
  .meeting-seat .typing{animation:pixel-tap 1.6s steps(2) infinite}
  .meeting-seat:nth-of-type(2) .pixel-head,.meeting-seat:nth-of-type(2) .pixel-eyes,.meeting-seat:nth-of-type(2) .typing{animation-delay:-1.3s}

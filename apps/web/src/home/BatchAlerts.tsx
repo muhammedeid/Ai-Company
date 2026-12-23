@@ -22,7 +22,7 @@ export function BatchAlerts({alerts,name,t,busy,open,dismiss}:Props){
   // The status node is nested so page-level toast styling does not frame the whole list.
   return <div><div className="batch-alerts" role="status">
     {alerts.map(id=><div key={id} className="batch-alert" data-testid="batch-ended" data-project={id}>
-      <p><strong>{t('الدفعة مبقتش شغالة','Batch ended')} · <bdi>{name(id)}</bdi></strong> {t('النتايج محتاجة مراجعة.','Results need review.')}</p>
+      <p><strong>{t('الدفعة وقفت','Batch ended')} · <bdi>{name(id)}</bdi></strong> {t('راجع النتايج.','Results need review.')}</p>
       <button type="button" className="primary" data-testid="batch-open" disabled={busy} onClick={()=>open(id)}>{t('افتح التشغيل','Open runs')}</button>
       <button type="button" data-testid="batch-dismiss" onClick={()=>dismiss(id)}>{t('إخفاء','Dismiss')}</button>
     </div>)}

@@ -2,7 +2,7 @@ import {useState} from 'react'
 import type {Translate} from '../dashboard/Projects'
 import type {Profile,ProfileService} from './profiles'
 import {ChatPanel} from './ChatPanel'
-import {Face,photo} from './Photo'
+import {PixelHead,photo} from './Photo'
 import {Backdrop,Station} from './Studio'
 import './studio.css'
 
@@ -57,7 +57,7 @@ export function Floor({desks,t,service,locked,talk,models,launch,visit}:Props) {
               data-testid={'floor-'+e.id} onClick={()=>pick(e.id)}>
               <span className="sprite">
                 <Station index={index} portrait={!!picture}/>
-                {picture&&<Face value={picture}/>}
+                {picture&&<PixelHead value={picture}/>}
               </span>
               <span className="station-label">
                 <bdi>{name}</bdi>
