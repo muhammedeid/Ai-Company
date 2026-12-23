@@ -19,3 +19,5 @@ date | who | lesson | saved in
 2026-12-23 | Owner | Always push tested work to the Devopus5.6 branch without asking again. Merging still needs a separate decision. | CLAUDE.md
 
 2026-12-23 | Owner | Join me live and teach me everything when a version is ready. Do not postpone the session or offer only a written guide. | CLAUDE.md and office/skills/document-operation/SKILL.md
+
+2026-12-23 | Owner | I send the idea and it is delivered at the best standard. The orchestrator takes real technical decisions and I handle only the important ones, because I am a DevOps engineer and not an expert in every stack. | docs/AUTOPILOT.md, pending approval of the limits

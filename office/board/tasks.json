@@ -676,8 +676,17 @@
       "owner": "project-manager",
       "title": "Run comparison round 1 after the owner approves six requests",
       "after": [],
+      "status": "done",
+      "result": "Six approved requests ran once each. Claude and Antigravity scored equally on code, page and review. See docs/COMPARISON-P5.md"
+    },
+    {
+      "id": "T033",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Let the orchestrator decide within a project mandate",
+      "after": [],
       "status": "waiting",
-      "reason": "Owner approval of 6 requests. FreeHand needs a sign-in and an isolated machine"
+      "reason": "Owner decision on automatic acceptance, request limit and where builds run"
     }
   ]
 }

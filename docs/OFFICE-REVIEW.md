@@ -227,7 +227,8 @@ During the guided session the owner asked twice what a waiting task needed. The 
 - The person card now names the need, such as a team review, an approval or a change, with one sentence and a matching button.
 - The board and task window show "Delivery ready" instead of an internal folder name. Their button opens the delivery itself.
 - Reviewers are asked to write their reason in the language of the task title. Not verified with a live provider.
-- [Comparison round 1](COMPARISON-P5.md) is prepared. No comparison request was sent.
+- [Comparison round 1](COMPARISON-P5.md) ran with six approved requests. Claude and Antigravity had equal scores, and Claude was faster.
+- The owner wants an orchestrator that takes technical decisions and asks only about important ones. See the [proposal](AUTOPILOT.md).
 
 ### Next
 

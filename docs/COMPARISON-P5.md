@@ -1,7 +1,22 @@
-# Comparison round 1: ready, not sent
+# Comparison round 1
 
-Prepared 2026-12-23. No request was sent. Each live request needs the owner's
-approval of the exact number below.
+Run on 2026-12-23 with owner approval. Six requests, one for each agent and task,
+with no retry. Another round needs a new approval.
+
+## Results
+
+| Task | Claude, sonnet | Antigravity, gemini-4-hydrogen-medium |
+| --- | --- | --- |
+| `code` | 67/67, 6.7 seconds | 67/67, 22.5 seconds |
+| `page` | 13/13, 12.1 seconds | 13/13, 23.0 seconds |
+| `review` | 5/5, no false alarms, 4.5 seconds | 5/5, no false alarms, 15.6 seconds |
+
+- Scores are equal. These tasks were too easy to separate the two.
+- Claude answered in 23 seconds in total and Antigravity in 61. One sample each.
+- By eye, the Antigravity page has the more finished design. The Claude page also
+  accepts Arabic digits in the phone number. This is one opinion, not a score.
+- Both can write and both can review. One can therefore check the other's work.
+- Not verified: larger tasks, repeated runs, subscription use and FreeHand.
 
 ## Who takes part
 

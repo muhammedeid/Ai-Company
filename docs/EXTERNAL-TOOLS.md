@@ -18,9 +18,9 @@ tried here. Check price, data handling and access again before any use.
 
 ## Order agreed in the plan
 
-1. P5: compare Claude Code, Antigravity and FreeHand with the same small tasks,
-   following [round 1](COMPARISON-P5.md), which is ready. Needs the owner's approval
-   because it sends live requests.
+1. P5: compare Claude Code, Antigravity and FreeHand with the same small tasks.
+   [Round 1](COMPARISON-P5.md) is done for the first two. FreeHand waits for a
+   sign-in and an isolated machine. Another round needs the owner's approval.
 2. P6: use those results to suggest a provider for each kind of task. The owner
    turns it on, and call, cost and retry limits stay.
 3. P8 and P9: host the Office behind HTTPS with sign-in, separate workers,
