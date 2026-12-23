@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T026. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T027. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -105,7 +105,7 @@ Updated 2026-12-23. Board tasks T019 to T026. To try the branch, follow [Try the
 
 ### Not verified
 
-- Real replies from Instinct or Antigravity. One live Claude task passed later, see T026. The browser check uses a local stand-in.
+- Project files from Instinct or Antigravity. A live Claude task and one chat reply from each passed later, see T026. The browser check uses a local stand-in.
 - Windows, Safari and Firefox.
 - Hosted CI for this branch. It runs only on `main` (M4).
 - Independent review. The change was reviewed only by its author.
@@ -167,7 +167,8 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 - Defect introduced on this branch: `office-portable.mjs --check` and `--setup` stopped because an edited App.tsx no longer matched their exact text. They now look for the connection itself, and a test runs both connection checks on the current source.
 - `npm start` runs without AI and now says so. `npm run start:all` starts Claude, Instinct and Antigravity together. An unknown launcher option prints usage.
 - On the owner's Windows computer at revision 7ebf973, one synthetic task ran with real Claude through the office routes: one page in 21 seconds and two approving reviews in 26 seconds, three requests in total. The delivery waits for owner acceptance and has not been opened in a browser.
-- On the same computer the Instinct wrapper answered its health check and the Antigravity CLI was signed in. No message was sent to either, so their replies are not verified.
+- One synthetic chat message each then succeeded on the same computer: Instinct in 27.6 seconds and Antigravity (gemini-4-hydrogen-medium) in 11.9 seconds. Neither has produced project files in this trial.
+- The Instinct reply came close to the 30 second limit of the Office, so longer tasks would have failed. The limit is now 120 seconds (T027). A longer live Instinct task is not verified.
 
 ### Next
 

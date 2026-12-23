@@ -59,9 +59,10 @@ export async function ask(transport, key, id, prompt, recheck, preserveWhitespac
   }))
   if (!Array.isArray(models.data) || !models.data.some(m => m?.id === 'instinct')) throw Error()
   recheck()
+  // A one-line live reply took 27.6 seconds. The wrapper waits 180 and the browser 145.
   const result = await bounded(await transport(endpoint + 'chat/completions', {
     method:'POST', headers:{ ...headers, 'Content-Type':'application/json' },
-    redirect:'error', signal:AbortSignal.timeout(30000),
+    redirect:'error', signal:AbortSignal.timeout(120000),
     body:JSON.stringify({ model:'instinct', stream:false, messages:[
       { role:'user', content:'Role: ' + id + '\n' + prompt }
     ] })

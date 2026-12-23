@@ -160,3 +160,15 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"CLI test r
     assert.equal(calls,4)
   }
 })
+
+test('a slow Instinct reply fits below the browser limit', async t => {
+  const { ask } = await import('../apps/api/src/chat.mjs')
+  const limits = []
+  const timeout = AbortSignal.timeout
+  t.mock.method(AbortSignal, 'timeout', ms => { limits.push(ms); return timeout.call(AbortSignal, ms) })
+  const transport = async url => Response.json(url.endsWith('/models')
+    ? { data:[{ id:'instinct' }] }
+    : { choices:[{ message:{ role:'assistant', content:'Ready' } }] })
+  assert.equal(await ask(transport, '', 'qa-engineer', 'Hello', () => {}), 'Ready')
+  assert.deepEqual(limits, [3000, 120000])
+})

@@ -34,4 +34,4 @@ Do this only after the first part passes. Use a synthetic task. It uses your own
 3. Open a task room, preview the exact request, consent and send one request.
 4. In **Runs & deliveries** use the Economy preset with one task. Wait for the batch-ended message, then review the file before accepting it.
 
-A green automatic check does not replace this part. One live Claude task passed on Windows. Instinct and Antigravity replies were not tested.
+A green automatic check does not replace this part. One live Claude task passed on Windows. Instinct and Antigravity each answered one chat message there.

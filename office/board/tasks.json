@@ -624,6 +624,15 @@
       "after": [],
       "status": "done",
       "result": "Launcher check repaired with a regression test, one start command added. Tests and browser check pass; one live Claude task passed on Windows at 7ebf973"
+    },
+    {
+      "id": "T027",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Give Instinct enough time to answer real tasks",
+      "after": [],
+      "status": "done",
+      "result": "Instinct limit raised from 30 to 120 seconds with a test. One live chat reply each from Instinct and Antigravity on Windows"
     }
   ]
 }

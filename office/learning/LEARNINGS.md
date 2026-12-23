@@ -15,3 +15,5 @@ date | who | lesson | saved in
 2026-12-16 | Owner | Keep GitHub current after each batch and organize and clean the delivery before pushing. Exclude local state, backups and temporary artifacts. | office/skills/slice-delivery/SKILL.md
 
 2026-12-23 | Owner | The Home picture must appear whole with straight, even edges. The rounded card had cut one side of it. | CLAUDE.md and office/skills/implement-view/SKILL.md
+
+2026-12-23 | Owner | Always push tested work to the Devopus5.6 branch without asking again. Merging still needs a separate decision. | CLAUDE.md
