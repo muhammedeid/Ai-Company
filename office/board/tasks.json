@@ -570,6 +570,22 @@
       "after": [],
       "status": "done",
       "result": "321 local Node tests passed. Full browser check passed in local Chromium from a disposable copy. Hosted CI, real providers and independent review not verified. See docs/OFFICE-REVIEW.md."
+    },
+    {
+      "id": "T021",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Fit employee pictures into the pixel scenes and alert the owner when a batch ends",
+      "after": [],
+      "status": "doing"
+    },
+    {
+      "id": "T022",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Back up Office state from Settings and restore it safely while the office is stopped",
+      "after": [],
+      "status": "doing"
     }
   ]
 }
