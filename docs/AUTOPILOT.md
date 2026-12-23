@@ -65,8 +65,10 @@ browser when they open its preview.
    reviewed code is uploaded to the project's private repository, automatically or
    after the owner approves each revision. The orchestrator watches the build, sends a
    compile or page failure back to its author and accepts code after a pass for the exact
-   files. Code without a passed build waits for the owner. This was tested with a
-   stand-in GitHub, not yet with a live account.
+   files. Code without a passed build waits for the owner. On 2026-12-23 a first live
+   project ran this way: private repository created, build passed on the first upload
+   and code accepted. Returning a failed build to its author, and approving each upload,
+   were tested only with a stand-in GitHub.
 3. **Learn.** Use accepted, revised and failed work to choose the provider for each
    kind of task.
 

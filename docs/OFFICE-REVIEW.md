@@ -237,7 +237,7 @@ During the guided session the owner asked twice what a waiting task needed. The 
 - Home and the living office stop asking the owner about work that the orchestrator still handles.
 - It uses the existing GitHub Actions gate. A tracked build is watched, a compile failure goes back to its author, and code can be accepted only after a pass for the exact files.
 - A separate code review found six defects. All are fixed and covered by tests or a screen check.
-- Not verified: a mandate with live providers, and a tracked build under a mandate against real GitHub.
+- Verified later, on 2026-12-23: a live project finished under a mandate with live providers and one passing GitHub Actions build. A live build failure under a mandate has not happened yet, so its return to the developer is tested only with a stand-in.
 
 ### Next
 
