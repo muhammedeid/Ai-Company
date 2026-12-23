@@ -20,9 +20,9 @@ export type WorkerService={
   action:(id:string,action:'start'|'stop'|'accept'|'ci-check',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
-type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean}
+type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean;onState?:(project:string,state:string)=>void}
 
-export function Worker({open=false,onActivity,library,id,data,t,service,refresh}:Props){
+export function Worker({open=false,onState,onActivity,library,id,data,t,service,refresh}:Props){
   const [config,set]=useState<Config>(presets.balanced)
   const [state,update]=useState<State>()
   const [plan,preview]=useState<Plan>()
@@ -40,6 +40,8 @@ export function Worker({open=false,onActivity,library,id,data,t,service,refresh}
   latest.current=refresh
   const active=state?.state==='running'||state?.state==='stopping'
   const previous=useRef('')
+  // Status polls and the start result both land here, so a new batch is noticed at once.
+  useEffect(()=>{if(state)onState?.(id,state.state)},[state])
   useEffect(()=>{
     let alive=true
     let timer:number

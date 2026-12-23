@@ -10,6 +10,8 @@ import {useState,useEffect,type ReactNode} from 'react'
 import {connect,type Client,type Snapshot} from './dashboard/client'
 import {Icon,Mark} from './dashboard/icons'
 import {Home} from './home/Home'
+import {useBatchAlerts} from './home/useBatchAlerts'
+import {AlertSetting,BatchAlerts,systemAlert} from './home/BatchAlerts'
 import {Backdrop,Station} from './employees/Studio'
 import {Board,Intake,Detail,Modal,type Translate} from './dashboard/Projects'
 import './dashboard/styles.css'
@@ -118,6 +120,15 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  const [room,pickRoom]=useState('')
  const active=data.projects.filter(p=>!p.archived)
  const visible={...data,projects:active,tasks:data.tasks.filter(row=>active.some(p=>p.id===row.project))}
+ const projectName=(id:string)=>data.projects.find(p=>p.id===id)?.name||id
+ const batches=useBatchAlerts(client.worker,active.filter(p=>p.id!=='company').map(p=>p.id),
+   id=>systemAlert(projectName(id),t('الدفعة مبقتش شغالة. النتايج محتاجة مراجعة.','The batch ended. Results need review.')))
+ function openRuns(project:string){
+   batches.dismiss(project)
+   const row=visible.tasks.find(x=>x.project===project&&x.status!=='done')??visible.tasks.find(x=>x.project===project)
+   if(row){visit(row.owner,row.id,true);return}
+   select(project);pickPerson('');pickRoom('');expand(true);show('');go('projects');clear();announce(false)
+ }
  function visit(owner:string,id='',runs=false){
    const match=visible.tasks.find(row=>row.id===id)??visible.tasks.filter(row=>row.owner===owner&&row.status!=='done').reverse().sort((a,b)=>Number(b.status==='doing')-Number(a.status==='doing'))[0]
    pickPerson(owner);pickRoom(id);expand(runs)
@@ -209,6 +220,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {working&&<nav className="views" aria-label={t('عرض المشاريع','Project views')}>{views.map(id=><button key={id} data-testid={id} disabled={busy} aria-current={page===id?'page':undefined} onClick={()=>leave(id)}>{tabs[id]}
  {id==='approvals'&&reviews>0&&<b>{reviews}</b>}</button>)}</nav>}
  {!panel&&notice}
+ <BatchAlerts alerts={batches.alerts} name={projectName} t={t} busy={busy||planning} open={openRuns} dismiss={batches.dismiss}/>
  <div role="status">{message&&!busy&&t('تم الحفظ','Saved')}</div>
  {page==='board'&&<RunActivity events={events} t={t}/>}
  {page==='board'&&<Board {...editor} data={visible} selected={selected} select={select}/>}
@@ -221,10 +233,11 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
    }}
    saved={project=>run(()=>saved(project))} board={()=>leave('board')}/>}
  {page==='projects'&&<RoomDefault.Provider value={roomDefault}><Projects key={person+'-'+room+'-'+manage} manage={manage} connect={()=>leave('settings')} data={data} client={client} t={t} initialPerson={person} initialRoom={room}
-   selected={selected} select={select} refresh={refresh} open={open}/></RoomDefault.Provider>}
+   selected={selected} select={select} refresh={refresh} open={open} onBatch={batches.observe}/></RoomDefault.Provider>}
  {page==='team'&&<Team data={visible} visit={visit} t={t} service={client.profiles} refresh={()=>run(()=>saved())} disabled={busy}/>} 
  {page==='approvals'&&<Reviews {...workProps}/>} 
  {page==='settings'&&client.providers&&<Providers service={client.providers} t={t} value={roomDefault} select={setRoomDefault}/>}
+ {page==='settings'&&<AlertSetting t={t}/>}
  {page==='settings'&&<article className="company-settings"><form onSubmit={e=>{
  e.preventDefault()
  announce(false)
