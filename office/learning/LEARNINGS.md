@@ -17,3 +17,5 @@ date | who | lesson | saved in
 2026-12-23 | Owner | The Home picture must appear whole with straight, even edges. The rounded card had cut one side of it. | CLAUDE.md and office/skills/implement-view/SKILL.md
 
 2026-12-23 | Owner | Always push tested work to the Devopus5.6 branch without asking again. Merging still needs a separate decision. | CLAUDE.md
+
+2026-12-23 | Owner | Join me live and teach me everything when a version is ready. Do not postpone the session or offer only a written guide. | CLAUDE.md and office/skills/document-operation/SKILL.md

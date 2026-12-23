@@ -21,6 +21,7 @@ import {Team} from './employees/Team'
 import './shell.css'
 import './motion.css'
 import {glide} from './motion'
+import {waitingKind} from './next-step.mjs'
 import './scrollbars.css'
 
 function useAction(t:Translate,signIn=false){
@@ -256,7 +257,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  </main>
  {panel&&<Modal {...editor} label={task?.id??create}>
  {notice}
- {task?<><button type="button" className="office-link" data-testid="task-room" disabled={busy||running} onClick={()=>visit(task.owner,task.id)}><Icon name="projects"/>{t('افتح غرفة المهمة','Open task room')}</button><Detail key={task.id} {...editor} task={task}/>
+ {task?<><button type="button" className="office-link" data-testid="task-room" disabled={busy||running} onClick={()=>visit(task.owner,task.id,waitingKind(task.reason)==='delivery')}><Icon name="projects"/>{waitingKind(task.reason)==='delivery'?t('افتح التسليم','Open the delivery'):t('افتح غرفة المهمة','Open task room')}</button><Detail key={task.id} {...editor} task={task}/>
  {task.status==='doing'&&tracked&&<Run key={'run-'+task.id} task={task} t={t} service={tracked}/>}
  <Thread {...workProps} busy={busy||running} taskId={task.id}/></>:<Intake {...editor}/>}
  </Modal>}

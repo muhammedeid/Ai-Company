@@ -20,9 +20,9 @@ export type WorkerService={
   action:(id:string,action:'start'|'stop'|'accept'|'ci-check'|'extra-review',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
-type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean;onState?:(project:string,state:string)=>void}
+type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean;delivery?:string;onState?:(project:string,state:string)=>void}
 
-export function Worker({open=false,onState,onActivity,library,id,data,t,service,refresh}:Props){
+export function Worker({open=false,delivery='',onState,onActivity,library,id,data,t,service,refresh}:Props){
   const [config,set]=useState<Config>(presets.balanced)
   const [state,update]=useState<State>()
   const [plan,preview]=useState<Plan>()
@@ -37,6 +37,11 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
   const panel=useRef<HTMLElement>(null)
   const [checking,checkTask]=useState('')
   const latest=useRef(refresh)
+  const wanted=!!state?.items.some(entry=>entry.id===delivery)
+  // The owner asked for one delivery, so take them to it once it has loaded.
+  useEffect(()=>{
+    if(wanted&&open)panel.current?.querySelector('[data-testid="delivery-'+CSS.escape(delivery)+'"]')?.scrollIntoView({block:'start'})
+  },[wanted])
   latest.current=refresh
   const active=state?.state==='running'||state?.state==='stopping'
   const previous=useRef('')
@@ -351,7 +356,7 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
         const held=task?.reason!=='Review '+entry.folder
         const ready=reviewed&&tested&&task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
-          <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id}</bdi> · <bdi>{task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small><bdi>{entry.owner} · {entry.provider}</bdi>{entry.tier&&<> · {tiers[entry.tier]}</>}</small>
+          <details open={state.items.length===1||(wanted?entry.id===delivery:state.items.at(-1)===entry)} className="delivery-folder"><summary><strong><bdi>{entry.id}</bdi> · <bdi>{task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small><bdi>{entry.owner} · {entry.provider}</bdi>{entry.tier&&<> · {tiers[entry.tier]}</>}</small>
           <div dir="auto">{entry.summary}</div>
           {entry.ci&&<div className="smart-policy"><bdi>CI · {entry.ci} {entry.ciCode}</bdi>
             {entry.ciLink&&<a href={entry.ciLink} target="_blank" rel="noopener noreferrer"><bdi>GitHub Actions · {entry.ciRevision} ↗</bdi></a>}

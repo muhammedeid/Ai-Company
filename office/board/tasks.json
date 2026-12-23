@@ -660,6 +660,24 @@
       "after": [],
       "status": "done",
       "result": "Home shows a living 3D office driven by board, room and run state, with motion polish. 360 tests, browser check and separate review pass"
+    },
+    {
+      "id": "T031",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Say exactly what a waiting task needs from the owner",
+      "after": [],
+      "status": "done",
+      "result": "Cards name the exact need and open the delivery itself, also on phones. 365 tests, browser check and separate review pass"
+    },
+    {
+      "id": "T032",
+      "project": "company",
+      "owner": "project-manager",
+      "title": "Run comparison round 1 after the owner approves six requests",
+      "after": [],
+      "status": "waiting",
+      "reason": "Owner approval of 6 requests. FreeHand needs a sign-in and an isolated machine"
     }
   ]
 }

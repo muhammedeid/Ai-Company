@@ -1,5 +1,6 @@
 .office,.desk-info,.photo-editor,.direct {display:grid;gap:18px}
 .office-link {background:var(--mint);color:var(--accent)}
+.office-link+h3 {margin-top:14px}
 .office-bar {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .office-bar input {flex:1 1 220px;max-width:420px;background:var(--paper)}
 .office-bar select {width:auto;max-width:100%;background:var(--paper)}

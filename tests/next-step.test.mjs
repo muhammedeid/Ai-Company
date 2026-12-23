@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {nextStep} from '../apps/web/src/next-step.mjs'
+import {nextStep,waitingKind} from '../apps/web/src/next-step.mjs'
 
 const task = {id:'T1',project:'demo',owner:'qa',after:[],status:'waiting',reason:'Review folder'}
 const item = {id:'T1',folder:'folder',votes:[{role:'qa',verdict:'approve'}],required:['qa']}
@@ -51,4 +51,18 @@ test('show only missing votes and project-local dependencies',()=>{
   const other={...task,id:'T2',after:['T3']}
   assert.equal(nextStep('demo',[blocked,other],report).dependency,'T2')
   assert.equal(nextStep('demo',[blocked,{...other,project:'other'}],report).dependency,undefined)
+})
+
+test('one task can be asked about even when another is more urgent',()=>{
+  const second={...task,id:'T2',reason:'Review second'}
+  const rows={...report,items:[{...item,votes:[]},{...item,id:'T2',folder:'second'}]}
+  assert.equal(nextStep('demo',[task,second],rows).id,'T1')
+  assert.deepEqual(nextStep('demo',[task,second],rows,'T2'),{id:'T2',action:'owner'})
+  assert.equal(nextStep('demo',[task],rows,'T9'),null)
+})
+test('worker reasons are recognized and owner notes stay as written',()=>{
+  assert.equal(waitingKind('Review projects/demo/generated/T1-x'),'delivery')
+  assert.equal(waitingKind('Review saved kickoff reply'),'reply')
+  assert.equal(waitingKind('Waiting for the logo'),'')
+  assert.equal(waitingKind(),'')
 })

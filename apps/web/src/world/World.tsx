@@ -6,6 +6,8 @@ import {photo} from '../employees/Photo'
 import {role} from '../employees/Team'
 import type {Stage,Zone} from './stage'
 import {moments,place} from './plan.mjs'
+import {nextStep} from '../next-step.mjs'
+import {request} from '../step-copy'
 import './world.css'
 
 type Props={
@@ -124,6 +126,12 @@ export default function World({data,reports,rooms,off,linked,t,visit,meet,open,f
 
   const person=placements[picked]
   const task=data.tasks.find(x=>x.id===person?.task)
+  // Tell the owner what is needed, not only that something waits.
+  const needs=(taskId?:string)=>{
+    const row=data.tasks.find(x=>x.id===taskId)
+    const report=row&&reports[row.project]
+    return request(t,report&&nextStep(row.project,data.tasks,{...report,occupied:false},row.id)?.action,row?.reason)
+  }
   const says=(id:string)=>{
     const p=placements[id]
     if(!p)return ''
@@ -132,7 +140,7 @@ export default function World({data,reports,rooms,off,linked,t,visit,meet,open,f
       review:t('مراجعة شغل ','Reviewing the work of ')+name(p.partner??''),
       meeting:t('في غرفة المهمة مع الفريق','In the task room with the team'),
       work:t('معاه مهمة مفتوحة','Has an open task'),
-      owner:t('مستني قرارك','Waiting for your decision'),
+      owner:p.mode==='owner'?needs(p.task).state:'',
       free:t('متاح لمهمة جديدة','Free for a new task'),off:t('موقوف','Suspended')
     }[p.mode]
   }
@@ -173,8 +181,9 @@ export default function World({data,reports,rooms,off,linked,t,visit,meet,open,f
           <button aria-label={t('إغلاق','Close')} data-testid="world-close" onClick={close}><Glyph d="M6 6l12 12M18 6L6 18"/></button></header>
         <p data-mode={person.mode}><i/>{says(person.id)}</p>
         {task&&<p className="world-task"><small><bdi>{task.id}</bdi> · <bdi>{project(task.project)}</bdi></small><bdi>{task.title}</bdi></p>}
+        {person.mode==='owner'&&<p className="world-ask" data-testid="world-ask">{needs(task?.id).ask}</p>}
         <div><button className="primary" data-testid="world-open" onClick={()=>visit(task?.owner??person.id,task?.id,person.mode==='owner'||person.mode==='live'||person.mode==='review')}>
-          {task?person.mode==='owner'?t('شوف المطلوب منك','See what it needs'):t('افتح المهمة','Open the task'):t('كلّف بمهمة','Assign a task')}</button>
+          {task?person.mode==='owner'?needs(task.id).button:t('افتح المهمة','Open the task'):t('كلّف بمهمة','Assign a task')}</button>
           <button data-testid="world-chat" onClick={()=>meet(person.id)}>{t('محادثة','Chat')}</button></div>
       </div>}
     </div>

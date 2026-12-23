@@ -2,6 +2,7 @@ import './board.css'
 import {useState,useEffect,useRef,type CSSProperties,type ReactNode} from 'react'
 import {pending,phases,type Client,type Snapshot,type Task,type Phase,type Draft} from './client'
 import {Icon} from './icons'
+import {waitingKind} from '../next-step.mjs'
 
 export type Translate=(a:string,b:string)=>string
 type Data={t:Translate;data:Snapshot;open:(id:string)=>void}
@@ -84,7 +85,7 @@ function ProjectBoard({data,t,open,select,project}:BoardProps & {project:Snapsho
              <small dir="ltr">{x.id}</small>
              <strong dir="auto">{x.title}</strong>
              {!!deps.length&&<span className="needs">{t('متوقفة على','Needs')} <bdi>{deps.join(', ')}</bdi></span>}
-             {x.reason&&<span className="needs" dir="auto">{x.reason}</span>}
+             {x.reason&&<span className="needs" dir="auto">{reasonText(t,x.reason)}</span>}
              <Person data={data} id={x.owner}/>
            </button>
          })}
@@ -92,6 +93,12 @@ function ProjectBoard({data,t,open,select,project}:BoardProps & {project:Snapsho
      })}
    </div>}
  </div>
+}
+// The worker stores a folder name as the reason. Show its meaning instead.
+function reasonText(t:Translate,reason:string){
+ const kind=waitingKind(reason)
+ return kind==='delivery'?t('تسليم جاهز. افتحه للمراجعة أو القبول.','Delivery ready. Open it to review or accept.'):
+  kind==='reply'?t('رد محفوظ محتاج رأيك.','A saved reply needs your view.'):reason
 }
 export function Intake({client,data,t,busy,run,saved}:Editor){
  const [draft,set]=useState<Draft>({project:'',template:'web',brief:''})
@@ -132,7 +139,7 @@ export function Detail({client,data,t,busy,run,saved,task,open}:Editor & {task:T
  <strong>{t('معيار القبول','Acceptance criteria')}</strong>
  <p dir="auto">{task.acceptance}</p>
  </section>}
- <p dir="auto">{task.reason||task.result}</p>
+ <p dir="auto">{task.reason?reasonText(t,task.reason):task.result}</p>
  {!!task.after.length&&<div className="deps">{t('مهام سابقة','Prerequisites')}
  {task.after.map(id=><button disabled={busy} key={id} onClick={()=>open(id)}><Icon name={deps.includes(id)?'waiting':'done'}/>{id}</button>)}</div>}
  {!!deps.length&&<p className="needs">{t('لازم تخلص الأول','Finish first')} <bdi>{deps.join(', ')}</bdi></p>}

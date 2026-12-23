@@ -1,7 +1,8 @@
 export const priority = ['uncertain','stale','limit','ciFailure','changes','review','sql','ci','owner','inspect','retry','saved','preview','active','blocked']
 
 // Advisory only. The worker rechecks evidence, consent and limits before any action.
-export function nextStep(project, tasks, report) {
+// Pass only to ask about one task instead of the most urgent one.
+export function nextStep(project, tasks, report, only) {
   if (!report || report.occupied || ['running','stopping'].includes(report.state)) return null
   const local = tasks.filter(t => t.project === project && t.status !== 'done')
   const done = new Set(tasks.filter(t => t.status === 'done').map(t => t.id))
@@ -11,6 +12,7 @@ export function nextStep(project, tasks, report) {
   if (report.error && report.current) issues.add(report.current)
   let best = null
   for (const task of local) {
+    if (only && task.id !== only) continue
     const item = deliveries.get(task.id)
     const failure = failures.get(task.id)
     const dependency = task.after.find(id => !done.has(id))
@@ -47,4 +49,8 @@ export function nextStep(project, tasks, report) {
     }
   }
   return best
+}
+// Board reasons written by the worker name a folder. People need the meaning.
+export function waitingKind(reason) {
+  return /^Review projects\//.test(reason ?? '') ? 'delivery' : reason === 'Review saved kickoff reply' ? 'reply' : ''
 }

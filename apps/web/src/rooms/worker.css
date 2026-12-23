@@ -11,7 +11,7 @@
 .worker-list,.worker pre{background:var(--soft);padding:12px;border-radius:12px}
 .worker pre{max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:400 .91rem/1.65 monospace;margin:0}
 .worker code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.87rem}
-.worker-item{border-inline-start:4px solid var(--accent)}
+.worker-item{border-inline-start:4px solid var(--accent);scroll-margin-top:96px}
 @media(max-width:520px){.worker,.worker-item{padding:11px}.worker-head button{flex:1 1 auto}}
 
 .smart-policy{display:grid;gap:10px;background:var(--soft);padding:14px;border-radius:12px}

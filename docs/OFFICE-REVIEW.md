@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T030. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T031. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -206,7 +206,7 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 - Pages crossfade, the selected menu item slides, and task cards travel between board columns.
 - Titles use the bundled Alexandria font. The content policy now allows fonts from the Office itself only.
 - The 3D code is a separate file of about 147 KB compressed, loaded after Home opens.
-- Not verified: a physical phone and a real graphics card. Checks used software rendering.
+- The owner ran it on a Windows computer and reported that it works well. Not verified: a physical phone. Automated checks used software rendering.
 - The links about external tools are answered in [External tools](EXTERNAL-TOOLS.md).
 
 ### Live file tasks from Instinct and Antigravity
@@ -218,7 +218,16 @@ On 2026-12-23, with owner approval, each provider received one synthetic page ta
 | Instinct | Static coffee list | 28 seconds | One HTML file. Three items, right to left |
 | Antigravity, gemini-4-hydrogen-medium | Counter with two buttons | 23 seconds | One HTML file. Increase, reset and keyboard work |
 
-Both pages were opened in Chromium at 900 and 390 pixels. They had no script errors, outside requests or sideways scrolling. Each result is a single small sample, so it does not compare the providers. Larger tasks are not verified. Both deliveries still need two team reviews before the owner can accept them.
+Both pages were opened in Chromium at 900 and 390 pixels. They had no script errors, outside requests or sideways scrolling. Each result is a single small sample, so it does not compare the providers. Larger tasks are not verified. The coffee list then received two Claude Sonnet reviews, both approved, and the owner accepted it during a guided session. The counter page still needs its two reviews.
+
+### What a waiting task needs: T031
+
+During the guided session the owner asked twice what a waiting task needed. The screen said only "Waiting for your decision".
+
+- The person card now names the need, such as a team review, an approval or a change, with one sentence and a matching button.
+- The board and task window show "Delivery ready" instead of an internal folder name. Their button opens the delivery itself.
+- Reviewers are asked to write their reason in the language of the task title. Not verified with a live provider.
+- [Comparison round 1](COMPARISON-P5.md) is prepared. No comparison request was sent.
 
 ### Next
 

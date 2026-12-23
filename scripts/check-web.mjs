@@ -596,8 +596,13 @@ async function check(child, { code, board, sample, set, add }) {
     await click('lang')
   }
   await wait('restore report language','document.documentElement.dir==="'+reportDirection+'"')
-  await evaluate('el("ceo-decisions").querySelector("select").value="demo"')
-  await evaluate('el("ceo-decisions").querySelector("select").dispatchEvent(new Event("change",{bubbles:true}))')
+  // One step, so a refresh cannot restore the old value before the change event.
+  await evaluate(`(() => {
+    const projects=el('ceo-decisions').querySelector('select')
+    projects.value='demo'
+    projects.dispatchEvent(new Event('change',{bubbles:true}))
+    return true
+  })()`)
   await wait('switch clears previous project deliveries',`!!el("ceo-decisions")?.querySelector(".decision-metrics") && !el("ceo-decisions").textContent.includes('${planned[0].id}')`)
   if(board().tasks.find(t=>t.id===planned[0].id)?.status!=='waiting')throw Error('CEO suggestion changed task state')
   await view('board')
@@ -606,10 +611,8 @@ async function check(child, { code, board, sample, set, add }) {
   await viewport(360,800)
   await wait('task room reachable on phone','el("task-room").getBoundingClientRect().height>=42')
   await click('task-room')
-  await wait('phone lands on the task room','!!el("room-log") && (y=>y>0&&y<innerHeight/2)(document.querySelector(".hub-room").getBoundingClientRect().top)')
+  await wait('phone lands on the delivery','!!el("delivery-'+planned[0].id+'") && (y=>y>0&&y<innerHeight/2)(el("delivery-'+planned[0].id+'").getBoundingClientRect().top)')
   await viewport(1360)
-  await wait('return to accepted draft room','!!el("worker-toggle")')
-  await click('worker-toggle')
   await wait('handoff option available','!!el("accept-preview-'+planned[0].id+'") && !el("accept-preview-'+planned[0].id+'").disabled')
   await click('accept-preview-'+planned[0].id)
   await wait('next batch preview needs fresh consent',`el("handoff-status")?.dataset.result==="ready" &&
@@ -617,6 +620,12 @@ async function check(child, { code, board, sample, set, add }) {
   const afterAccept=board().tasks.filter(task=>task.project==='shipping')
   if(afterAccept.find(t=>t.id===planned[0].id)?.status!=='done' ||
     afterAccept.some(t=>t.id!==planned[0].id&&t.status!=='todo'))throw Error('Unexpected handoff state')
+  await view('board')
+  await click('task-'+planned[1].id)
+  await viewport(360,800)
+  await click('task-room')
+  await wait('phone lands on the task room','!!el("room-log") && (y=>y>0&&y<innerHeight/2)(document.querySelector(".hub-room").getBoundingClientRect().top)')
+  await viewport(1360)
   await view('board')
   await fill('project-filter','demo')
   await click('task-'+sample.id)
