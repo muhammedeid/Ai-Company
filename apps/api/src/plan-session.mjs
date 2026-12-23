@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto'
-import {understandPrompt,planPrompt,reviewPrompt,improvePrompt,readUnderstanding,readPlan,readVerdict,inspect,decisions} from './plan-rules.mjs'
+import {understandPrompt,planPrompt,reviewPrompt,improvePrompt,readUnderstanding,readPlan,readVerdict,inspect,burden,decisions} from './plan-rules.mjs'
 
 // One consent covers one idea: understand, ask the owner, plan, independent check, improve.
 // The session lives in memory only. Nothing reaches the board before the owner saves the plan.
@@ -42,7 +42,12 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     },
     improving(s,raw){
       const plan=parse(text=>readPlan(text,staff()),raw)
-      settle(s,'ready',{plan,review:'improved',open:inspect(plan,s.brief,s.lang)})
+      const open=inspect(plan,s.brief,s.lang)
+      // One more round when the company's own rules are still broken. It uses what is left of the same limit.
+      if(open.length&&!s.left.length&&s.used<planLimit)return settle(s,'improving',{plan,left:open})
+      // A second round that made things worse is not used.
+      if(s.left.length&&burden(plan,s.brief)>burden(s.plan,s.brief))return settle(s,'ready',{review:'improved',open:s.left})
+      settle(s,'ready',{plan,review:'improved',open})
     }
   }
   handlers.repairing=handlers.planning
@@ -51,6 +56,7 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     const resume=s.phase
     // A valid plan is kept when its check or its improvement did not arrive.
     if(resume==='checking')settle(s,'ready',{review:'missing',verdict:'',findings:[],open:s.notes,failure:reason,resume})
+    else if(resume==='improving'&&s.left.length)settle(s,'ready',{review:'improved',open:s.left,failure:reason,resume:''})
     else if(resume==='improving')settle(s,'ready',{review:'open',open:[...s.notes,...s.verdict==='changes'?s.findings:[]],failure:reason,resume})
     else settle(s,'failed',{failure:reason,resume})
   }
@@ -78,7 +84,7 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     busy:()=>working(current),
     begin(input,models){
       current={ticket:randomUUID(),...input,models,phase:'understanding',at:now(),used:0,summary:'',questions:[],answers:[],plan:null,
-        notes:[],findings:[],open:[],review:'',verdict:'',problem:'',failure:'',resume:''}
+        notes:[],findings:[],open:[],review:'',verdict:'',left:[],problem:'',failure:'',resume:''}
       void work(current)
       return current
     },

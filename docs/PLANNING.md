@@ -30,7 +30,11 @@ really deliver, and an independent reviewer checks the plan before the owner see
   whether to try that step again.
 - The session is kept in the memory of the Office for a day. Leaving the screen is
   fine. Restarting the Office loses an unsaved plan.
-- An improved plan is not checked a second time. The screen says so.
+- When the improved plan still breaks a rule that the Office checks by itself, such as code
+  without a tester after it, the planner gets one more round inside the same limit.
+- An improved plan is not read by the reviewer a second time. The screen says so.
+- The screen names the word that sends a task back to the owner. A word in the idea holds
+  every task, even when it is only an example such as a service called payments.
 
 ## Agreed decisions
 
@@ -65,3 +69,12 @@ stricter, still before any model was asked.
 
 The score covers roles, a few needed details, tests and size. It does not prove that a
 plan is good. Read the saved plans too.
+
+## First plan with real models
+
+On 2026-12-24 one idea, an outage log, was planned with Claude Opus and checked by
+Antigravity. It took four requests and about two minutes of waiting. The three questions were
+useful, and the reviewer found a missing build script and a delivery that was too large.
+Two problems were left: the tester followed only one of four code tasks, and every task
+would have waited for the owner because the example named a service "payments". Both led to
+the rules above. The result of those rules with a real model: not verified.

@@ -15,7 +15,7 @@ const facts=[
   '- An employee sees only the idea, the agreed decisions, the own task and the complete files of the tasks listed directly in "after". List every task whose files are needed, not only the previous one. A later task may return a corrected copy of a file from those tasks.',
   '- A GitHub build checks code by itself: Node.js 22 with a package.json (npm run build and npm test), .NET, and HTML pages opened in Chrome at phone and desktop width. Python is checked for syntax only. There is no database server, secret or outside service in that build, and each page is opened alone, without the project service. A page that needs a service must show a clear state when it does not answer.',
   '- SQL, containers, pipelines, shell scripts and infrastructure cannot be checked there. They wait for the owner, and so does work on sign-in, permissions, personal data or payments.',
-  '- A colleague already reviews every delivery. Do not add a task for that.',
+  '- A colleague already reviews every delivery by reading it. Do not add a task for that. The qa-engineer is different: that task writes steps which the build runs in the real pages, and only for the code tasks that come before it. Every plan with code needs it.',
   '- Every task costs at least two requests. One approval covers 30 in total, including corrections.'
 ].join('\n')
 
@@ -42,8 +42,8 @@ const rules=staff=>[
   'tasks: 3 to 12, only what this idea needs. Fewer is better. Order them so that "after" holds earlier zero-based indexes.',
   'title: starts with the thing to deliver and is specific to this idea. acceptance: results that a reviewer can check, with a real example value and one failure case. reason: why this role and this size. One line each, under 200 characters.',
   'owner: one of '+staff.join(', ')+'. Give code to the developer roles. Scripts, tools, bots and services belong to backend-developer.',
-  'Settle shared names, fields and rules in one early task when two or more tasks depend on them. Skip that for a single small deliverable. Do not add a task that chooses technology, because you choose it here.',
-  'End with qa-engineer after every code task that it tests. For Node or .NET the code task also delivers its automatic tests and the project file that runs them.',
+  'Settle shared names, fields and rules in one early task when two or more tasks depend on them. Skip that for a single small deliverable. Give that task to business-analyst. Work of software-architect waits for the owner, so use it only for a service contract. Do not add a task that chooses technology, because you choose it here.',
+  'End with qa-engineer. Its "after" lists every code task, screens included, so that the finished product is tested. For Node or .NET the code task also delivers its automatic tests and the project file that runs them.',
   'Never write credentials or sample tokens. Describe an access header in plain words.',
   'State sign-in, permissions, personal data and payments openly in the title or acceptance of each task that touches them.',
   'Keep the plan small enough for 30 requests. Put the rest in "later", up to 6 short items. An empty list is fine.'
@@ -61,14 +61,17 @@ export function reviewPrompt(s,notes){
     'Each task lists every task whose files it needs. The role fits the work. Acceptance can be checked and proves the idea, not only that a file exists. '+
     'The technology fits the idea and the build. Sign-in, personal data and payments are stated openly. Nothing is there that nobody asked for.',
     'Return raw JSON only: {"verdict":"approve","findings":[]} or {"verdict":"changes","findings":["..."]}. Up to 6 findings, most serious first, each under 200 characters, naming the task number from 1 and what to change. '+
+    'Never ask to remove the qa-engineer task or to limit it to a part of the code. '+
     'Ask for changes only for a real problem. Taste, wording and optional extras are not findings.',
     language(s.lang),request(s),data('Plan',s.plan),...(notes.length?[data('Already found by automatic checks',notes)]:[]),
     ...(unsaid(s)?['The answers mention security, access, payments or private data, and no task does. Decide whether a task has to state it.']:[])].join('\n')
 }
 
 export function improvePrompt(s,staff){
-  return ['You are the project planner. An independent reviewer read your plan. Fix each finding and keep what was right. If a finding is wrong, keep your choice and say why in the reason of that task.',
-    facts,rules(staff),language(s.lang),request(s),data('Your plan',s.plan),data('Findings',[...s.notes,...s.findings])].join('\n')
+  if(s.left.length)return ['You are the project planner. The company checked your corrected plan by its own rules, and these points are still open. Fix every one and change nothing else.',
+    facts,rules(staff),language(s.lang),request(s),data('Your plan',s.plan),data('Still open',s.left)].join('\n')
+  return ['You are the project planner. An independent reviewer read your plan. Fix each finding and keep what was right. If a finding of the reviewer is wrong, keep your choice and say why in the reason of that task. The company rules are never wrong.',
+    facts,rules(staff),language(s.lang),request(s),data('Your plan',s.plan),...(s.notes.length?[data('Company rules that are broken',s.notes)]:[]),data('Findings of the reviewer',s.findings)].join('\n')
 }
 
 export function readJson(raw){
@@ -134,24 +137,41 @@ export function requests(tasks,brief){
 // The tasks whose result will wait for the owner, whatever the reviewers say.
 export const ownerTasks=(tasks,brief)=>tasks.flatMap((t,index)=>{
   const kind=reserved(t,brief)
-  return kind?[{index,kind}]:[]
+  return kind?[{index,kind,...(kind==='sensitive'?cause(t,brief):{})}]:[]
 })
+
+// The words that hold a task back, so the owner can tell a real risk from an example name.
+export function cause(task,brief){
+  // The same split as the gate: sign-in words count in a developer's task, and the idea is read by the general rule.
+  const held=(title,from)=>reserved({owner:from==='task'?task.owner:'qa-engineer',title,acceptance:''},'')==='sensitive'
+  for(const [from,text] of [['task',task.title+' '+task.acceptance],['idea',brief]]){
+    const words=text.split(/[\s,،.:;؛()"«»]+/).filter(Boolean)
+    for(let size=1;size<=3;size++)for(let i=0;i+size<=words.length;i++){
+      const word=words.slice(i,i+size).join(' ')
+      if(held(word,from))return {word,from}
+    }
+  }
+  return {}
+}
 
 // The owner's answers mention protected subjects but no task does, so nothing would come back for a decision.
 export const unsaid=s=>!!reserved({owner:'backend-developer',title:s.answers.map(a=>a.answer).join(' · '),acceptance:''},'')&&!ownerTasks(s.plan.tasks,s.brief).length
 
 // Problems the Office can see without asking an AI.
-export function inspect({tasks},brief,lang){
-  const say=(en,ar)=>lang==='ar'?ar:en,found=[],rows=board(tasks)
-  if(!tasks.some(t=>builders.includes(t.owner)))found.push(say('No task builds anything.','مفيش مهمة بتنفذ حاجة فعلية.'))
+export const inspect=(plan,brief,lang)=>problems(plan,brief,lang).map(x=>x.text)
+// How much is wrong, so that two plans with the same kind of problem can be compared.
+export const burden=(plan,brief)=>problems(plan,brief,'en').reduce((sum,x)=>sum+x.count,0)
+function problems({tasks},brief,lang){
+  const say=(en,ar)=>lang==='ar'?ar:en,found=[],add=(text,count=1)=>found.push({text,count}),rows=board(tasks)
+  if(!tasks.some(t=>builders.includes(t.owner)))add(say('No task builds anything.','مفيش مهمة بتنفذ حاجة فعلية.'))
   const tested=new Set(rows.filter(t=>t.owner==='qa-engineer').flatMap(t=>[...ancestors(t,rows)]))
   const missed=rows.flatMap((t,i)=>coders.includes(t.owner)&&!tested.has(t.id)?[i+1]:[])
-  if(missed.length)found.push(say('No tester follows the code in task ','مفيش مختبر بعد الكود في مهمة ')+missed.join(say(', ','، '))+'.')
+  if(missed.length)add(say('No tester follows the code in task ','مفيش مختبر بعد الكود في مهمة ')+missed.join(say(', ','، '))+'.',missed.length)
   const choosing=ownerTasks(tasks,brief).filter(x=>x.kind==='technology').map(x=>x.index+1)
-  if(choosing.length)found.push(say('The technology is already chosen, so an architecture decision is not needed in task ','التقنية اتحددت خلاص، فمش محتاجين قرار معماري في مهمة ')+choosing.join(say(', ','، '))+'.')
-  if(new Set(tasks.map(t=>t.title.toLowerCase())).size<tasks.length)found.push(say('Two tasks have the same title.','فيه مهمتين بنفس الاسم.'))
+  if(choosing.length)add(say('The technology is already chosen, so an architecture decision is not needed in task ','التقنية اتحددت خلاص، فمش محتاجين قرار معماري في مهمة ')+choosing.join(say(', ','، '))+'.',choosing.length)
+  if(new Set(tasks.map(t=>t.title.toLowerCase())).size<tasks.length)add(say('Two tasks have the same title.','فيه مهمتين بنفس الاسم.'))
   const cost=requests(tasks,brief)
-  if(cost>roomy)found.push(say('The plan needs at least '+cost+' requests before any correction. Keep a first version under '+roomy+' and move the rest to later.',
+  if(cost>roomy)add(say('The plan needs at least '+cost+' requests before any correction. Keep a first version under '+roomy+' and move the rest to later.',
     'الخطة محتاجة '+cost+' طلب على الأقل من غير أي تصليح. خلي أول نسخة أقل من '+roomy+' وأجّل الباقي.'))
   return found
 }

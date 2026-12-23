@@ -12,7 +12,7 @@ export type PlanSession={
   failure:''|'provider'|'format'|'limit'; again:boolean
   review?:'approved'|'improved'|'open'|'missing'; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
   stack?:{choice:string;reason:string;alternative:string}; later?:string[]
-  requests?:number; owner?:{index:number;kind:string}[]; plan?:PlanPreview
+  requests?:number; owner?:{index:number;kind:string;word?:string;from?:'task'|'idea'}[]; plan?:PlanPreview
 }
 export type PlanSessionService={
   read():Promise<PlanSession>
@@ -126,6 +126,12 @@ export function PlanSummary({s,t,tasks,busy,edited,again}:{s:PlanSession;t:Trans
   }
   const kinds:Record<string,string>={access:t('أمان وصلاحيات','security or access'),database:t('قاعدة بيانات','database'),operations:t('تشغيل أو نشر','operations'),
     technology:t('اختيار تقنية','technology'),sensitive:t('أمان أو دفع أو بيانات خاصة','security, payments or private data')}
+  // One row for each reason. A word in the idea holds every task back, so it is said once.
+  const held=Object.values((s.owner??[]).reduce<Record<string,{kind:string;word?:string;from?:string;tasks:number[]}>>((all,o)=>{
+    const key=[o.kind,o.word,o.from].join('|')
+    ;(all[key]??={kind:o.kind,word:o.word,from:o.from,tasks:[]}).tasks.push(o.index+1)
+    return all
+  },{}))
   const good=s.review==='approved'||s.review==='improved'&&!s.open?.length
   return <article className="plan-form plan-summary" data-testid="planner-summary">
     <p dir={dirOf(s)}>{s.summary}</p>
@@ -135,7 +141,8 @@ export function PlanSummary({s,t,tasks,busy,edited,again}:{s:PlanSession;t:Trans
       {s.answers.length>0&&<div><dt>{t('إجاباتك','Your answers')}</dt>{s.answers.map((a,i)=><dd dir={dirOf(s)} key={i}>{a.question} <b>{a.answer}</b></dd>)}</div>}
       {!!s.later?.length&&<div><dt>{t('مؤجل لنسخة تانية','Left for a later version')}</dt><dd><ul>{s.later.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></dd></div>}
       {same&&<div><dt>{t('تكلفة التنفيذ','Cost to build')}</dt><dd>{t('حوالي '+s.requests+' طلب من غير تصليحات. التفويض الواحد حده 30.','About '+s.requests+' requests without corrections. One mandate allows 30.')}</dd></div>}
-      {same&&<div><dt>{t('هيرجع لقرارك','Comes back to you')}</dt>{s.owner?.length?s.owner.map(o=><dd key={o.index}>{t('مهمة','Task')} {o.index+1}: {kinds[o.kind]??kinds.sensitive}</dd>):
+      {same&&<div><dt>{t('هيرجع لقرارك','Comes back to you')}</dt>{held.length?<>{held.map((o,i)=><dd key={i}>{t('مهمة','Task')} {o.tasks.join(t('، ',', '))}: {kinds[o.kind]??kinds.sensitive}{o.word&&<>{o.from==='idea'?t('، بسبب كلمة في وصف الفكرة: ',', because of a word in the idea: '):t('، بسبب كلمة في المهمة: ',', because of a word in the task: ')}<bdi><b>{o.word}</b></bdi></>}</dd>)}
+        {held.some(o=>o.from==='idea')&&<dd><small>{t('لو الكلمة دي مجرد مثال أو اسم، غيّرها في الفكرة وخطط تاني عشان المهام ما ترجعلكش من غير داعي.','If that word is only an example or a name, change it in the idea and plan again, so the tasks do not come back to you without need.')}</small></dd>}</>:
         <dd>{s.unsaid&&<b>{t('إجاباتك فيها أمان أو دفع أو بيانات خاصة، ومفيش مهمة بتقول كده. ','Your answers mention security, payments or private data, and no task does. ')}</b>}{t('مفيش مهمة مكتوب فيها أمان أو صلاحيات أو بيانات خاصة. لو مهمة فيها حاجة منهم، اكتبها في معيار القبول.','No task mentions security, access or private data. If one involves them, say so in its acceptance criteria.')}</dd>}</div>}
     </dl>
     <div className="plan-verdict" data-good={good} data-testid="planner-review" data-review={s.review}>

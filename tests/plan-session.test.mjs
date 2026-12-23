@@ -271,3 +271,44 @@ test('quoted credentials are caught, and an approval with a remark is not called
   await o.commit(v)
   assert.equal(o.board().projects[0].brief,brief)
 })
+
+test('company rules that stay broken get one more round inside the same limit',async t=>{
+  const code=[task('backend-developer','Booking rules'),task('frontend-developer','Booking screen',[0])]
+  const partial=[...code,task('qa-engineer','Test the rules',[0])],full=[...code,task('qa-engineer','Test booking',[0,1])]
+  const changes='{"verdict":"changes","findings":["Task 1 needs a build script."]}',start=['{"summary":"x","questions":[]}',plan(partial),changes,plan(partial)]
+  const o=await office(t,[...start,plan(full)])
+  await o.start()
+  let v=await o.settled()
+  assert.deepEqual([v.used,v.review,v.open,v.plan.tasks[2].after],[5,'improved',[],[0,1]])
+  assert.deepEqual(v.findings,['Task 1 needs a build script.'])
+  assert.match(o.sent[4].prompt,/Still open.*No tester follows the code in task 2/)
+  assert.ok(!o.sent[4].prompt.includes('needs a build script'))
+  // It never repeats, and a round that did not arrive keeps the corrected plan.
+  for(const last of [plan(partial),undefined,'nonsense']){
+    o.replies.length=0
+    o.replies.push(...start,last)
+    await o.start()
+    v=await o.settled()
+    assert.deepEqual([v.used,v.review,v.open.length,v.again],[5,'improved',1,false])
+  }
+  // A result with more problems than before is dropped.
+  o.replies.length=0
+  o.replies.push(...start,plan([task('software-architect','Pick a stack'),...code.map(x=>({...x,after:[0]}))]))
+  await o.start()
+  assert.equal((await o.settled()).plan.tasks[2].owner,'qa-engineer')
+  // The same single message can cover more tasks than before.
+  o.replies.length=0
+  o.replies.push(...start,plan([...code,task('mobile-developer','Phone screen',[0]),task('qa-engineer','Test the rules',[0])]))
+  await o.start()
+  assert.equal((await o.settled()).plan.tasks.length,3)
+})
+
+test('the owner sees which word holds a task back',async t=>{
+  const {ownerTasks}=await import('../apps/api/src/plan-rules.mjs')
+  const rows=[task('backend-developer','Outage rules'),task('frontend-developer','شاشة تسجيل دخول الفريق',[0])]
+  assert.deepEqual(ownerTasks(rows,'Outage of the payments service'),[{index:0,kind:'sensitive',word:'payments',from:'idea'},{index:1,kind:'sensitive',word:'تسجيل دخول',from:'task'}])
+  assert.deepEqual(ownerTasks(rows.slice(0,1),'Outage of the orders service'),[])
+  // Only the word that really holds this role back is named.
+  assert.deepEqual(ownerTasks([task('qa-engineer','Test the admin screen')],'Outage of the payments service'),[{index:0,kind:'sensitive',word:'payments',from:'idea'}])
+  assert.deepEqual(ownerTasks([task('code-reviewer','Check the admin screen')],'Outage of the orders service'),[])
+})

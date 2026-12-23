@@ -750,6 +750,15 @@
       "after": [],
       "status": "done",
       "result": "Smart planning built. 441 tests, web journey and rehearsals with stand-in replies pass. Independent review approved after fixes. Quick split baseline 36/49. Planning with a real model: not verified."
+    },
+    {
+      "id": "T041",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Fix planning gaps found with real models",
+      "after": [],
+      "status": "done",
+      "result": "Planner gets one more round for rules the Office can check, tests must cover all code, and the held word is shown. 443 tests and web journey pass, both review findings fixed. Effect with a real model: not verified."
     }
   ]
 }
