@@ -241,7 +241,7 @@ function Meeting({connect,pin,activity,task,t,data,service,reference,refresh}:Pr
         {suggested&&room.providers.includes(suggested.provider)&&<div data-testid="room-suggestion">
           <p>{t('اقتراح المنسّق','Orchestrator suggestion')} · <bdi>{suggested.provider}</bdi> · {reason}</p>
           <RouteReason policy={suggested.policy} t={t}/>
-          {source===suggested.provider?<small>{t('الموديل ده متحدد حاليًا','Already selected')}</small>:
+          {source===suggested.provider?<small>{t('الموديل ده متحدد حاليًا','Already selected')} · </small>:
             <button type="button" data-testid="use-suggestion" onClick={()=>{reset();route(suggested.provider)}}>
               {t('اختار للطلب ده فقط','Use for this request')}
             </button>}

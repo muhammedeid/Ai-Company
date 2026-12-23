@@ -161,6 +161,21 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
     }catch{if(token!==visit.current)return;notice('failed')}
     requestAnimationFrame(()=>panel.current?.querySelector<HTMLElement>('[data-testid="handoff-status"]')?.focus())
   }
+  // Local preview only. Sending still needs consent below the plan.
+  function requestReview(entry:Delivery){
+    const again=entry.changes||rework
+    toggle(true)
+    selectFocus(entry.id)
+    repair(again)
+    edit({})
+    return run(async()=>{
+      const token=visit.current
+      const next=await service.preview(id,{model:'review',rework:again,claudeLimit:config.claudeLimit,focus:entry.id})
+      if(token!==visit.current)return
+      preview(next)
+      requestAnimationFrame(()=>panel.current?.querySelector<HTMLElement>('[data-testid="execution-plan"]')?.scrollIntoView({block:'nearest'}))
+    })
+  }
   const tasks=data.tasks.filter(row=>row.project===id)
   return <section ref={panel} className="worker" data-testid="worker">
     <div className="worker-head">
@@ -290,7 +305,7 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
           {Array.from(new Set(plan.queue.map(row=>row.execution.id))).map(id=>
             <ExecutionNotice key={id} id={id} t={t} batch/>)}
           {plan.queue.map((row,i)=><details key={i}>
-            <summary><bdi>{i+1}. {row.id} · {row.owner} · {row.provider}</bdi> — {row.title}
+            <summary><bdi>{i+1}. {row.id} · {row.owner} · {row.provider}</bdi> — <bdi>{row.title}</bdi>
               {schedule&&<small data-testid={'plan-step-'+i}>
                 {schedule.steps[i].waits.length>0?<>{t('بعد الخطوات','After steps')} <bdi>{schedule.steps[i].waits.join(', ')}</bdi></>:t('مفيش خطوة سابقة مطلوبة في الدفعة','No prerequisite step in this batch')}
                 {schedule.steps[i].inputs.length>0&&<> · {t('مدخلات سابقة','Prior inputs')} <bdi>{schedule.steps[i].inputs.join(', ')}</bdi></>}
@@ -332,10 +347,10 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
         const reviewed=!entry.changes&&entry.required.every(role=>entry.votes.some(v=>v.role===role&&v.verdict==='approve'))
         const ciReady=!entry.ci||entry.ci==='passed'
         const tested=ciReady&&(!entry.sql||entry.sql.status==='passed')
+        const held=task?.reason!=='Review '+entry.folder
         const ready=reviewed&&tested&&task?.status==='waiting'&&task.after.every(dep=>tasks.some(t=>t.id===dep&&t.status==='done'))
         return <article className="worker-item" key={entry.folder} data-testid={'delivery-'+entry.id}>
-          <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id} · {task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small>{entry.owner} · {entry.provider}</small>
-          {entry.tier&&<small>{tiers[entry.tier]}</small>}
+          <details open={state.items.length===1||state.items.at(-1)===entry} className="delivery-folder"><summary><strong><bdi>{entry.id}</bdi> · <bdi>{task?.title??entry.owner}</bdi> · {entry.files.length} {entry.files.length===1?t("ملف","file"):t("ملفات","files")} · {task?.status==='done'?t('مكتملة','Done'):t('للمراجعة','For review')}</strong></summary><small><bdi>{entry.owner} · {entry.provider}</bdi>{entry.tier&&<> · {tiers[entry.tier]}</>}</small>
           <div dir="auto">{entry.summary}</div>
           {entry.ci&&<div className="smart-policy"><bdi>CI · {entry.ci} {entry.ciCode}</bdi>
             {entry.ciLink&&<a href={entry.ciLink} target="_blank" rel="noopener noreferrer"><bdi>GitHub Actions · {entry.ciRevision} ↗</bdi></a>}
@@ -371,7 +386,9 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
               return <div key={role}><bdi>{name(role)} · {role}{vote?.provider&&" · "+vote.provider}</bdi> · {vote?.verdict==='approve'?t('وافق','Approved'):vote?t('طلب تعديل','Changes requested'):t('في الانتظار','Pending')}
                 {vote&&<p dir="auto">{vote.finding}</p>}</div>
             })}
-            <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):t('شغّل معاينة المراجعات من التشغيل والتسليمات.','Use Preview reviews in Runs & deliveries.')}</small>
+            <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):held?t('المهمة متوقفة لسبب تاني. راجع سبب الانتظار في تفاصيل المهمة.','This task is on hold for another reason. Check the waiting reason in task details.'):t('الاعتماد بيفتح بعد موافقة المراجعين. المعاينة مش بتبعت حاجة.','You can accept after the reviewers approve. The preview sends nothing.')}</small>
+            {!reviewed&&!held&&<button type="button" className="primary" disabled={busy||state.occupied} data-testid={'request-review-'+entry.id} onClick={()=>requestReview(entry)}>
+              {entry.changes?t('معاينة التعديل والمراجعة','Preview revision and review'):t('معاينة مراجعة الفريق','Preview team review')}</button>}
           </div>}<details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>

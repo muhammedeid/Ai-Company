@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T024. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T025. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -150,6 +150,17 @@ A fresh copy was installed and started with the documented commands, then used t
 - The meeting, team and sign-in pictures had the same rounded cut as Home. All scenes now share one straight frame.
 
 The journey ran on Linux without an AI provider. Windows and live AI replies are not verified.
+
+### Full project trial: T025
+
+Office tests run 51343627476 passed for revision 7ebf973 on Ubuntu and Windows.
+
+One synthetic Arabic project then went from brief to four accepted deliveries in a fresh clone on Linux. A local stand-in replaced Claude, so model quality and real quota are not verified. The four tasks used 11 requests: one kickoff, one revision, two rejected-draft reviews, three output tasks and four further reviews. Malformed replies were rejected without saving a file or a vote.
+
+- Fixed: a delivery waiting for review had only a disabled button. It now offers a local preview of the team review, or of the revision after a rejection. Sending still needs consent. The button is hidden when the task is on hold for another reason.
+- Fixed: task numbers and Arabic titles appeared in the wrong order in deliveries, and some labels were joined without a space.
+- Open: a local plan can assign Instinct or Gemini when they are not connected. Smart batches replace them and show it in the preview, but the plan gives no warning.
+- Open: a delivery can be accepted without opening its files.
 
 ### Next
 

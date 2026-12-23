@@ -606,6 +606,15 @@
       "after": [],
       "status": "done",
       "result": "Terminal issues a new code on Enter; whole scenes and Arabic titles fixed. 339 tests, browser check and clean checkout journey pass; Windows not verified"
+    },
+    {
+      "id": "T025",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Request team review from the delivery and fix mixed-direction delivery text",
+      "after": [],
+      "status": "done",
+      "result": "Review preview on deliveries and mixed-direction text fixed. Full synthetic project trial, 339 tests and browser check pass; live AI not verified"
     }
   ]
 }
