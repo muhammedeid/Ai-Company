@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T028. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T029. To try the branch, follow [Try the office](TRY-IT.md). The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -176,6 +176,15 @@ One synthetic Arabic project then went from brief to four accepted deliveries in
 - A task room now selects the planned Antigravity model when exactly that model is connected. Before, the owner had to choose it every time.
 - The warning reads the launch settings. It does not check login or quota.
 - Checked with no provider, Claude only and all three providers enabled, using local stand-ins, in Arabic and English at 390 and 1366 pixels.
+
+### Fewer reviews for ordinary tasks: T029
+
+- Owner decision on 2026-12-23: ordinary code needs one review when a test task follows, and ordinary test or review reports need none. The exact rule is in README.md under team reviews. It is enforced by the server.
+- A button adds the skipped reviewer to one delivery. It can be cancelled before that reviewer answers.
+- The same four-task project took 5 requests with local stand-in replies and no rejection. The old rule needed 8 by count.
+- Trade-off: a gap that only QA would notice can appear after the page was accepted. In the earlier trial QA, not the code reviewer, found the missing error state.
+- The risk check reads words. A sensitive task described only in ordinary words gets the shorter review, so use the button for it.
+- The rule also applies to deliveries already waiting when the Office is updated.
 
 ### Next
 

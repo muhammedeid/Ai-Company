@@ -642,6 +642,15 @@
       "after": [],
       "status": "done",
       "result": "Plan review warns about AI that is not connected and can switch to connected models. 346 tests and browser check pass"
+    },
+    {
+      "id": "T029",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Reduce reviews for ordinary tasks and let the owner add a reviewer",
+      "after": [],
+      "status": "done",
+      "result": "Ordinary tasks need fewer reviews and a button adds the skipped reviewer. 353 tests, browser check and a full stand-in project pass"
     }
   ]
 }

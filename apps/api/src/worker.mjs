@@ -5,7 +5,7 @@ import {agyProvider} from './antigravity.mjs'
 import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
-import { contract, reviewers, reviewState, materials, reviewPrompt, verdict } from './reviews.mjs'
+import { contract, reviewers, allReviewers, projectScope, reviewState, materials, reviewPrompt, verdict } from './reviews.mjs'
 import {balancedTasks} from './workload.mjs'
 import {planSmart,sensitiveContext,suggestAlternative} from './smart-policy.mjs'
 import { existsSync,lstatSync } from 'node:fs'
@@ -83,13 +83,15 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const data=load(id)
     if(['running','stopping'].includes(data.state)&&active?.id!==id)data.state='interrupted'
     const {tasks,projects}=board()
+    const reviewScope=projectScope({tasks,projects},id)
     const repo=projects.find(p=>p.id===id)?.repo
     const inputs=dependencies(tasks,data.items)
     return {...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active||probing,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
       const {signature,files,votes,inputVersion,...entry}=item
       const stale=inputs.stale(task)
-      const review=task?reviewState(task,item,tag):null
+      const review=task?reviewState(task,item,tag,reviewScope):null
+      const usual=task?reviewers(task,reviewScope):[]
       const ci=ciState(task,item,repo)
       const code=task?.ci?.failure?.code
       const ciCode=ci==='failed'&&diagnosticLesson(code)?code:undefined
@@ -98,7 +100,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         /^[\w-]+\/[\w.-]+$/.test(proof.repo)&&!['.','..'].includes(proof.repo.split('/')[1])&&
         /^[a-f0-9]{40}$/.test(proof.sha)?'https://github.com/'+proof.repo+'/actions/runs/'+proof.run:undefined
       const ciCheck=!!ci&&!stale&&task.status==='waiting'&&repo==='https://github.com/'+proof.repo&&task.reason==='Review '+item.folder&&!gate(id,item,repo)
-      return {...entry,stale,ci,ciCode,ciCheck,ciLink,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
+      return {...entry,stale,ci,ciCode,ciCheck,ciLink,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],optional:task?allReviewers(task).filter(role=>!usual.includes(role)):[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
     })}
   }
 
@@ -141,7 +143,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const t=tasks.find(t=>t.id===entry.id)
       if(t?.status!=='waiting'||t.reason!=='Review '+entry.folder)continue
       const ctx=context(t.id)
-      const {pending,changes,required}=reviewState(t,entry,tag)
+      const {pending,changes,required}=reviewState(t,entry,tag,projectScope(data,id))
       const stale=inputs.stale(t)
       if(t.ci&&repo!=='https://github.com/'+t.ci.repo){blocked.push({id:t.id,reason:'ci-repository'});continue}
       const failed=ciState(t,entry,repo)==='failed'
@@ -222,7 +224,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       return {body,refs}
     }
     const {body,refs}=checkCurrent()
-    const {votes,pending,changes,signature,required}=reviewState(ctx.task,entry,tag)
+    const {votes,pending,changes,signature,required}=reviewState(ctx.task,entry,tag,projectScope(board(),id))
     if(row.fix&&!row.extend&&!row.ciFix&&!row.refresh&&(!changes||pending.length))return
     if(!row.fix)ensure(pending.includes(row.owner),'changed')
     const findings=row.refresh?[{role:"coordinator",finding:"Prerequisite files changed or were unversioned. Reconcile every file with the current prerequisites and summarize the compatibility checks."}]:[...votes]
@@ -284,6 +286,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       ensure(tag(task)===tag(ctx.task),'changed')
       task.reason='Review '+saved.folder
     },{before(){},after(){}})
+    // A reviewer who voted on this delivery also checks its revision.
+    if(votes.some(v=>!reviewers(ctx.task,projectScope(board(),id)).includes(v.role)))entry.extraReview=true
     // A review revision replaces the original routing decision.
     delete entry.policy
     if(row.extend)entry.extended=true
@@ -325,7 +329,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const entry=receipts.get(t.id)
       if(entry&&(!t.ci||ciState(t,entry,repo)==='passed')&&entry.owner===t.owner&&t.owner!=='database-engineer'&&t.status==='waiting'&&
         t.reason==='Review '+entry.folder&&t.after.every(dep=>ready.has(dep))&&
-        !inputs.stale(t)&&!reviewState(t,entry,tag).changes)ready.add(t.id)
+        !inputs.stale(t)&&!reviewState(t,entry,tag,projectScope(data,id)).changes)ready.add(t.id)
     }
     const failures=record.recovery??[]
     const target=failures.find(f=>f.id===options.recover)
@@ -483,6 +487,29 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return status(id)
   })
 
+  // Local choice only. The review itself still needs a preview and consent.
+  app.post(location+'/extra-review',req=>{
+    const id=scope(req)
+    check(!active&&!probing,409)
+    const {task,folder,on}=req.body??{}
+    check(typeof on==='boolean')
+    const record=load(id)
+    const entry=record.items.find(e=>e.id===task)
+    check(entry&&entry.folder===folder,403)
+    const data=validate(board())
+    const t=data.tasks.find(t=>t.id===entry.id&&t.project===id)
+    check(t?.status==='waiting'&&t.reason==='Review '+entry.folder,409)
+    const reviewScope=projectScope(data,id)
+    const usual=reviewers(t,reviewScope)
+    check(allReviewers(t).length>usual.length,409)
+    // An added reviewer who already answered cannot be dropped.
+    if(!on)check(reviewState(t,entry,tag,reviewScope).votes.every(v=>usual.includes(v.role)),409)
+    if(on)entry.extraReview=true
+    else delete entry.extraReview
+    persist(id,record)
+    return status(id)
+  })
+
   app.post(location+'/accept',req=>{
     const id=scope(req)
     check(!active&&!probing,409)
@@ -495,7 +522,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const inputs=dependencies(data.tasks,record.items)
       check(!inputs.stale(t),409)
       try{inputs.verify(t)}catch{check(false,409)}
-      const review=reviewState(t,entry,tag)
+      const review=reviewState(t,entry,tag,projectScope(data,id))
       check(!review.pending.length&&!review.changes,409)
       const repo=data.projects.find(p=>p.id===id)?.repo
       check(!t.ci||ciState(t,entry,repo)==='passed',409)
@@ -624,7 +651,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
             receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,at:Date.now()}
             data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
             change(ctx.file,room=>{
-              for(const role of reviewers(ctx.task))if(!room.participants.includes(role))room.participants.push(role)
+              for(const role of reviewers(ctx.task,projectScope(data,id)))if(!room.participants.includes(role))room.participants.push(role)
               room.events.push({actor:item.owner,kind:'delivery',text:summary+'\n'+saved.folder+'\n'+saved.files.map(x=>x.path).join('\n'),at:receipt.at})
               if(room.events.length>101)room.events.splice(1,room.events.length-101)
             },ctx.room)

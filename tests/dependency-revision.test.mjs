@@ -120,7 +120,7 @@ test('a requested change blocks grandchildren before any replacement is saved',a
   const output={summary:'Files',files:[{path:'test.md',content:'Initial'}]}
   await run(await preview(options),output,output)
   assert.deepEqual((await preview(options)).queue.map(row=>row.id),['T003'])
-  await run(await review('T001'),{verdict:'changes',finding:'Fix fields'},{verdict:'approve',finding:'Checked API'})
+  await run(await review('T001'),{verdict:'changes',finding:'Fix fields'})
   const result=await preview(options)
   assert.equal(result.queue.length,0)
   assert.ok(result.blocked.some(row=>row.id==='T003'&&row.reason==='dependencies'))

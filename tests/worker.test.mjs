@@ -972,3 +972,62 @@ test('changed upstream SRS blocks QA before dispatch even when the direct input 
   assert.equal(result.items.length,2)
   assert.equal(flow.board().tasks.find(x=>x.id==='T003').status,'todo')
 })
+
+test('owner can add an optional QA review and must keep it after a vote',async t=>{
+  const {flow,calls,get,post,start,finish,preview,behavior}=await fixture(t)
+  const run=async options=>{
+    const p=await preview(options)
+    assert.equal((await start(p.ticket)).statusCode,202)
+    return {plan:p,state:await finish()}
+  }
+  await run({drafts:false,limit:1})
+  const accept=item=>post('/accept',{task:item.id,folder:item.folder,approved:true})
+  const item=async id=>(await get()).items.find(e=>e.id===id)
+  assert.equal((await accept(await item('T001'))).statusCode,200)
+  await run({drafts:false,limit:1})
+  let code=await item('T002')
+  assert.deepEqual([code.required,code.optional],[['code-reviewer'],['qa-engineer']])
+  const extra=(on,body={})=>post('/extra-review',{task:'T002',folder:code.folder,on,...body})
+  const before=calls.length
+  assert.equal((await extra(true,{folder:'projects/other'})).statusCode,403)
+  assert.equal((await extra('yes')).statusCode,400)
+  assert.equal((await extra(true)).statusCode,200)
+  assert.deepEqual((await item('T002')).required,['code-reviewer','qa-engineer'])
+  assert.equal((await extra(false)).statusCode,200)
+  assert.deepEqual((await item('T002')).required,['code-reviewer'])
+  assert.equal((await extra(true)).statusCode,200)
+  assert.equal(calls.length,before)
+  behavior.respond=async input=>input.startsWith('Role: code-reviewer')?'APPROVE\nMatches the criteria.':'CHANGES_REQUESTED\nThe error state is missing.'
+  const review=async()=>{
+    const p=(await post('/preview',{model:'review',rework:false,claudeLimit:2,focus:'T002'})).json()
+    await start(p.ticket)
+    await finish()
+    return p.queue.map(row=>row.owner)
+  }
+  assert.deepEqual(await review(),['code-reviewer','qa-engineer'])
+  assert.equal((await extra(false)).statusCode,409)
+  assert.equal((await accept(await item('T002'))).statusCode,409)
+  assert.equal(flow.board().tasks[1].status,'waiting')
+})
+
+test('one code review is enough before the following test task',async t=>{
+  const {flow,get,post,start,finish,preview,behavior}=await fixture(t)
+  const run=async options=>{const p=await preview(options);await start(p.ticket);return finish()}
+  const item=async id=>(await get()).items.find(e=>e.id===id)
+  const accept=async id=>{const e=await item(id);return (await post('/accept',{task:id,folder:e.folder,approved:true})).statusCode}
+  await run({drafts:false,limit:1})
+  assert.equal(await accept('T001'),200)
+  await run({drafts:false,limit:1})
+  assert.equal(await accept('T002'),409)
+  const respond=behavior.respond
+  behavior.respond=async()=>'APPROVE\nMatches the criteria.'
+  const p=(await post('/preview',{model:'review',rework:false,claudeLimit:2})).json()
+  assert.deepEqual(p.queue.map(row=>row.owner),['code-reviewer'])
+  await start(p.ticket);await finish()
+  assert.equal(await accept('T002'),200)
+  behavior.respond=respond
+  await run({drafts:false,limit:1})
+  assert.deepEqual((await item('T003')).required,[])
+  assert.equal(await accept('T003'),200)
+  assert.ok(flow.board().tasks.every(row=>row.status==='done'))
+})

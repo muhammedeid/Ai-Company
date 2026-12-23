@@ -1,10 +1,12 @@
 import { readOutput,ensure,clean } from './artifacts.mjs'
+import { classify } from './routing.mjs'
 
 export function contract(task){
   return task.owner==='software-architect'&&/api|contract|interface|عقد|واجهة/i.test(task.title)
 }
 
-export function reviewers(task){
+// Every reviewer a role can need. Used when the project context is unknown.
+export function allReviewers(task){
   const role=task.owner
   if(role==='business-analyst')return []
   if(contract(task))return ['backend-developer','frontend-developer']
@@ -21,8 +23,39 @@ export function reviewers(task){
   })[role]??['code-reviewer']
 }
 
-export function reviewState(task,entry,tag){
-  const required=reviewers(task)
+// Wording about security, access, payments, private data, databases or releases
+// anywhere in the task or project keeps the full review.
+function risky(task,brief){
+  return ['critical','sensitive'].includes(classify({title:[task.title,brief].join('\n'),acceptance:task.acceptance}))
+}
+
+function testedLater(task,tasks){
+  const after=new Set([task.id])
+  // Tasks are stored in dependency order.
+  for(const next of tasks){
+    if(!next.after.some(id=>after.has(id)))continue
+    if(next.owner==='qa-engineer'&&next.status!=='done')return true
+    after.add(next.id)
+  }
+  return false
+}
+
+// scope: {tasks, brief} of the same project. Without it, or once CI is tracked,
+// the full review applies.
+export function reviewers(task,scope,entry){
+  const all=allReviewers(task)
+  if(!scope||entry?.extraReview===true||task.ci||risky(task,scope.brief))return all
+  if(['qa-engineer','code-reviewer'].includes(task.owner))return []
+  if(['frontend-developer','backend-developer'].includes(task.owner)&&testedLater(task,scope.tasks))return ['code-reviewer']
+  return all
+}
+
+export function projectScope(data,id){
+  return {tasks:data.tasks.filter(t=>t.project===id),brief:data.projects.find(p=>p.id===id)?.brief??''}
+}
+
+export function reviewState(task,entry,tag,scope){
+  const required=reviewers(task,scope,entry)
   const signature=tag([task.title,task.acceptance,task.owner,task.after,entry.folder,entry.files])
   const votes=signature===entry.signature?entry.votes??[]:[]
   const pending=required.filter(role=>!votes.some(v=>v.role===role))

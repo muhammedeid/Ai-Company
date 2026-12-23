@@ -11,13 +11,13 @@ import {presets,presetOf} from './presets.mjs'
 
 type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={extensionAttempts?:number;stale?:boolean;ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
+type Delivery={optional?:string[];extraReview?:boolean;extensionAttempts?:number;stale?:boolean;ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
   preview:(id:string,config:Partial<Config>)=>Promise<Plan>
-  action:(id:string,action:'start'|'stop'|'accept'|'ci-check',body:object)=>Promise<State>
+  action:(id:string,action:'start'|'stop'|'accept'|'ci-check'|'extra-review',body:object)=>Promise<State>
   file:(id:string,task:string,index:number)=>Promise<string>
 }
 type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean;onState?:(project:string,state:string)=>void}
@@ -162,7 +162,7 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
     requestAnimationFrame(()=>panel.current?.querySelector<HTMLElement>('[data-testid="handoff-status"]')?.focus())
   }
   // Local preview only. Sending still needs consent below the plan.
-  function requestReview(entry:Delivery){
+  function requestReview(entry:Delivery,extra=false){
     const again=entry.changes||rework
     toggle(true)
     selectFocus(entry.id)
@@ -170,6 +170,7 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
     edit({})
     return run(async()=>{
       const token=visit.current
+      if(extra)update(await service.action(id,'extra-review',{task:entry.id,folder:entry.folder,on:true}))
       const next=await service.preview(id,{model:'review',rework:again,claudeLimit:config.claudeLimit,focus:entry.id})
       if(token!==visit.current)return
       preview(next)
@@ -379,16 +380,22 @@ export function Worker({open=false,onState,onActivity,library,id,data,t,service,
             <button disabled={busy} onClick={()=>run(async()=>{update(await service.status(id));await latest.current()})}>{t('تحديث النتيجة','Refresh evidence')}</button></>}
           </div>}
           {entry.summaryDetail&&<details><summary>{t('عرض الملخص كامل','Full delivery summary')}</summary><pre dir="auto">{entry.summaryDetail}</pre></details>}
-          {!!entry.required.length&&task?.status==='waiting'&&<div className="smart-policy">
+          {(!!entry.required.length||!!entry.optional?.length)&&task?.status==='waiting'&&<div className="smart-policy">
             <strong>{t('المراجعين','Reviewers')}</strong>
             {entry.required.map(role=>{
               const vote=entry.votes.find(v=>v.role===role)
               return <div key={role}><bdi>{name(role)} · {role}{vote?.provider&&" · "+vote.provider}</bdi> · {vote?.verdict==='approve'?t('وافق','Approved'):vote?t('طلب تعديل','Changes requested'):t('في الانتظار','Pending')}
                 {vote&&<p dir="auto">{vote.finding}</p>}</div>
             })}
-            <small>{reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):held?t('المهمة متوقفة لسبب تاني. راجع سبب الانتظار في تفاصيل المهمة.','This task is on hold for another reason. Check the waiting reason in task details.'):t('الاعتماد بيفتح بعد موافقة المراجعين. المعاينة مش بتبعت حاجة.','You can accept after the reviewers approve. The preview sends nothing.')}</small>
+            <small>{!entry.required.length&&!held?t('مفيش مراجعة إجبارية هنا. اقرا الملفات قبل ما تعتمد.','No review is required here. Read the files before you accept.'):reviewed?t('راجع دليل الاختبارات المطلوبة قبل الاعتماد.','Verify required test evidence before accepting.'):held?t('المهمة متوقفة لسبب تاني. راجع سبب الانتظار في تفاصيل المهمة.','This task is on hold for another reason. Check the waiting reason in task details.'):t('الاعتماد بيفتح بعد موافقة المراجعين. المعاينة مش بتبعت حاجة.','You can accept after the reviewers approve. The preview sends nothing.')}</small>
             {!reviewed&&!held&&<button type="button" className="primary" disabled={busy||state.occupied} data-testid={'request-review-'+entry.id} onClick={()=>requestReview(entry)}>
               {entry.changes?t('معاينة التعديل والمراجعة','Preview revision and review'):t('معاينة مراجعة الفريق','Preview team review')}</button>}
+            {!held&&!!entry.optional?.length&&(entry.extraReview?
+              !entry.votes.some(v=>entry.optional?.includes(v.role))&&<button type="button" disabled={busy||state.occupied} data-testid={'extra-cancel-'+entry.id}
+                onClick={()=>run(async()=>{edit({});update(await service.action(id,'extra-review',{task:entry.id,folder:entry.folder,on:false}))})}>
+                {t('إلغاء المراجعة الإضافية','Cancel the extra review')}</button>:
+              <button type="button" disabled={busy||state.occupied} data-testid={'extra-review-'+entry.id} onClick={()=>requestReview(entry,true)}>
+                {entry.optional.includes('qa-engineer')?t('اطلب مراجعة اختبار كمان','Also request a QA review'):t('اطلب مراجعة كود كمان','Also request a code review')}</button>)}
           </div>}<details><summary>{t('المسار على الجهاز','Disk location')}</summary><code dir="ltr">{entry.folder}</code></details>
           <Tree paths={entry.files} leaf={(name,i)=><button key={name} dir="ltr" data-testid={'open-'+entry.id+'-'+i} disabled={busy}
             onClick={()=>run(async()=>show({name:entry.folder+'/'+entry.files[i],text:await service.file(id,entry.id,i)}))}>{name}</button>}/>
