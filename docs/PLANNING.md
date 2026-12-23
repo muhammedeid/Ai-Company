@@ -70,11 +70,18 @@ stricter, still before any model was asked.
 The score covers roles, a few needed details, tests and size. It does not prove that a
 plan is good. Read the saved plans too.
 
-## First plan with real models
+## First plans with real models
 
 On 2026-12-24 one idea, an outage log, was planned with Claude Opus and checked by
 Antigravity. It took four requests and about two minutes of waiting. The three questions were
 useful, and the reviewer found a missing build script and a delivery that was too large.
 Two problems were left: the tester followed only one of four code tasks, and every task
 would have waited for the owner because the example named a service "payments". Both led to
-the rules above. The result of those rules with a real model: not verified.
+the rules above.
+
+The same idea was planned again with the same models and the example service renamed to
+"orders". It took three requests. The reviewer approved, the tester followed all three code
+tasks and no task was held for the owner. The estimate to build fell from 17 to 10 requests,
+partly because the owner chose a smaller first version. The extra correction round was not
+needed, so its result with a real model is not verified. Two runs of one idea are not a
+measurement, and neither plan has been built yet.
