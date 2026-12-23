@@ -1,0 +1,137 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {spawnSync} from 'node:child_process'
+import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {path} from '../scripts/common.mjs'
+import {account,repoName,upload} from '../scripts/delivery-publish.mjs'
+import {blob,inspect} from '../scripts/delivery-ci.mjs'
+import {diagnose} from '../scripts/ci-diagnostics.mjs'
+
+const sha=text=>createHash('sha1').update(text).digest('hex')
+// A small GitHub: one repository with content-addressed trees.
+function github({exists=true,files={'README.md':'# x'},...extra}={}){
+  const calls=[],trees=new Map(),commits=new Map(),blobs=new Map()
+  const tree=entries=>{for(const text of Object.values(entries))blobs.set(blob(text),text);const id=sha(JSON.stringify(Object.entries(entries).sort()));trees.set(id,entries);return id}
+  const commit=(t,parents)=>{const id=sha(t+parents);commits.set(id,{tree:{sha:t}});return id}
+  let repo=exists?{private:true,full_name:'me/lunch',default_branch:'main',archived:false,...extra}:null
+  let head=commit(tree(files),'')
+  const api=(method,url,data)=>{
+    calls.push(method+' '+url)
+    const rest=url.replace('repos/me/lunch','')
+    if(url==='user')return {login:'me'}
+    if(url==='user/repos'){repo={private:data.private,full_name:'me/'+data.name,default_branch:'main',archived:false};return repo}
+    if(rest==='')return repo
+    if(rest==='/git/ref/heads/main')return {object:{sha:head}}
+    if(rest.startsWith('/git/commits/'))return commits.get(rest.slice(13))
+    if(rest.startsWith('/git/trees/'))return {truncated:false,tree:Object.entries(trees.get(commits.get(rest.slice(11,51))?.tree.sha??rest.slice(11,51))).map(([path,text])=>({path,type:'blob',mode:'100644',sha:blob(text)}))}
+    if(rest.startsWith('/git/blobs/'))return {content:Buffer.from(blobs.get(rest.slice(11))).toString('base64')}
+    if(rest==='/git/trees')return {sha:tree({...trees.get(data.base_tree),...Object.fromEntries(data.tree.map(e=>[e.path,e.content]))})}
+    if(rest==='/git/commits')return {sha:commit(data.tree,data.parents)}
+    if(method==='PATCH'&&rest==='/git/refs/heads/main'){assert.equal(data.force,false);head=data.sha;return {}}
+    throw Error('Unexpected '+method+' '+url)
+  }
+  return {api,calls,files:()=>trees.get(commits.get(head).tree.sha),head:()=>head,
+    edit(name,text){head=commit(tree({...trees.get(commits.get(head).tree.sha),[name]:text}),head)}}
+}
+const input=(task='T001',files={'web/index.html':'<p>1</p>'},extra={})=>({slug:'me/lunch',account:'me',linked:false,
+  manifest:{project:'lunch',task,digest:task.padEnd(64,'0')},files:{'ci/verify.mjs':'check',...files},...extra})
+
+test('an upload creates a private repository and later deliveries build on it',()=>{
+  const hub=github({exists:false})
+  const first=upload(input(),hub.api)
+  assert.equal(first.sha,hub.head())
+  assert.ok(hub.calls.includes('POST user/repos'))
+  assert.deepEqual(upload(input(),hub.api),first)
+  upload(input('T002',{'web/app.js':'1'}),hub.api)
+  upload(input('T001',{'web/index.html':'<p>2</p>'}),hub.api)
+  assert.equal(hub.files()['web/index.html'],'<p>2</p>')
+  assert.equal(hub.files()['web/app.js'],'1')
+  const manifest=JSON.parse(hub.files()['ci/delivery.json'])
+  assert.deepEqual([manifest.project,manifest.task,Object.keys(manifest.blobs).sort()],['lunch','T001',['ci/verify.mjs','web/app.js','web/index.html']])
+  assert.equal(hub.calls.some(c=>/DELETE|merge|pulls/.test(c)),false)
+})
+
+test('the uploaded commit satisfies the build evidence check',()=>{
+  const hub=github(),delivery=input(),{sha:commit}=upload(delivery,hub.api)
+  const base='repos/me/lunch',run={id:5,run_attempt:1,repository:{full_name:'me/lunch'},head_repository:{full_name:'me/lunch'},head_branch:'main',head_sha:commit,event:'push',path:'.github/workflows/delivery-check.yml',status:'completed',conclusion:'success'}
+  const get=url=>url.includes('/workflows/')?{total_count:1,workflow_runs:[run]}:url===base+'/actions/runs/5'?run:
+    url.includes('/attempts/')?{total_count:1,jobs:[{id:9,run_id:5,head_sha:commit,name:'verify-delivery',conclusion:'success',steps:[{name:'Verify delivery',conclusion:'success'}]}]}:hub.api('GET',url)
+  const files=[['web/index.html',blob('<p>1</p>')]]
+  assert.equal(inspect({manifest:delivery.manifest,slug:'me/lunch',files},5,get,()=>'').status,'passed')
+  assert.throws(()=>inspect({manifest:delivery.manifest,slug:'me/lunch',files:[['web/index.html',blob('other')]]},5,get,()=>''),/mismatch/)
+})
+
+test('uploads refuse public, foreign, missing or edited repositories without writing',()=>{
+  const cases=[[{private:false},{},'repo-public'],[{archived:true},{},'repo-closed'],[{files:{'src/app.js':'mine'}},{},'repo-used'],
+    [{files:{'ci/delivery.json':'{"project":"other"}'}},{},'repo-used'],[{files:{'ci/delivery.json':'broken'}},{},'repo-used'],[{files:{'ci/delivery.json':'{"project":"lunch","task":"T029"}'}},{},'repo-used'],
+    [{exists:false},{linked:true},'repo-missing'],[{},{account:'someone'},'account']]
+  for(const [state,extra,code] of cases){
+    const hub=github(state)
+    assert.throws(()=>upload(input('T001',undefined,extra),hub.api),{message:code})
+    assert.equal(hub.calls.some(c=>!c.startsWith('GET')),false,code)
+  }
+  const hub=github()
+  upload(input(),hub.api)
+  hub.edit('web/index.html','<p>edited on GitHub</p>')
+  assert.throws(()=>upload(input('T001',{'web/index.html':'<p>2</p>'}),hub.api),{message:'remote-changed'})
+  assert.equal(hub.files()['web/index.html'],'<p>edited on GitHub</p>')
+  for(const name of ['','.','../x','a/b','x.git','-a'])assert.equal(repoName(name),false)
+})
+
+test('the account check reports sign-in and permission without returning the token',()=>{
+  const reply=(scopes,status=0)=>()=>({status,stdout:'HTTP/2.0 200 OK\r\n'+(scopes===undefined?'':'X-Oauth-Scopes: '+scopes+'\r\n')+'\r\n{"login":"me"}'})
+  assert.deepEqual(account(reply('gist, repo, workflow')),{status:'ready',account:'me'})
+  assert.deepEqual(account(reply('gist, repo')),{status:'scope',account:'me'})
+  assert.deepEqual(account(reply()),{status:'ready',account:'me'})
+  assert.deepEqual(account(reply('',1)),{status:'signed-out'})
+  assert.deepEqual(account(()=>({error:Error('ENOENT')})),{status:'missing'})
+})
+
+const chrome=[process.env.CHROME_PATH,'google-chrome','chromium'].find(c=>c&&spawnSync(c,['--version']).status===0)
+test('the build check opens pages and names what is wrong',{skip:!chrome&&'No browser'},()=>{
+  const root=mkdtempSync(join(tmpdir(),'gate-'))
+  const verify=files=>{
+    const dir=mkdtempSync(join(root,'case-'))
+    mkdirSync(join(dir,'web'))
+    for(const [name,text] of Object.entries(files))writeFileSync(join(dir,name),text)
+    const r=spawnSync(process.execPath,[path('scripts/delivery-gate/verify.mjs'),dir],{encoding:'utf8',timeout:60000})
+    return [r.status,r.status?diagnose(r.stdout+r.stderr).code:'']
+  }
+  const html='<!doctype html><html dir="rtl"><link rel="stylesheet" href="app.css"><body><h1>Lunch</h1>'
+  try{
+    assert.deepEqual(verify({'web/index.html':html,'web/app.css':'h1{color:teal}'}),[0,''])
+    assert.deepEqual(verify({'web/index.html':html,'web/app.css':'h1{position:absolute;left:-9999px}'}),[1,'page-overflow'])
+    assert.deepEqual(verify({'web/index.html':html}),[1,'page-missing'])
+    assert.deepEqual(verify({'web/a.js':'const a={'}),[1,'page-syntax'])
+    // A pass must mean that something reached every delivered code file.
+    const quiet='{"name":"x","version":"1.0.0"}'
+    assert.deepEqual(verify({'package.json':quiet,'web/a.js':'const a={'}),[1,'page-syntax'])
+    assert.deepEqual(verify({'package.json':quiet,'web/a.js':'let a','web/b.ts':'let b'}),[1,'not-covered'])
+    assert.deepEqual(verify({'package.json':quiet,'web/index.html':html}),[1,'page-missing'])
+    const build='{"name":"x","version":"1.0.0","scripts":{"build":"node -e 0"}}'
+    assert.deepEqual(verify({'package.json':build,'web/server.js':'const a={'}),[1,'page-syntax'])
+    assert.deepEqual(verify({'package.json':build,'web/server.js':'function f(res){res.end("<h1>Lunch</h1>")'}),[1,'page-syntax'])
+    assert.equal(verify({'package.json':build,'web/view.js':'export default ()=><p>Hi</p>'})[0],0)
+    assert.deepEqual(verify({'web/a.js':'let a','web/b.sql':'select 1'}),[1,'not-covered'])
+    assert.equal(verify({'web/a.js':'import x from "./b.js"\nexport default x'})[0],0)
+  }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('an upload asks again right before each change and keeps the owner\'s own README',()=>{
+  let hub=github({exists:false})
+  assert.throws(()=>upload(input(),hub.api,()=>false),{message:'stopped'})
+  assert.equal(hub.calls.some(c=>!c.startsWith('GET')),false)
+  hub=github()
+  assert.throws(()=>upload(input(),hub.api,()=>false),{message:'stopped'})
+  assert.equal(hub.calls.some(c=>c.startsWith('PATCH')),false)
+  hub=github({files:{'README.md':'My notes'}})
+  assert.throws(()=>upload(input('T001',{'README.md':'# Lunch'}),hub.api),{message:'remote-changed'})
+  hub=github({exists:false})
+  upload(input('T001',{'README.md':'# Lunch'}),hub.api)
+  assert.equal(hub.files()['README.md'],'# Lunch')
+  hub=github({full_name:'me/Lunch'})
+  assert.equal(upload(input(),hub.api).slug,'me/Lunch')
+})

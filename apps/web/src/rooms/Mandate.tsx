@@ -5,21 +5,25 @@ import {PagePreview} from './PagePreview'
 import './mandate.css'
 
 type Vote={role:string;provider?:string;verdict:string;finding:string}
-export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean}
+export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;publish?:boolean}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;from?:string[];by?:{role:string;provider?:string}[]}
-export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number}
-  limit?:number;used?:number;antigravity?:boolean;opus?:boolean;expires?:number;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
+export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
+  limit?:number;used?:number;antigravity?:boolean;opus?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
 type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
   send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>}
 
 const decisions=['technology','access','database','operations','sensitive','code','criteria','evidence','unlisted']
 const coders=['frontend-developer','backend-developer','mobile-developer']
-const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
+const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?id.slice(6):id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
 export function Mandate({value,items,project,data,t,busy,occupied,send,open,page}:Props){
   const [requests,limit]=useState(value.offer.requests)
   const [antigravity,google]=useState(true)
   const [opus,strong]=useState(true)
+  const [own,helper]=useState('')
+  const hub=value.offer.github
+  const [upload,choose]=useState(value.github??hub.mode)
+  const [repo,rename]=useState(value.repo||hub.name)
   const [writing,write]=useState('')
   const [note,say]=useState('')
   const [showing,display]=useState('')
@@ -40,6 +44,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     unlisted:[t('تقرير اختبار من غير قايمة عيوب','A test report without a defect list'),t('المنسق مش عارف فيه عيوب ولا لأ. اقراه قبل ما تعتمده.','The orchestrator cannot tell whether it found defects. Read it before you accept.')],
     defects:[t('الاختبار لقى عيوب لسه مفتوحة','Testing found defects that are still open'),t('المشروع مش هيخلص قبل ما تتصلح أو تقبلها زي ما هي.','The project cannot finish until they are fixed or you accept them as they are.')],
     evidence:[t('مفيش مراجعة مسجلة','No recorded review'),t('اقرا الملفات قبل ما تعتمد.','Read the files before you accept.')],
+    publish:[t('الكود لسه ما اترفعش على GitHub','The code is not on GitHub yet'),''],
     sql:[t('محتاجة اختبار قاعدة بيانات','Needs a database check'),t('القبول مقفول لحد ما الاختبار ينجح.','Accepting stays locked until the check passes.')],
     build:[t('البناء محتاجك','The build needs you'),t('ارفع النسخة الحالية أو راجع نتيجة GitHub Actions. المنسق مبيرفعش من غير إذنك.','Publish this revision or check the GitHub Actions result. The orchestrator never publishes without you.')],
     stuck:[t('المنسق وقف هنا','The orchestrator is stuck here'),t('جرّب كذا مرة ومعدتش. اكتب توجيه محدد وهو يبدأ محاولات جديدة.','It tried within its limit and did not pass. Write one specific instruction to start fresh attempts.')],
@@ -62,7 +67,29 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     capacity:t('في مهام مفتوحة كتير. اقفل واحدة الأول','too many tasks are open. Finish one first'),inactive:t('الموظف موقوف','the employee is suspended'),
     limit:t('المحتوى أكبر من المسموح','the content is too large'),unsafe:t('المحتوى فيه حاجة شكلها سرية','the content looks confidential'),storage:t('الحفظ على الجهاز فشل','saving on this host failed'),
     cooldown:t('المزوّد في فترة راحة','the provider is cooling down')}
+  const refused:Record<string,string>={account:t('حساب GitHub اللي على الجهاز مش هو الحساب المربوط، أو اتفصل. راجعه من الإعدادات.','The GitHub account on this host is not the connected one, or it is signed out. Check it in Settings.'),
+    'repo-name':t('اسم المستودع مش صالح.','The repository name is not valid.'),'repo-missing':t('المستودع المربوط مش موجود، أو الحساب مش شايفه.','The linked repository does not exist or this account cannot see it.'),
+    'repo-public':t('المستودع عام. الرفع بيتم لمستودع خاص بس.','The repository is public. Uploads go only to a private one.'),'repo-closed':t('المستودع متأرشف أو اسمه اتغير.','The repository is archived or was renamed.'),
+    'repo-used':t('المستودع ده فيه شغل تاني، ومحدش لمسه. اختار اسم جديد.','This repository holds other work, so nothing was changed. Choose a new name.'),
+    'remote-changed':t('في ملف اتعدّل على GitHub بعد آخر رفع. متمسحش. راجع التعديل الأول.','A file was edited on GitHub after the last upload. It was not overwritten. Check that edit first.'),
+    stopped:t('التفويض وقف قبل الرفع، فمفيش حاجة اترفعت.','The mandate stopped before the upload, so nothing was sent.'),
+    unsafe:t('الملفات فيها حاجة شكلها سر أو مفتاح.','The files contain something that looks like a secret or key.'),'reserved-path':t('الملفات بتستخدم مجلد خاص بفحص البناء.','The files use a folder that belongs to the build check.'),
+    github:t('GitHub مردّش أو رفض العملية. اتأكد من الإنترنت وجرّب تاني.','GitHub did not answer or refused. Check the connection and try again.')}
+  // Names for what the build check found. Other codes keep their technical name.
+  const builds:Record<string,string>={'page-overflow':t('الصفحة بتتحرك بالعرض على الموبايل أو الكمبيوتر','the page scrolls sideways on a phone or computer'),
+    'page-error':t('الصفحة بتطلع خطأ وهي بتفتح','the page throws an error while it opens'),'page-empty':t('الصفحة بتفتح فاضية','the page opens empty'),
+    'page-missing':t('في ملف الصفحة محتاجاه ومش موجود','the page needs a file that is missing'),'page-syntax':t('في ملف JavaScript مكسور','a JavaScript file is broken'),
+    'not-covered':t('في ملف كود مفيش فحص بيوصله','no check reaches one of the code files')}
   const unreadable=t('الرد جه بشكل مش مفهوم','the reply could not be read')
+  const uploads:Record<string,string>={auto:t('تلقائي بعد المراجعة','Automatic, after review'),ask:t('اسألني قبل كل رفع','Ask me before each upload'),off:t('من غير رفع ولا بناء','No upload and no build')}
+  const shortName=(url='')=>url.replace('https://github.com/','')
+  const uploadFields=<>
+    <label>{t('الكود على GitHub','Code on GitHub')}<select data-testid="mandate-github" value={upload} onChange={e=>choose(e.target.value)}>{Object.entries(uploads).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select></label>
+    {upload!=='off'&&(hub.repo?<p>{t('المستودع:','Repository:')} <bdi>{shortName(hub.repo)}</bdi></p>:
+      <label>{t('اسم المستودع الخاص','Private repository name')}<span className="mandate-repo" dir="ltr"><span>{hub.account}/</span><input data-testid="mandate-repo" maxLength={100} value={repo} onChange={e=>rename(e.target.value.replace(/[^\w.-]/g,'-'))}/></span>
+        <small>{t('لو مش موجود، المكتب هيعمله خاص. لو موجود وفيه شغل تاني، مش هيلمسه.','The Office creates it as private if it does not exist. If it holds other work, nothing is changed.')}</small></label>)}
+  </>
+  const terms={github:hub.mode==='off'?'off':upload,repo:hub.mode==='off'||upload==='off'?'':repo||hub.name}
   function line(e:Entry){
     const who=e.owner?name(e.owner):''
     const ai=vendor(e.provider)
@@ -78,10 +105,12 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       accept:t('اعتمدها بعد موافقة ','Accepted it after approval by ')+by+(e.detail==='build'?t(' وبناء ناجح',' and a passing build'):''),
       return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
-      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
+      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
       dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.'),
+      published:t('رفع النسخة على ','Uploaded this revision to ')+(e.detail??''),refused:t('الرفع ماتمش: ','Not uploaded: ')+(refused[e.reason??'']??e.reason),
+      github:t('غيّرت إعداد الرفع: ','You changed the upload setting: ')+(uploads[e.detail??'off']??e.detail),
       build:t('بيتابع البناء على GitHub Actions','Watching the build on GitHub Actions'),
-      built:e.reason==='passed'?t('البناء نجح','The build passed'):t('البناء فشل ','The build failed ')+(e.detail??''),
+      built:e.reason==='passed'?t('البناء نجح','The build passed'):t('البناء فشل: ','The build failed: ')+(builds[e.detail??'']??e.detail??''),
       blocked:t('مقدرش يبدأها: ','Could not start: ')+because,failed:t('محاولة فشلت: ','An attempt failed: ')+because,
       pause:t('وقف: ','Paused: ')+(paused[e.reason??'']??e.reason),finish:t('كل المهام خلصت','All tasks are done')
     } as Record<string,string>)[e.kind]??e.kind
@@ -95,13 +124,14 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       <button className="primary" disabled={busy||!note.trim()} data-testid={'ask-send-'+task}>{t('ابعت التعديل','Send the change')}</button>
     </form>
   const by=(who:string)=>items.filter(item=>tasks.some(x=>x.id===item.id&&x.status==='done'&&x.result?.startsWith(who+' accepted '+item.folder+' ')))
-  const accepted=by('Orchestrator'),own=by('Owner')
+  const accepted=by('Orchestrator'),mine=by('Owner')
   type Item=Props['items'][number]
-  const linked=!!data.projects.find(p=>p.id===project)?.repo
+  const linked=!!hub.repo
   // Say plainly whether anything was built, so a review is never mistaken for a build.
   const build=(item:Item)=>coders.includes(tasks.find(x=>x.id===item.id)?.owner??'')&&<p className="mandate-build" data-testid={'build-'+item.id}><b>{t('بناء GitHub Actions:','GitHub Actions build:')}</b> {
     item.ci==='passed'?t('نجح للنسخة دي.','passed for this revision.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
     linked?t('متعملش. النسخة دي ما اترفعتش.','none. This revision was not published.'):t('متعملش. المشروع مش مربوط بمستودع GitHub.','none. This project is not linked to a GitHub repository.')}
+    {!item.ciLink&&value.uploads?.[item.folder]&&<> <a href={value.uploads[item.folder]} target="_blank" rel="noopener noreferrer">{t('النسخة على GitHub','The revision on GitHub')} ↗</a></>}
     {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
   const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
   const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1
@@ -117,14 +147,18 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     <dl>
       <div><dt>{t('يقرر لوحده','It decides')}</dt><dd>{t('الترتيب والموظف والموديل، والمراجعة، وترجيع عيوب الاختبار للمبرمج، وقبول المستندات اللي مراجع مستقل وافق عليها.','Order, employee and model, reviews, returning test defects to the developer, and accepting documents that an independent reviewer approved.')}</dd></div>
       <div><dt>{t('يرجعلك فيه','It asks you')}</dt><dd>{t('اختيار التقنية، الأمان والصلاحيات والدفع والبيانات، والكود اللي مالوش بناء ناجح.','Technology, security, access, payments and data, and code without a passing build.')}</dd></div>
-      <div><dt>{t('ميعملوش أبدًا','It never')}</dt><dd>{t('رفع أو دمج أو نشر أو حذف أو صرف، ولا يبعت لبوت مشترك.','Pushes, merges, deploys, deletes, spends, or sends to a shared bot.')}</dd></div>
+      <div><dt>{t('ميعملوش أبدًا','It never')}</dt><dd>{terms.github==='off'?t('رفع أو دمج أو نشر أو حذف أو صرف، ولا يبعت لبوت مشترك.','Pushes, merges, deploys, deletes, spends, or sends to a shared bot.'):
+        t('دمج أو نشر أو حذف أو صرف، ولا يرفع لأي مكان غير المستودع الخاص ده، ولا يبعت لبوت مشترك.','Merges, deploys, deletes, spends, uploads anywhere except this private repository, or sends to a shared bot.')}</dd></div>
     </dl>
     <div className="mandate-form">
       <label>{t('أقصى عدد طلبات','Request limit')}<select data-testid="mandate-limit" value={requests} onChange={e=>limit(Number(e.target.value))}>{amounts}</select></label>
       <label className="worker-choice"><input type="checkbox" data-testid="mandate-google" checked={antigravity} onChange={e=>google(e.target.checked)}/>{t('استخدم Antigravity مع Claude لو متوصل، عشان المراجع يبقى من شركة تانية.','Use Antigravity with Claude when connected, so the reviewer comes from another provider.')}</label>
       <label className="worker-choice"><input type="checkbox" data-testid="mandate-opus" checked={opus} onChange={e=>strong(e.target.checked)}/>{t('استخدم Opus للقرارات المعمارية والأمنية. بيستهلك أكتر من اشتراكك.','Use Opus for architecture and security. It uses more of your plan.')}</label>
+      {value.offer.local.length>0&&<label>{t('مين يكتب المستندات والاختبارات العادية','Who writes ordinary documents and tests')}<select data-testid="mandate-local" value={own} onChange={e=>helper(e.target.value)}>
+        <option value="">{t('المزوّدين المتصلين','The connected providers')}</option>{value.offer.local.map(id=><option key={id} value={id}>{id.slice(6)}{value.offer.cloud.includes(id)?t(' (على سيرفرات برا جهازك)',' (runs outside this computer)'):''}</option>)}</select></label>}
+      {hub.mode==='off'?<p>{t('الكود هيتراجع بالقراءة بس. عشان يتبني ويتجرّب تلقائي، اربط GitHub من الإعدادات الأول.','Code is only read by reviewers. To build and test it automatically, connect GitHub in Settings first.')}</p>:uploadFields}
     </div>
-    <button className="primary" data-testid="mandate-start" disabled={busy||occupied} onClick={()=>send({action:'start',requests,antigravity,opus,scope:value.offer.scope,consent:true})}>
+    <button className="primary" data-testid="mandate-start" disabled={busy||occupied} onClick={()=>send({action:'start',requests,antigravity,opus,local:own,...terms,scope:value.offer.scope,consent:true})}>
       {t('موافق، ابدأ','Approve and start')}</button>
     <small>{t('الموافقة لمدة ','Valid for ')}{value.offer.days}{t(' أيام، للمشروع ده بمهامه الحالية بس. تقدر توقفه في أي وقت.',' days, for this project and its current tasks only. Stop it at any time.')}</small>
   </section>
@@ -142,6 +176,10 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests})}>{t('زوّد الطلبات','Add requests')}</button></div>:
         <button className="primary" disabled={busy||occupied} data-testid="mandate-resume" onClick={()=>send({action:'resume',scope:value.offer.scope})}>{t('موافق، كمّل','Approve and continue')}</button>}
     </div>}
+    {hub.mode!=='off'&&<details className="mandate-hub" data-testid="mandate-hub"><summary>GitHub: {uploads[value.github??'off']}{hub.repo&&<> · <bdi>{shortName(hub.repo)}</bdi></>}</summary>
+      <div className="mandate-form">{uploadFields}</div>
+      <div className="mandate-row"><button disabled={busy||terms.github===(value.github??'off')&&(terms.github==='off'||terms.repo===value.repo)} data-testid="mandate-hub-save" onClick={()=>send({action:'github',...terms})}>{t('احفظ الاختيار','Save this choice')}</button>
+        {hub.repo&&<a href={hub.repo} target="_blank" rel="noopener noreferrer">{t('افتح المستودع','Open the repository')} ↗</a>}</div></details>}
     {asks.length>0&&<div className="mandate-asks">
       <h4>{t('محتاج قرارك في','Your decision is needed on')} {asks.length}</h4>
       {asks.map(ask=>{
@@ -152,27 +190,31 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         const again=['uncertain','stuck'].includes(ask.kind)&&(!ask.folder||ask.detail==='repeat')
         return <article key={ask.task} data-testid={'ask-'+ask.task} data-kind={ask.kind}>
           <strong><bdi>{title(ask.task)}</bdi></strong>
-          <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??unreadable})</>}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
+          <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??(item?.ci==='failed'?t('البناء فشل: ','The build failed: ')+(builds[ask.detail]??ask.detail):unreadable)})</>}{ask.kind==='publish'&&(ask.detail?refused[ask.detail]??refused.github:t('وافق على رفع النسخة دي عشان تتبني.','Approve this upload to build it.'))}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
           {votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)}
           {settled&&ask.kind!=='code'&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
           {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{text}</li>)}</ol>}
-          {item&&ask.kind==='code'&&build(item)}
+          {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish)&&build(item)}
+          {item&&(ask.publish||ask.kind==='publish')&&<p>{t('هيترفع لـ ','Uploads to ')}<bdi>{shortName(hub.repo)||hub.account+'/'+(value.repo||hub.name)}</bdi>: <bdi>{item.files.join(', ')}</bdi></p>}
           <div className="mandate-row">
             {ask.kind==='defects'&&<>{ask.fixable&&<button className="primary" disabled={busy} data-testid={'ask-fix-'+ask.task} onClick={()=>send({action:'fix',task:ask.task,folder:ask.folder})}>{t('صلّحها','Fix them')}</button>}
               <button disabled={busy} data-testid={'ask-known-'+ask.task} onClick={()=>send({action:'known',task:ask.task,folder:ask.folder})}>{t('اقبلها زي ما هي','Accept as they are')}</button></>}
-            {ask.kind==='code'&&tryButton(item)}
+            {(ask.publish||ask.kind==='publish')&&<button className={ask.kind==='publish'?'primary':undefined} disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder})}>{ask.detail?t('جرّب الرفع تاني','Try the upload again'):t('ارفعها وابنيها','Upload and build it')}</button>}
+            {ask.kind==='build'&&value.uploads?.[ask.folder]&&<button disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder})}>{t('شوف البناء تاني','Check the build again')}</button>}
+            {ask.kind==='publish'&&!item?.ci&&<button disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها من غير بناء','Accept without a build')}</button>}
+            {['code','publish','stuck'].includes(ask.kind)&&tryButton(item)}
             {settled&&<button className="primary" disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها','Accept')}</button>}
             {again&&<button className="primary" disabled={busy} data-testid={'ask-retry-'+ask.task} onClick={()=>send({action:'retry',task:ask.task})}>{t('جرّب تاني','Try again')}</button>}
             {ask.folder&&!['held','sql'].includes(ask.kind)&&<button disabled={busy} aria-expanded={writing===ask.task} data-testid={'ask-revise-'+ask.task} onClick={()=>mark(ask.task)}>{t('اطلب تعديل','Ask for a change')}</button>}
             {ask.folder&&<button data-testid={'ask-files-'+ask.task} onClick={()=>open(ask.task)}>{t('شوف الملفات','See the files')}</button>}
           </div>
-          {ask.kind==='code'&&trial(item)}
+          {['code','publish','stuck'].includes(ask.kind)&&trial(item)}
           {correction(ask.task,ask.folder)}
         </article>
       })}
     </div>}
     {!!value.answers?.length&&<p role="status">{t('ردك اتسجل، وهيتطبق بعد الطلب الجاري.','Your answer is saved. It applies after the current request.')}</p>}
-    {([['mandate-accepted',t('اعتمدها المنسق من غيرك','Accepted without you'),accepted],['mandate-own',t('اعتمدتها إنت','Accepted by you'),own]] as [string,string,Item[]][]).map(([key,heading,list])=>list.length>0&&<details key={key} data-testid={key}><summary>{heading} ({list.length})</summary>
+    {([['mandate-accepted',t('اعتمدها المنسق من غيرك','Accepted without you'),accepted],['mandate-own',t('اعتمدتها إنت','Accepted by you'),mine]] as [string,string,Item[]][]).map(([key,heading,list])=>list.length>0&&<details key={key} data-testid={key}><summary>{heading} ({list.length})</summary>
       <div className="mandate-asks">{list.map(item=><article key={item.id} data-settled="true">
         <strong><bdi>{title(item.id)}</bdi></strong>
         {reviewed(item)}

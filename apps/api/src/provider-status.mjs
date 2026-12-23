@@ -2,7 +2,10 @@ import {history} from './benchmark-history.mjs'
 import { claudeModel, checkClaudeLogin } from './claude.mjs'
 import { agyProvider, checkAgy, agyHold, refreshAgy } from './antigravity.mjs'
 
+import {localProviders,checkLocal} from './local-models.mjs'
+
 const statuses = new Set([
+  'local-offline','local-missing',
   'disabled','missing','signed-in','signed-out','other-auth','selectable','unknown-model',
   'health-access-denied','health-unavailable','unhealthy','models-access-denied','models-unavailable',
   'timeout','invalid-response','launch-failed','unsupported-options','cli-error',
@@ -16,18 +19,21 @@ export function registerProviderStatus(app,{check,sensitive,transport,key,creden
       claudeModel({active:true,route:'claude-standard',modelId}))
     const instinct = process.env.AI_COMPANY_ENABLE_INSTINCT === '1'
     const google = agyProvider()
+    const own = localProviders()
     return [
       {id:'claude',enabled:process.env.AI_COMPANY_ENABLE_CLAUDE==='1',models:claude},
       {id:'instinct',enabled:instinct,models:instinct?['instinct']:[]},
       {id:'antigravity',enabled:process.env.AI_COMPANY_ENABLE_AGY==='1'&&!agyHold(),
         ...(agyHold()?{pausedReason:agyHold()}:{}),
-        models:google && !sensitive(google) && !credentials.test(google)?[google]:[]}
+        models:google && !sensitive(google) && !credentials.test(google)?[google]:[]},
+      ...(own.length?[{id:'local',enabled:true,models:own}]:[])
     ]
   }
   async function diagnose({id,enabled,models}) {
     if (!enabled) return 'disabled'
     try {
       if (id==='claude') return await checkClaudeLogin()
+      if (id==='local') return await checkLocal()
       if (id==='antigravity') {
         const status=await checkAgy()
         return status==='signed-in'&&!models.length?'unknown-model':status

@@ -10,13 +10,15 @@ import {fingerprint,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
 const workflow='.github/workflows/delivery-check.yml'
 const hooks={before(){},after(){}}
 const positive=n=>Number.isSafeInteger(n)&&n>0
-const blob=text=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0').update(text).digest('hex')
+export const blob=text=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0').update(text).digest('hex')
 
-function snapshot(data,id,task){
+// `repo` lets a first upload check the delivery before the project is linked.
+export function snapshot(data,id,task,repo){
   check(projectId(id)&&/^T\d+$/.test(task),'Invalid project or task')
   const project=data.projects.find(p=>p.id===id&&!p.archived)
   const t=data.tasks.find(t=>t.id===task&&t.project===id)
-  check(project&&/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/.test(project.repo),'Link an active GitHub project first')
+  const target=repo??project?.repo
+  check(project&&/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/.test(target),'Link an active GitHub project first')
   directory(['office','memory','private'])
   const state=json('office/memory/private/worker-'+id+'.json')
   const entry=state.items.find(e=>e.id===task)
@@ -28,9 +30,9 @@ function snapshot(data,id,task){
   inputs.verify(t)
   const files=entry.files.map((file,i)=>[file.path,blob(readOutput(id,entry,i))])
   const manifest={project:id,task,digest:fingerprint(entry)}
-  const slug=project.repo.slice('https://github.com/'.length)
+  const slug=target.slice('https://github.com/'.length)
   check(!slug.split('/').some(part=>['.','..'].includes(part)),'Invalid repository')
-  return {t,manifest,slug,files}
+  return {t,manifest,slug,files,entry}
 }
 
 export function track(id,task){
@@ -90,6 +92,9 @@ export function inspect({manifest,slug,files},runId,get,logs){
   return {repo:slug,run:runId,attempt:run.run_attempt,sha,digest:manifest.digest,status:failure?'failed':'passed',failure}
 }
 
+// The Office's own check names faults in the delivered files, so they belong to the developer who wrote them.
+const authored=['page-overflow','page-error','page-empty','page-missing','page-syntax','not-covered']
+const developers=['frontend-developer','backend-developer','mobile-developer']
 export function recordResult(data,t,next){
   const old=t.ci
   check(old?.repo===next.repo,'Track the delivery before synchronization')
@@ -100,7 +105,8 @@ export function recordResult(data,t,next){
   check(!old.run||next.run>old.run||next.run===old.run&&next.attempt>old.attempt,'Out-of-order run')
   const f=next.failure
   if(f){
-    const canRevise=f.owner===t.owner&&['backend-compile','frontend-compile','mobile-build','sql-schema'].includes(f.code)
+    if(authored.includes(f.code)&&developers.includes(t.owner))f.owner=t.owner
+    const canRevise=f.owner===t.owner&&['backend-compile','frontend-compile','mobile-build','sql-schema',...authored].includes(f.code)
     if(canRevise)next.action='rework'
     else{
       next.action='investigate'

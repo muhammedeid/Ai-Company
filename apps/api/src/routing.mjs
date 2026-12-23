@@ -22,7 +22,8 @@ export function decide(task,providers,options,used){
   const tier=classify(task)
   const has=model=>providers.includes(model)
   const shared=options.shared && has('instinct')
-  const google=options.antigravity===true&&providers.find(p=>p.startsWith('agy:'))
+  // A mandate may name the owner's local model for this ordinary work instead.
+  const google=options.antigravity===true&&(options.helper||providers.find(p=>p.startsWith('agy:')))
   let provider
   if(tier==='critical'&&options.opus&&has('opus'))provider='opus'
   else if(options.antigravity===true&&['planning','routine'].includes(tier))provider=google||'antigravity'

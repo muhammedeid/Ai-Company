@@ -12,7 +12,7 @@ export function createGateway(adapters,clock=()=>performance.now()){
   }
   function isPaused(provider){
     if(provider==='saved')return false
-    const id=provider==='instinct'?'instinct':provider.startsWith('agy:')?'antigravity':'claude'
+    const id=provider==='instinct'?'instinct':provider.startsWith('agy:')?'antigravity':provider.startsWith('local:')?'local':'claude'
     return ['paused','probing'].includes(circuit(id).state)
   }
   function wrap(id){
@@ -56,7 +56,7 @@ export function createGateway(adapters,clock=()=>performance.now()){
       }
     }
   }
-  const request=textDispatcher({claude:wrap('claude'),instinct:wrap('instinct'),antigravity:wrap('antigravity')})
+  const request=textDispatcher({claude:wrap('claude'),instinct:wrap('instinct'),antigravity:wrap('antigravity'),local:wrap('local')})
   function snapshot(id){
     const {attempts,active,failures,totalMs}=stats.get(id)
     const completed=attempts-active

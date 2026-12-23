@@ -4,13 +4,14 @@ import { registerProviderStatus } from './provider-status.mjs'
 import {createGateway} from './provider-gateway.mjs'
 import { textDispatcher } from './text-dispatch.mjs'
 import {agyProvider,completeAgy} from './antigravity.mjs'
+import {completeLocal} from './local-models.mjs'
 import { claudeModel, completeClaude } from './claude.mjs'
 import { existsSync, mkdirSync } from 'node:fs'
 import { change, json, path } from '../../../scripts/common.mjs'
 import { team } from '../../../scripts/team.mjs'
 import { board, validate } from '../../../scripts/workflow.mjs'
 
-const adapters={claude:completeClaude,antigravity:completeAgy,instinct:ask}
+const adapters={claude:completeClaude,antigravity:completeAgy,instinct:ask,local:completeLocal}
 export const requestText=textDispatcher(adapters)
 const gateways=new WeakMap()
 export function gatewayFor(app){

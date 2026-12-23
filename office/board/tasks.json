@@ -705,6 +705,24 @@
       "after": [],
       "status": "done",
       "result": "Isolated live preview at phone and computer width finds the real overflow. Tests, browser check and stand-in walk pass; Windows not verified"
+    },
+    {
+      "id": "T036",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Let the owner add local AI models such as Ollama",
+      "after": [],
+      "status": "done",
+      "result": "Local models through Ollama or an OpenAI-compatible server. Full suite 411 of 411, tiny model tried with Ollama 0.40.25. Real DeepSeek model and Windows not verified."
+    },
+    {
+      "id": "T037",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Upload reviewed code to a private GitHub repository and read its build",
+      "after": [],
+      "status": "done",
+      "result": "Private GitHub upload and build check from the mandate and Settings. Full suite 411 of 411, browser check and stand-in walk passed, separate review findings fixed. Live GitHub account not verified."
     }
   ]
 }

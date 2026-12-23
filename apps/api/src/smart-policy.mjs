@@ -23,7 +23,7 @@ export function planSmart(task,providers,options,used,parts=[]){
   if(decision.hold)return decision
   if(provider==='instinct'&&sensitiveContext(parts))return {...decision,hold:'privateContext'}
   const rule=decision.benchmark?'ciSample':provider==='instinct'?'shared':
-    provider.startsWith('agy:')?'plan':provider==='opus'?'opus':provider==='haiku'?'routine':
+    provider.startsWith('local:')?'local':provider.startsWith('agy:')?'plan':provider==='opus'?'opus':provider==='haiku'?'routine':
     ['critical','sensitive'].includes(tier)?'risk':'standard'
   const policy={rule}
   if(decision.evidence){

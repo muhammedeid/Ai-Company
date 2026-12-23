@@ -1,0 +1,20 @@
+name: Delivery checks
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: delivery
+  cancel-in-progress: true
+jobs:
+  verify-delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify delivery
+        run: node ci/verify.mjs

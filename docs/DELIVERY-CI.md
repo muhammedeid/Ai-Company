@@ -4,7 +4,9 @@ The general gate is opt-in for non-SQL deliveries. It reads GitHub when the
 coordinator runs ci-sync. It does not publish, poll, start an external job,
 purchase model calls or accept a task. Under an active [project mandate](AUTOPILOT.md)
 the orchestrator also reads the result of a tracked build and may accept that
-exact revision after a pass. Use project:ci for migration 002.
+exact revision after a pass. With GitHub connected in Settings, the mandate also
+uploads the delivery, its manifest and the standard check in scripts/delivery-gate,
+so the manual steps below are not needed. Use project:ci for migration 002.
 
 ## Prepare one reviewed delivery
 

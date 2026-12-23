@@ -2,7 +2,7 @@ import type {Translate} from './dashboard/Projects'
 import './execution.css'
 
 export type Execution={
-  id:'claude-restricted'|'antigravity-plan'|'instinct-shared'|'local-reuse'
+  id:'claude-restricted'|'antigravity-plan'|'instinct-shared'|'local-model'|'local-reuse'
   mode:'text'|'reuse'
   transport:'cli'|'http'|'local'
   shared:boolean
@@ -16,6 +16,7 @@ export function ExecutionNotice({id,t,batch=false}:{id:Execution['id'];t:Transla
     'claude-restricted':t('Claude Code · وضع مقيّد','Claude Code · Restricted'),
     'antigravity-plan':t('Antigravity · وضع التخطيط','Antigravity · Plan mode'),
     'instinct-shared':t('Instinct · بوت Telegram مشترك','Instinct · Shared Telegram bot'),
+    'local-model':t('موديل من عندك · على جهاز المكتب','Your model · On the Office host'),
     'local-reuse':t('إعادة استخدام محلي','Local reuse')
   }
   const local=id==='local-reuse'

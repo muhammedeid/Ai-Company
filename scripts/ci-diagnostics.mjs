@@ -1,6 +1,13 @@
 // Only these fixed diagnostics can leave the classifier. The log is untrusted
 // and never becomes a prompt, board title, file path or executable instruction.
 const rules = [
+  // Printed by scripts/delivery-gate/verify.mjs after it opens the page in a browser.
+  [/OFFICE_CHECK page-syntax\b/,'page-syntax','frontend-developer','A JavaScript file does not parse. Complete the file and check its brackets and quotes.'],
+  [/OFFICE_CHECK page-missing\b/,'page-missing','frontend-developer','The page asks for a style, script, image or font file that is not in the delivery. Correct the path or add the file.'],
+  [/OFFICE_CHECK page-error\b/,'page-error','frontend-developer','The page throws a JavaScript error while it loads. Handle missing data and failed requests.'],
+  [/OFFICE_CHECK page-empty\b/,'page-empty','frontend-developer','The page opens without visible content. Render a first state before any data arrives.'],
+  [/OFFICE_CHECK not-covered\b/,'not-covered','backend-developer','No build or check reaches one of the code files. Add a package.json with a build script, or a project file, that compiles it, and keep source outside build output folders.'],
+  [/OFFICE_CHECK page-overflow\b/,'page-overflow','frontend-developer','The page scrolls sideways at 390px or 1280px. Keep every element inside the page width, and hide text with clip instead of a large left offset.'],
   [/column name [^\r\n]{0,512}does not exist|invalid (?:column|object) name|constraint [^\r\n]{0,512}conflict|SQL gate failed during (?:002_|test_002)|\b(?:ORA-00904|ORA-00942|SQLSTATE[ :\[]+(?:42703|42P01))\b/i,
     'sql-schema','database-engineer','Compare the migration and tests with the accepted schema. Verify forward migration and rollback.'],
   [/\berror CS\d{4}\b|\.cs\(\d+,\d+\):\s*error\b|\berror (?:FS|BC)\d{4,5}\b/i,
@@ -15,6 +22,8 @@ const rules = [
     'build-infrastructure','devops-engineer','Check runner capacity, toolchain and package source availability before retrying.']
 ]
 
+// These two faults can only be fixed with a file the delivery does not have yet.
+export const needsFile=code=>['not-covered','page-missing'].includes(code)
 export function diagnosticLesson(code){
   const rule=rules.find(r=>r[1]===code)
   if(rule)return {owner:rule[2],finding:rule[3]}

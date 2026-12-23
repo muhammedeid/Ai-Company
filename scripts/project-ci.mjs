@@ -19,7 +19,7 @@ const safe=text=>clean(text,()=>false)
 const hooks={before(){},after(){}}
 
 const installed=String.raw`C:\Program Files\GitHub CLI\gh.exe`
-const gh=process.platform==='win32'&&existsSync(installed)?installed:'gh'
+export const gh=process.platform==='win32'&&existsSync(installed)?installed:'gh'
 
 export function github(method,url,data){
   const args=['api','--hostname','github.com','-X',method,url]

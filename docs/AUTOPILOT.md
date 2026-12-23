@@ -30,7 +30,8 @@ browser when they open its preview.
 | Ordinary task passes every gate | Accepts it | Can reopen it |
 | Security, access, payments, private data, databases | Prepares evidence and a recommendation | Decides |
 | Scope change, or more requests than agreed | Stops and asks | Decides |
-| Push, merge, publish, deploy, delete, spend, new access | Never | Decides each one |
+| Upload reviewed code to the project's private repository | Only if the owner chose automatic upload | Chooses automatic, ask each time or none |
+| Merge, publish, deploy, delete, spend, new access, any other push | Never | Decides each one |
 | Final result | Presents it with evidence | Accepts it |
 
 ## How one project runs
@@ -60,11 +61,12 @@ browser when they open its preview.
 
 1. **Decide and continue. Built.** Mandate, loop, decision log and one list of
    important decisions.
-2. **Prove it works. Partly built.** Builds run on GitHub Actions. Once the owner
-   publishes a revision and tracks it, the orchestrator watches the result, sends a
-   compile failure back to its author and accepts code after a pass for the exact
-   files. See [the build gate](DELIVERY-CI.md). Publishing is still a separate owner
-   step for each revision. Code without a passed build waits for the owner.
+2. **Prove it works. Partly built.** Builds run on GitHub Actions. With GitHub connected,
+   reviewed code is uploaded to the project's private repository, automatically or
+   after the owner approves each revision. The orchestrator watches the build, sends a
+   compile or page failure back to its author and accepts code after a pass for the exact
+   files. Code without a passed build waits for the owner. This was tested with a
+   stand-in GitHub, not yet with a live account.
 3. **Learn.** Use accepted, revised and failed work to choose the provider for each
    kind of task.
 
@@ -101,6 +103,33 @@ browser when they open its preview.
   they accepted. Later work that the owner accepted on top of it blocks the change.
 - A developer's delivery counts as code even when it contains only Markdown.
 
+## Code on GitHub
+
+The owner connects the account once in Settings and picks a default: automatic, or ask
+before each upload. Each mandate repeats the choice and the repository name, and the owner
+can change both while it is valid. Nothing is uploaded before that.
+
+- `apps/api/src/github.mjs` stores only the mode and account name. The sign-in stays in the
+  GitHub CLI on the Office host.
+- `scripts/delivery-publish.mjs` creates a private repository if the name is free. It
+  refuses a public or archived repository, another account, a repository that holds other
+  work, and a file that was edited on GitHub after the last upload.
+- An upload is one ordinary commit on the default branch. It never forces, merges, deletes,
+  deploys or opens a pull request.
+- Each upload includes the build check from `scripts/delivery-gate`. It builds and tests npm
+  and .NET projects, checks that Python and plain JavaScript parse, and opens HTML pages in
+  Chrome at 390px and 1280px. A pass does not prove behaviour that has no test. The check
+  trusts a package's own build script to compile its TypeScript, JSX, Vue and Sass files.
+- The check fails when a delivered code file is not reached by any of these. A delivery with
+  other code, such as SQL or shell scripts, is not uploaded automatically and waits for the owner.
+- The Office asks for the approval again right before it changes anything on GitHub. A stop
+  before that point pushes nothing. A commit that is already pushed stays there.
+- The build runs before the paid tests of the same code, because it uses no AI request.
+- Security, access, payment and private data work is uploaded only after the owner approves
+  that exact revision, even in automatic mode. This is recognised by words in the task, such as
+  login, roles, salaries or payments, so a vague title can be missed. Review the task list first.
+- Builds in a private repository use the account's GitHub Actions minutes.
+
 ## Page preview
 
 "Try the page" runs a delivered HTML page with its own CSS and JavaScript at phone and
@@ -121,4 +150,5 @@ It uses no requests.
   itself, and it does not count as a passed build.
 
 Each code delivery also says whether GitHub Actions built this exact revision and who
-reviewed it. A project without a linked repository has no build.
+reviewed it. A project without a linked repository has no build. The build check opens the
+same page by itself, so this preview is for the owner's own look.

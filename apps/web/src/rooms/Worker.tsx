@@ -229,7 +229,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
             <label>{t('موديل الدفعة','Batch model')}<select data-testid="worker-model" value={config.model} onChange={e=>edit({model:e.target.value})}>
               <option value="smart">{t('تلقائي حسب المهمة','Smart · per task')}</option>
               <option value="planned">{t('حسب الخطة','As planned')}</option>
-              {['sonnet','haiku','opus','instinct','antigravity'].map(m=><option key={m} value={m}>{m}</option>)}
+              {['sonnet','haiku','opus','instinct','antigravity',...state?.mandate?.offer.local??[]].map(m=><option key={m} value={m}>{m}</option>)}
             </select></label>
             <label>{t('أقصى عدد مهام','Task limit')}<select data-testid="worker-limit" value={config.limit} onChange={e=>edit({limit:Number(e.target.value)})}>
               {Array.from({length:16},(_,i)=><option key={i}>{i+1}</option>)}

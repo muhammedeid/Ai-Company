@@ -4,11 +4,11 @@ import type {Translate} from './dashboard/Projects'
 import {Icon} from './dashboard/icons'
 import './providers.css'
 
-export type Provider={pausedReason?:string;circuit?:{state:'closed'|'ready'|'paused'|'probing';retryMs:number};activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity';enabled:boolean;models:string[];status:string}
+export type Provider={pausedReason?:string;circuit?:{state:'closed'|'ready'|'paused'|'probing';retryMs:number};activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity'|'local';enabled:boolean;models:string[];status:string}
 export type ProviderService=(check:boolean|'antigravity')=>Promise<{providers:Provider[];history?:Observation[]}>
 export const RoomDefault=createContext('')
-const names={instinct:'Instinct',claude:'Claude',antigravity:'Antigravity'}
-const flags={instinct:'--instinct',claude:'--claude',antigravity:'--agy="MODEL"'}
+const names={local:'Local models',instinct:'Instinct',claude:'Claude',antigravity:'Antigravity'}
+const flags={local:'',instinct:'--instinct',claude:'--claude',antigravity:'--agy="MODEL"'}
 
 function statusText(status:string,t:Translate){
  const labels:Record<string,string>={
@@ -21,6 +21,8 @@ function statusText(status:string,t:Translate){
   'other-auth':t('راجع نوع الحساب','Check account type'),
   'unknown-model':t('راجع اسم الموديل','Check model name'),
   'login-or-cli-check-failed':t('تعذّر فحص تسجيل الدخول. راجع agy login --status على جهاز التشغيل.','Login check failed. Run agy login --status on the host.'),
+  'local-offline':t('برنامج الموديلات مش شغال على جهاز المكتب. افتحه وافحص تاني.','The model program is not running on the Office host. Open it, then check again.'),
+  'local-missing':t('موديل من اللي ضفتهم مبقاش موجود. راجعه تحت.','A model you added is no longer there. Check the list below.'),
   timeout:t('انتهت مهلة الفحص','Check timed out')
  }
  return labels[status]??t('تعذر الاتصال. راجع الإعدادات على جهاز التشغيل.','Check failed. Review the host configuration.')
@@ -81,13 +83,13 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
      </details>}
      <div className="provider-models">{row.models.map(m=><bdi key={m}>{m}</bdi>)}</div>
      {row.id==='instinct'&&<small>{t('بوت Telegram مشترك. استخدم بيانات غير سرية فقط.','Shared Telegram bot. Use non-confidential data only.')}</small>}
-     <details open={!rows.some(r=>r.enabled)}><summary>{t('إعداد الاتصال','Connection setup')}</summary>
+     {row.id!=='local'&&<details open={!rows.some(r=>r.enabled)}><summary>{t('إعداد الاتصال','Connection setup')}</summary>
       <p>{t('على جهاز التشغيل، أضف الخيار ده لأمر بدء المكتب ثم أعد التشغيل.','On the host, add this option to the Office launch command and restart.')}</p>
       <code dir="ltr">{flags[row.id]}</code>
       {row.id==='antigravity'&&<p>{t('استبدل MODEL باسم من agy models بعد تسجيل الدخول.','Replace MODEL with a name from agy models after signing in.')}</p>}
       {row.id==='instinct'&&<p>{t('شغّل خدمة Instinct على نفس الجهاز على منفذ 8000.','Start the local wrapper on port 8000 on the same host.')}</p>}
       {row.id==='claude'&&<p>{t('سجّل الدخول إلى Claude Code بحساب تشغيل المكتب.','Sign in to Claude Code as the Office host user.')}</p>}
-     </details>
+     </details>}
    </div>)}</div>
    <div className="provider-choice">
     <label htmlFor="room-default">{t('موديل الغرف الافتراضي','Default room model')}

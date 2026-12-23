@@ -1,0 +1,134 @@
+import {spawnSync} from 'node:child_process'
+import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads'
+import {read,requireThat as check} from './common.mjs'
+import {board,reviseTasks} from './workflow.mjs'
+import {gh,github} from './project-ci.mjs'
+import {blob,snapshot} from './delivery-ci.mjs'
+import {readOutput} from '../apps/api/src/artifacts.mjs'
+
+// Uploads one reviewed delivery to the project's own private repository, on its default branch.
+// It never merges, deploys, deletes, changes access or touches a repository with other content.
+const marker='ci/delivery.json'
+const starter=['README.md','.gitignore','LICENSE']
+const mark='office-delivery'
+export const refusals=['account','repo-name','repo-missing','repo-public','repo-closed','repo-used','remote-changed','unsafe','reserved-path','stopped','github']
+export class Refusal extends Error{}
+const refuse=(ok,code)=>{if(!ok)throw new Refusal(code)}
+export const repoName=name=>typeof name==='string'&&/^[a-zA-Z0-9][\w.-]{0,99}$/.test(name)&&!/\.(git|wiki)$/i.test(name)
+const gate=()=>({'.github/workflows/delivery-check.yml':read('scripts/delivery-gate/delivery-check.yml'),'ci/verify.mjs':read('scripts/delivery-gate/verify.mjs')})
+
+export function prepare(id,task,folder,name,account,safe){
+  const data=board()
+  const linked=data.projects.find(p=>p.id===id)?.repo??''
+  refuse(linked||repoName(name),'repo-name')
+  const repo=linked||'https://github.com/'+account+'/'+name
+  refuse(repo.toLowerCase().startsWith('https://github.com/'+account.toLowerCase()+'/'),'account')
+  const {t,entry,manifest,slug}=snapshot(data,id,task,repo)
+  check(entry.folder===folder,'Delivery changed')
+  const files=gate()
+  entry.files.forEach((file,i)=>{
+    refuse(!/^(ci|\.github)\//i.test(file.path),'reserved-path')
+    const content=readOutput(id,entry,i)
+    refuse(safe(content),'unsafe')
+    files[file.path]=content
+  })
+  return {task:t.id,repo,slug,account,linked:!!linked,manifest,files}
+}
+
+// `confirm` asks the Office whether the approval still holds, right before each change on GitHub.
+export function upload({slug,account,linked,manifest,files},api=github,confirm=()=>true,pause=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms)){
+  const base='repos/'+slug
+  refuse(api('GET','user').login?.toLowerCase()===account.toLowerCase(),'account')
+  let repo=api('GET',base),fresh=false
+  if(!repo){
+    refuse(!linked,'repo-missing')
+    refuse(confirm(),'stopped')
+    fresh=true
+    repo=api('POST','user/repos',{name:slug.split('/')[1],private:true,auto_init:true})
+  }
+  refuse(repo.private===true,'repo-public')
+  refuse(repo.full_name?.toLowerCase()===slug.toLowerCase()&&!repo.archived&&/^[\w.-]+$/.test(repo.default_branch),'repo-closed')
+  const ref=base+'/git/ref/heads/'+repo.default_branch
+  let head
+  // A new repository can need a moment before its first commit is visible.
+  for(let i=0;!head;i++)try{head=api('GET',ref).object.sha}catch(error){if(i>=3)throw error;pause(1500)}
+  const parent=api('GET',base+'/git/commits/'+head)
+  const previous=api('GET',base+'/git/trees/'+parent.tree.sha+'?recursive=1')
+  refuse(!previous.truncated,'repo-used')
+  const at=new Map(previous.tree.filter(e=>e.type==='blob').map(e=>[e.path,e.sha]))
+  let old={blobs:{}}
+  if(at.has(marker)){
+    try{old=JSON.parse(Buffer.from(api('GET',base+'/git/blobs/'+at.get(marker)).content,'base64').toString('utf8'))}catch(error){if(!(error instanceof SyntaxError))throw error;refuse(false,'repo-used')}
+    // Another gate, such as the SQL one, keeps its own evidence in this file.
+    refuse(old?.project===manifest.project&&old.gate===mark,'repo-used')
+  }else refuse([...at.keys()].every(name=>starter.includes(name)),'repo-used')
+  // GitHub writes a one-line README when the Office creates the repository. Anything else is someone's work.
+  const untouched=sha=>Buffer.from(api('GET',base+'/git/blobs/'+sha).content,'base64').toString('utf8').trim()==='# '+repo.name
+  const blobs=Object.fromEntries(Object.entries(files).map(([name,text])=>[name,blob(text)]))
+  // Someone may have edited these files on GitHub. Never overwrite that work.
+  for(const [name,sha] of Object.entries(blobs))
+    refuse(!at.has(name)||[sha,old.blobs?.[name]].includes(at.get(name))||name==='README.md'&&(fresh||untouched(at.get(name))),'remote-changed')
+  const content={...files,[marker]:JSON.stringify({...manifest,gate:mark,files:Object.keys(files).filter(name=>!/^(ci|\.github)\//.test(name)),blobs:{...old.blobs,...blobs}},null,2)+'\n'}
+  const tree=api('POST',base+'/git/trees',{base_tree:parent.tree.sha,tree:Object.entries(content).map(([path,text])=>({path,mode:'100644',type:'blob',content:text}))})
+  const place={slug:repo.full_name,repo:'https://github.com/'+repo.full_name}
+  if(tree.sha===parent.tree.sha)return {sha:head,...place}
+  const {sha}=api('POST',base+'/git/commits',{tree:tree.sha,parents:[head],message:'Add reviewed delivery '+manifest.task})
+  refuse(confirm(),'stopped')
+  api('PATCH',base+'/git/refs/heads/'+repo.default_branch,{sha,force:false})
+  return {sha,...place}
+}
+
+// Connects the uploaded delivery to its build. The board must still hold the same revision.
+export function link(id,task,input,verify=()=>{}){
+  reviseTasks(data=>{
+    verify()
+    const {t,manifest}=snapshot(data,id,task,input.repo)
+    check(manifest.digest===input.manifest.digest,'Delivery changed during upload')
+    data.projects.find(p=>p.id===id).repo=input.repo
+    if(t.ci?.repo!==input.slug)t.ci={repo:input.slug,status:'pending'}
+  },{before(){},after(){}})
+}
+
+// The sign-in belongs to the GitHub CLI on this computer. The Office never reads the token.
+export function account(execute=spawnSync){
+  const result=execute(gh,['api','--hostname','github.com','-i','user'],{encoding:'utf8',timeout:20000,windowsHide:true,maxBuffer:1048576})
+  if(result.error)return {status:'missing'}
+  if(result.status!==0)return {status:'signed-out'}
+  const [head,...body]=result.stdout.split(/\r?\n\r?\n/)
+  let login
+  try{login=JSON.parse(body.join('\n\n')).login}catch{return {status:'signed-out'}}
+  if(!/^[a-z\d-]+$/i.test(login??''))return {status:'signed-out'}
+  const scopes=/^x-oauth-scopes:(.*)$/im.exec(head)?.[1].split(',').map(s=>s.trim()).filter(Boolean)
+  return {status:scopes?.length&&!['repo','workflow'].every(s=>scopes.includes(s))?'scope':'ready',account:login}
+}
+
+if(!isMainThread&&workerData?.kind==='office-github'){
+  const {input,answer}=workerData
+  const confirm=()=>{
+    Atomics.store(answer,0,0)
+    parentPort.postMessage({confirm:true})
+    Atomics.wait(answer,0,0,10000)
+    return Atomics.load(answer,0)===1
+  }
+  let result
+  try{result=input?upload(input,github,confirm):account()}
+  catch(error){result={refused:error instanceof Refusal?error.message:'github'}}
+  parentPort.postMessage(result)
+}
+// GitHub CLI calls block, so they run outside the Office's own thread.
+function apart(input,confirm=()=>false){
+  return new Promise((resolve,reject)=>{
+    const answer=new Int32Array(new SharedArrayBuffer(4))
+    const worker=new Worker(new URL(import.meta.url),{workerData:{kind:'office-github',input,answer},execArgv:[]})
+    const timeout=setTimeout(()=>{reject(Error('GitHub timeout'));void worker.terminate()},180000)
+    worker.on('message',value=>{
+      if(!value.confirm)return resolve(value)
+      Atomics.store(answer,0,confirm()?1:2)
+      Atomics.notify(answer,0)
+    })
+    worker.once('error',reject)
+    worker.once('exit',()=>{clearTimeout(timeout);reject(Error('GitHub worker closed'))})
+  })
+}
+export const uploadApart=(input,confirm)=>apart(input,confirm)
+export const accountApart=()=>apart()

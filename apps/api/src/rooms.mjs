@@ -1,6 +1,7 @@
 // Office Antigravity integration v1
 import {executionFor} from './harness.mjs'
 import {agyProvider} from './antigravity.mjs'
+import {localProviders} from './local-models.mjs'
 import { registerWorker } from './worker.mjs'
 import {planSmart} from './smart-policy.mjs'
 import { existsSync, mkdirSync, lstatSync } from 'node:fs'
@@ -91,7 +92,7 @@ function instruction({ task, acceptance, brief, outcomes, room, staff }, { kind,
   return prepared
 }
 
-export function registerRooms(app, { check, tag, sensitive, transport, key, executeClaude, readBuild, mandateOptions }) {
+export function registerRooms(app, { check, tag, sensitive, transport, key, executeClaude, readBuild, mandateOptions, uploadDelivery }) {
   const {request:requestText}=gatewayFor(app)
   const previews = new Set()
   let busy = false
@@ -134,6 +135,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     }
     const google=agyProvider()
     if(google)providers.push(google)
+    providers.push(...localProviders())
     const file = filename(task)
     const room = existsSync(path(file)) ? json(file) : {
       participants:[task.owner], lead:task.owner,
@@ -153,7 +155,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     return { task, acceptance, brief, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start, suggestion } }
   }
 
-  const workerBusy=registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,readBuild,mandateOptions,occupied:()=>busy||checking})
+  const workerBusy=registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,readBuild,mandateOptions,uploadDelivery,occupied:()=>busy||checking})
 
   async function submit(req, preview) {
     const body = req.body

@@ -25,3 +25,7 @@ date | who | lesson | saved in
 2026-12-23 | Owner | Defects found by testing go back to the developer before the owner decides, and a project does not finish with an open defect. | docs/AUTOPILOT.md and apps/api/src/mandate.mjs
 
 2026-12-23 | Owner | I prefer to see the page itself. A preview without its CSS is not useful. Show the build result and who reviewed it. | docs/AUTOPILOT.md and apps/web/src/rooms/PagePreview.tsx
+
+2026-12-23 | Owner | A project asks for its repository at the start, or uploads and builds automatically once GitHub is connected in Settings. | CLAUDE.md, docs/AUTOPILOT.md and scripts/delivery-publish.mjs
+
+2026-12-23 | Owner | I want to add providers of my own, such as a local Ollama model. | docs/LOCAL-MODELS.md and apps/api/src/local-models.mjs

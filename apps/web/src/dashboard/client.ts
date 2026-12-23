@@ -25,7 +25,11 @@ export type PlanPreview={revision:string; questions:string[]; tasks:PlanTask[]}
 export type RevisionPlan={changes:{task:Task;previous:Task|null}[];revision:string}
 import type {BackupService,BackupSummary} from '../settings/Backup'
 import type {ProviderService} from '../Providers'
+import type {LocalService,LocalModel,FoundModel} from '../settings/LocalModels'
+import type {GithubService} from '../settings/Github'
 export interface Client {
+ github?:GithubService
+ local?:LocalService
  providers?:ProviderService
  backup?:BackupService
  worker?:WorkerService
@@ -48,7 +52,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function transport<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
+ const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(/^\/v1\/rooms\/[^/]+$/.test(path)&&(body as {provider?:string}|undefined)?.provider?.startsWith('local:')?620000:path==='/v1/local-models/test'?185000:path==='/v1/github'?30000:path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/') || path==='/v1/planner/preview') && method==='POST' ? 145000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  // Another save holds the board for a moment. Distinguish it from a real conflict.
  if(r.status===409&&r.headers.has('Retry-After'))throw Error('locked')
@@ -82,6 +86,17 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
    return r
  }
  return {
+ github:{
+   async read(){return (await request<Awaited<ReturnType<GithubService['read']>>>('/v1/github',token)).data},
+   async save(mode){return (await request<Awaited<ReturnType<GithubService['save']>>>('/v1/github',token,'POST',{mode})).data}
+ },
+ local:{
+   async list(){return (await request<{models:LocalModel[]}>('/v1/local-models',token)).data.models},
+   async find(kind,port){return (await request<{found:FoundModel[]}>('/v1/local-models/find',token,'POST',{kind,port})).data.found},
+   async add(kind,port,model){return (await request<{models:LocalModel[]}>('/v1/local-models/add',token,'POST',{kind,port,model})).data.models},
+   async remove(model){return (await request<{models:LocalModel[]}>('/v1/local-models/remove',token,'POST',{model})).data.models},
+   async test(model){return (await request<{ms:number;reply:string}>('/v1/local-models/test',token,'POST',{model})).data}
+ },
  async providers(check){
    const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check==='antigravity'?{reconnect:check}:check?{}:undefined)
    return result.data

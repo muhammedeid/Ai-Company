@@ -1,7 +1,9 @@
 // Office Antigravity integration v1
-import {diagnosticLesson} from '../../../scripts/ci-diagnostics.mjs'
+import {diagnosticLesson,needsFile} from '../../../scripts/ci-diagnostics.mjs'
 import {planQueue} from './harness.mjs'
 import {agyProvider} from './antigravity.mjs'
+import {localProviders} from './local-models.mjs'
+import {githubSettings} from './github.mjs'
 import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
@@ -62,7 +64,7 @@ function direction(writable,document,testing){
   ].join('\n')
 }
 
-export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied,readBuild,mandateOptions,origin='http://127.0.0.1:4317'}){
+export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied,readBuild,mandateOptions,uploadDelivery,origin='http://127.0.0.1:4317'}){
   const {request:requestText,isPaused}=gatewayFor(app)
   let active,probing=false
   const tickets=new Map()
@@ -76,7 +78,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.decorate('page',pages.serve)
   const mandates=registerMandates({check,tag,safe,...mandateOptions,host:{
     status:id=>status(id),record:id=>load(id),persist,plan:(id,options)=>plan(id,options),launch:(...args)=>launch(...args),
-    accept:(...args)=>acceptDelivery(...args),checkBuild:(...args)=>checkBuild(...args),isPaused,
+    accept:(...args)=>acceptDelivery(...args),checkBuild:(...args)=>checkBuild(...args),publish:(...args)=>publishDelivery(...args),isPaused,
     busy:id=>active?.id===id,occupied:()=>!!active||probing||occupied(),
     cancel(id){
       if(active?.id!==id||!active.mandate)return
@@ -265,7 +267,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(row.ciFix)findings.push({role:"ci",finding:ctx.task.ci.failure.finding})
     if(row.approach)findings.push({role:'coordinator',finding:'An earlier revision was rejected. Do not repeat it. Take a different approach and state in the summary how each finding is met.'})
     const testing=!!job.mandate&&tested(ctx.task,board().tasks.filter(t=>t.project===id)).length>0
-    const prompt=reviewPrompt(row,ctx.task,entry,body,refs,findings,testing)+memoryPrompt(row.memory)
+    // Set only by a failed build of this delivery. At most two files, never the build check itself.
+    const grow=!!row.ciFix&&needsFile(ctx.task.ci?.failure?.code)&&entry.files.length<=4
+    const prompt=reviewPrompt({...row,grow},ctx.task,entry,body,refs,findings,testing)+memoryPrompt(row.memory)
     ensure(prompt.length<=48000,'limit')
     ensure(safe(prompt),'unsafe')
     const roomEvent=(actor,kind,text,lead)=>{
@@ -307,15 +311,15 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(row.extend){
         ensure(delta.size===row.extend.paths.length&&row.extend.paths.every(name=>delta.has(name)),'file-count')
       }else{
-        ensure(output.files.every(f=>entry.files.some(old=>old.path===f.path)),'file-count')
+        ensure(grow||output.files.every(f=>entry.files.some(old=>old.path===f.path)),'file-count')
       }
       const previous=entry.files.map((file,i)=>({path:file.path,content:readOutput(id,entry,i)}))
-      output.files=row.extend?[...previous,...output.files]:previous.map(f=>delta.get(f.path)??f)
+      output.files=row.extend?[...previous,...output.files]:[...previous.map(f=>delta.get(f.path)??f),...output.files.filter(f=>!previous.some(old=>old.path===f.path))]
       ensure(output.files.reduce((sum,f)=>sum+f.content.length,0)<=24000,'limit')
     }
     const added=output.files.filter(f=>!entry.files.some(old=>old.path===f.path))
     ensure(entry.files.every(old=>output.files.some(file=>old.path===file.path))&&
-      (row.extend||!added.length||(contract(ctx.task)&&added.length===1&&added[0].path==='docs/openapi.yaml')),'file-count')
+      (row.extend||!added.length||grow&&added.length<=2&&!added.some(f=>/^(ci|\.github)\//i.test(f.path))||(contract(ctx.task)&&added.length===1&&added[0].path==='docs/openapi.yaml')),'file-count')
     const relisted=testing&&JSON.stringify(output.defects)!==JSON.stringify(entry.defects)
     ensure(row.refresh||relisted||output.files.some(file=>entry.files.every((old,i)=>old.path!==file.path||readOutput(id,entry,i)!==file.content)),'unchanged')
     if(row.extend)ensure(prompt.length+output.files.slice(entry.files.length).reduce((n,f)=>n+f.content.length+f.path.length+3,0)<47000,'limit')
@@ -353,7 +357,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(Object.hasOwn(options,'recover'))check(model==='smart'&&typeof options.recover==='string'&&limit===1&&!reuse&&!options.shared)
     const suggestions=[]
     let used=0
-    check(['smart','planned','sonnet','haiku','opus','instinct','antigravity'].includes(model))
+    check(['smart','planned','sonnet','haiku','opus','instinct','antigravity',...localProviders()].includes(model))
     const record=load(id)
     const data=validate(board())
     const tasks=data.tasks.filter(t=>t.project===id)
@@ -409,8 +413,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       }
       // Never transfer a retry to a shared bot. Apply the current risk rules and budget again.
       const routing=target?{...options,shared:false,ciBenchmark:false,opus:false,
-        antigravity:options.antigravity===true&&!target.provider.startsWith('agy:')}:options
-      const decision=model==='smart'&&!copy?planSmart({...t,acceptance:state.acceptance},state.info.providers,routing,used,[
+        antigravity:options.antigravity===true&&!/^(agy|local):/.test(target.provider)}:options
+      const decision=model==='smart'&&!copy?planSmart({...t,acceptance:state.acceptance},state.info.providers,{...routing,helper:options.mandate?.helper},used,[
         state.brief,employee?.persona,memory?.summary,...state.outcomes.map(row=>row.result),
         ...state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4).map(e=>e.text)
       ]):null
@@ -548,6 +552,26 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const {checkTracked}=await import('../../../scripts/delivery-ci.mjs')
       const {readEvidence}=await import('../../../scripts/delivery-probe.mjs')
       return await checkTracked(id,task,folder,readBuild??readEvidence)
+    }finally{probing=false}
+  }
+
+  // Only a mandate calls this, after the owner chose automatic upload or approved this revision.
+  async function publishDelivery(id,task,folder,name,verify,linked){
+    probing=true
+    try{
+      const {mode,account}=githubSettings()
+      if(mode==='off')return {refused:'account'}
+      const {prepare,link,uploadApart,Refusal}=await import('../../../scripts/delivery-publish.mjs')
+      let input
+      try{input=prepare(id,task,folder,name,account,safe)}catch(error){if(error instanceof Refusal)return {refused:error.message};throw error}
+      const confirm=()=>{try{verify();return githubSettings().mode!=='off'}catch{return false}}
+      const result=await (uploadDelivery??uploadApart)(input,confirm)
+      if(result.refused)return result
+      // GitHub reports the exact spelling of the name. The build evidence check needs it.
+      const place={slug:result.slug??input.slug,repo:result.repo??input.repo}
+      // The commit is on GitHub now, so it is reported even when the board could not be updated.
+      try{link(id,task,{...input,...place},verify);linked()}catch{return {sha:result.sha,slug:place.slug,unlinked:true}}
+      return {sha:result.sha,slug:place.slug}
     }finally{probing=false}
   }
 

@@ -130,9 +130,10 @@ export function reviewPrompt(row,task,entry,body,parents,votes,testing=false){
     'Perform an independent technical review for your role. Compare the whole delivery against acceptance and available parent decisions. Flag missing evidence, inconsistent permissions, status codes, KPIs and rollback gaps. Do not request rework solely because a separate human test is pending. Reply in plain text. First line exactly APPROVE or CHANGES_REQUESTED. Second line a specific reason with file evidence and next step in under 400 characters, written in the language of the task title. No intro, bullets or code fences.'
   const guard=row.strict&&!row.fix?' The orchestrator may accept this without the owner reading it. Request changes when an acceptance criterion has no evidence, or when the delivery adds scope, access, payments, private data or a technology choice that the task does not mention.':''
   const extra=row.fix&&contract(task)?' If needed, one optional additional file docs/openapi.yaml is allowed.':''
+  const grow=row.grow?' You may add up to two missing files that the ci finding needs, with their relative paths. This overrides any rule against additions.':''
   const defects=!testing?'':row.fix?' '+defectRule+'Check the current files again and drop defects that are fixed.':
     ' Recorded defects: '+JSON.stringify(entry.defects??'missing')+'. Only this list reaches the developer. Request changes when the list is missing, when the report describes a problem that a user would notice and the list omits it, or when the files do not support a listed defect.'
-  const core=common+policy+scope+instructions+guard+extra+defects+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,v.role==='tester'?2600:550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
+  const core=common+policy+scope+instructions+guard+extra+grow+defects+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,v.role==='tester'?2600:550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
   const prompt=core+parents.join('\n')
   ensure(prompt.length<=48000,'limit')
   return prompt

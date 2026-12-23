@@ -1,0 +1,15 @@
+.connection {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:20px;padding:20px;border-radius:14px;background:var(--panel,var(--paper));box-shadow:var(--elevation);overflow-wrap:anywhere}
+.connection :is(h2,p,ul) {margin:0}
+.connection small {display:block;color:var(--muted)}
+.connection .connection-cloud {color:var(--warn)}
+.connection-list {display:grid;gap:8px;padding:0;list-style:none}
+.connection-list li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
+.connection-list li > div:first-child {flex:1 1 220px;min-width:0}
+.connection-row {display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.connection-row label {display:grid;gap:4px;flex:1 1 180px}
+.connection-row :is(select,input) {width:100%;min-height:44px}
+.connection button {min-height:44px}
+.connection fieldset {display:grid;gap:4px;margin:0;padding:0;border:0}
+.connection legend {padding:0;font-weight:600}
+.connection-choice {display:flex;align-items:center;gap:10px;min-height:44px}
+.connection-choice input {width:20px;height:20px;margin:0;flex:none;accent-color:var(--accent)}

@@ -14,7 +14,7 @@ import {assess,reserved} from '../apps/api/src/mandate.mjs'
 const doc=(role)=>({summary:'Draft from '+role,files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nVersion 1'}]})
 const plain=[['business-analyst',[]],['ui-ux-designer',['T001']],['technical-writer',['T002']]]
 
-async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,options={}}={}){
+async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,githubTools,options={}}={}){
   const root=mkdtempSync(path('mandate-'))
   const env={...process.env}
   let api
@@ -52,7 +52,7 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,opti
     return {type:'result',subtype:'success',is_error:false,result:typeof value==='string'?value:JSON.stringify(value)}
   }
   const {buildApi}=await load('apps/api/src/server.mjs')
-  const open=()=>buildApi({token,executeClaude,readBuild,mandateOptions:{interval:10,...options}})
+  const open=()=>buildApi({token,executeClaude,readBuild,githubTools,mandateOptions:{interval:10,...options}})
   api=open()
   const url='/v1/worker/lunch'
   const get=async()=>(await api.inject({method:'GET',url,headers})).json()
@@ -65,7 +65,8 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,opti
     throw Error('No '+label+': '+JSON.stringify([state.state,state.error,state.issues,state.mandate]))
   }
   const rest=()=>until(s=>!s.occupied&&s.mandate.phase!=='working','rest')
-  return {root,flow,calls,behavior,get,post,act,start,until,rest,url,headers,page:url=>api.page(url),
+  const connect=mode=>api.inject({method:'POST',url:'/v1/github',headers,payload:{mode}})
+  return {connect,root,flow,calls,behavior,get,post,act,start,until,rest,url,headers,page:url=>api.page(url),
     task:id=>flow.board().tasks.find(t=>t.id===id),
     reopen:async()=>{await api.close();api=open()}}
 }
@@ -522,4 +523,167 @@ test('defects in two dependent developer tasks both reach their developer',async
   assert.match(sent('frontend-developer')[0],/Prerequisite files changed/)
   assert.match(sent('frontend-developer')[0],/Empty state is missing/)
   assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','code'],['T002','code']])
+})
+
+// Stands in for GitHub: remembers uploads and answers each build with the given result.
+function hub(result=()=>({status:'passed',failure:null})){
+  const uploads=[]
+  return {uploads,githubTools:{account:async()=>({status:'ready',account:'example'}),
+    upload:async(input,confirm)=>{uploads.push(input);if(!confirm())return {refused:'stopped'};return {sha:String(uploads.length).repeat(40)}}},
+    readBuild:async({manifest,slug})=>({repo:slug,run:uploads.length,attempt:1,sha:String(uploads.length).repeat(40),digest:manifest.digest,...result(uploads.length)})}
+}
+
+test('automatic upload builds each code revision, returns a failed build and accepts only after a pass',async t=>{
+  const {uploads,...tools}=hub(n=>n===1?{status:'failed',failure:{code:'page-overflow',owner:'frontend-developer',finding:'Scrolls sideways'}}:{status:'passed',failure:null})
+  const {start,until,behavior,calls,connect,task,flow,get}=await fixture(t,flowRows,tools)
+  let version=1
+  behavior.draft=role=>role==='frontend-developer'?page(1):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?page(++version):report([],++version)
+  // Nothing may be uploaded before the owner connects the account in Settings.
+  assert.equal((await start({github:'auto',repo:'lunch'})).statusCode,400)
+  assert.deepEqual((await connect('auto')).json(),{mode:'auto',account:'example',status:'ready'})
+  assert.deepEqual((await get()).mandate.offer.github,{mode:'auto',account:'example',repo:'',name:'lunch'})
+  assert.equal((await start({github:'auto',repo:'../x'})).statusCode,400)
+  assert.equal((await start({github:'auto',repo:'team-lunch'})).statusCode,200)
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner'||s.mandate.state==='paused')
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  assert.equal(uploads.length,2)
+  assert.equal(uploads[0].slug,'example/team-lunch')
+  assert.deepEqual(Object.keys(uploads[0].files).sort(),['.github/workflows/delivery-check.yml','ci/verify.mjs','web/page.html'])
+  assert.match(uploads[1].files['web/page.html'],/Lunch 2/)
+  assert.match(calls.find(c=>c.kind==='fix'&&c.role==='frontend-developer').input,/Scrolls sideways/)
+  assert.equal(flow.board().projects[0].repo,'https://github.com/example/team-lunch')
+  assert.match(task('T001').result,/^Orchestrator accepted /)
+  assert.deepEqual(end.mandate.log.filter(e=>['published','built'].includes(e.kind)).map(e=>e.reason??e.detail),['example/team-lunch','failed','example/team-lunch','passed'])
+  // The free build runs before the paid tests, so its failure costs no test round.
+  assert.equal(calls.filter(c=>c.role==='qa-engineer'&&c.kind!=='review').length,1)
+})
+
+test('without automatic upload the owner approves each revision, and may accept without a build',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,rest,until,act,behavior,connect,flow}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',[],'Lunch login permissions page'],['frontend-developer',[],'Lunch notes']],tools)
+  behavior.draft=(role)=>page(1)
+  await connect('ask')
+  await start({github:'ask',repo:'lunch'})
+  let state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind,a.publish]),[['T001','code',true],['T002','sensitive',true],['T003','code',true]])
+  assert.equal(uploads.length,0)
+  const folder=id=>state.items.find(e=>e.id===id).folder
+  assert.equal((await act({action:'publish',task:'T001',folder:'projects/other'})).statusCode,409)
+  await act({action:'publish',task:'T001',folder:folder('T001')})
+  state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks.length===2)
+  assert.equal(uploads.length,1)
+  // A passed build does not decide sensitive work.
+  await act({action:'publish',task:'T002',folder:folder('T002')})
+  state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T002').ci==='passed')
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T002','sensitive'],['T003','code']])
+  await act({action:'accept',task:'T002',folder:folder('T002')})
+  await act({action:'accept',task:'T003',folder:folder('T003')})
+  await until(s=>s.mandate.state==='finished')
+  assert.equal(uploads.length,2)
+  assert.equal(flow.board().tasks.filter(t=>t.result.startsWith('Owner accepted ')).length,2)
+})
+
+test('a refused upload stops for the owner, who can change the repository',async t=>{
+  const {uploads,...tools}=hub()
+  let refuse='repo-used'
+  tools.githubTools.upload=async input=>{uploads.push(input);return refuse?{refused:refuse}:{sha:'a'.repeat(40)}}
+  const {start,rest,until,act,behavior,connect,flow}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'taken'})
+  const state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.kind,a.detail]),[['publish','repo-used']])
+  assert.equal(uploads.length,1)
+  assert.equal(flow.board().projects[0].repo,undefined)
+  assert.equal(flow.board().tasks[0].ci,undefined)
+  refuse=''
+  assert.equal((await act({action:'github',github:'auto',repo:'lunch-new'})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  assert.equal(uploads.at(-1).slug,'example/lunch-new')
+})
+
+test('a new revision of sensitive code needs a new upload approval',async t=>{
+  const {uploads,...tools}=hub(n=>n===1?{status:'failed',failure:{code:'page-error',owner:'frontend-developer',finding:'Throws'}}:{status:'passed',failure:null})
+  const {start,rest,until,act,behavior,connect}=await fixture(t,[['frontend-developer',[],'Lunch login permissions page']],tools)
+  let version=1
+  behavior.draft=()=>page(1)
+  behavior.fix=()=>page(++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await rest()
+  assert.deepEqual(state.mandate.asks.map(a=>[a.kind,a.publish]),[['sensitive',true]])
+  await act({action:'publish',task:'T001',folder:state.items[0].folder})
+  state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks[0]?.kind==='publish')
+  assert.equal(uploads.length,1)
+  await act({action:'publish',task:'T001',folder:state.items[0].folder})
+  state=await until(s=>s.mandate.phase==='owner'&&s.items[0].ci==='passed')
+  assert.equal(uploads.length,2)
+  assert.deepEqual(state.mandate.asks.map(a=>a.kind),['sensitive'])
+})
+
+test('stopping during an upload pushes nothing, and continuing uploads it once',async t=>{
+  const {uploads,...tools}=hub()
+  let release,entered
+  const reached=new Promise(done=>{entered=done}),gate=new Promise(done=>{release=done})
+  const upload=tools.githubTools.upload
+  tools.githubTools.upload=async(...args)=>{entered();await gate;return upload(...args)}
+  const {start,until,act,behavior,connect,flow,get}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  await reached
+  assert.equal((await act({action:'stop'})).statusCode,200)
+  release()
+  let state=await until(s=>s.mandate.log.some(e=>e.kind==='refused'))
+  assert.equal(state.mandate.log.find(e=>e.kind==='refused').reason,'stopped')
+  assert.equal(flow.board().projects[0].repo,undefined)
+  assert.equal((await act({action:'resume',scope:(await get()).mandate.offer.scope})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  assert.equal(uploads.length,2)
+})
+
+test('uploads and automatic acceptance skip files that no check can cover, and guarded code',()=>{
+  const row=(owner,title,files)=>({tasks:[{id:'T001',owner,title,acceptance:'Works',after:[],status:'waiting',reason:'Review f'}],brief:'Team lunch',retries:2,
+    hub:{mode:'auto'},items:[{id:'T001',folder:'f',files,required:['code-reviewer'],votes:[{role:'code-reviewer',verdict:'approve'}],revisions:0}]})
+  const outcome=(...args)=>{const {moves,asks}=assess(row(...args));return [moves.map(m=>m.action),asks.map(a=>[a.kind,!!a.publish])]}
+  assert.deepEqual(outcome('backend-developer','Lunch list',['web/a.js']),[['publish'],[]])
+  assert.deepEqual(outcome('backend-developer','Lunch list',['web/a.js','db/a.sql']),[[],[['code',false]]])
+  for(const title of ['Build the login page','Add admin access control','Store employee salaries','صفحة تسجيل الدخول','كشف المرتبات'])
+    assert.deepEqual(outcome('frontend-developer',title,['web/a.js']),[[],[['sensitive',true]]],title)
+  assert.deepEqual(outcome('frontend-developer','قايمة مرتبة بشكل طبيعي',['web/a.js']),[['publish'],[]])
+})
+
+test('switching uploads off during an upload pushes nothing',async t=>{
+  const {uploads,...tools}=hub()
+  let release,entered
+  const reached=new Promise(done=>{entered=done}),gate=new Promise(done=>{release=done})
+  const upload=tools.githubTools.upload
+  tools.githubTools.upload=async(...args)=>{entered();await gate;return upload(...args)}
+  const {start,until,act,behavior,connect,flow}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  await reached
+  assert.equal((await act({action:'github',github:'off',repo:''})).statusCode,200)
+  release()
+  const state=await until(s=>s.mandate.phase==='owner'&&s.mandate.log.some(e=>e.kind==='refused'))
+  assert.equal(state.mandate.log.find(e=>e.kind==='refused').reason,'stopped')
+  assert.equal(state.mandate.asks[0].kind,'code')
+  assert.equal(flow.board().projects[0].repo,undefined)
+})
+
+test('a build that needs a missing file lets the developer add it',async t=>{
+  const {uploads,...tools}=hub(n=>n===1?{status:'failed',failure:{code:'page-missing',owner:'frontend-developer',finding:'Add the file'}}:{status:'passed',failure:null})
+  const {start,until,behavior,connect}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  behavior.fix=()=>{
+    const reply=page(2)
+    return {...reply,files:[...reply.files,{path:'web/app.css',content:'h1{color:teal}'}]}
+  }
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const end=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner')
+  assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
+  assert.ok(uploads[1].files['web/app.css'])
 })

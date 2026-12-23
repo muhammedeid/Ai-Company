@@ -3,27 +3,35 @@ import {change,json,path,LockedError,acceptedAs} from '../../../scripts/common.m
 import {board,validate,reviseTasks} from '../../../scripts/workflow.mjs'
 import {risky,reviewState,projectScope,ancestors,developer,tested} from './reviews.mjs'
 import {agyProvider} from './antigravity.mjs'
+import {localModels,localProviders} from './local-models.mjs'
+import {githubSettings,modes} from './github.mjs'
 
 // One owner approval lets the orchestrator work on one project within fixed limits.
-// It never publishes, deploys, merges or adds a provider the owner did not pick.
+// It never deploys, merges or adds a provider the owner did not pick. It uploads code only
+// to the project's own private repository, and only when the owner chose that.
 export const bounds={requests:30,days:7,polls:40,log:200}
 const file=id=>'office/memory/private/mandate-'+id+'.json'
 const hooks={before(){},after(){}}
-const order=['return','accept','revise','review','retry','draft','build']
+const order=['return','accept','publish','revise','review','retry','draft','build']
 const recoverable=['provider','format','file-count','summary','readonly','content','duplicate','invalid-output']
 const locked=error=>error instanceof LockedError||/^Another writer holds/.test(error?.message??'')
+const coder=task=>['frontend-developer','backend-developer','mobile-developer'].includes(task.owner)
 // A developer's delivery is code even when it arrives as Markdown.
-const documents=(task,item)=>!['frontend-developer','backend-developer','mobile-developer'].includes(task.owner)&&
+const documents=(task,item)=>!coder(task)&&
   item.files.length>0&&item.files.every(name=>/\.md$/i.test(name)||name==='docs/openapi.yaml')
 // Writing down an agreed interface is ordinary work. Choosing a technology is not.
 const agreed=title=>/\b(contract|openapi)\b|(?:^|\s)عقد(?=\s|$)/i.test(title)&&
   !/\b(choose|choice|select\w*|pick|compare|comparison|evaluate|stack|framework|technology|vendor)\b|اختيار|اختار|اختر|مقارنة|تقني|إطار/i.test(title)
+
+// Code that signs people in, limits what they may do, or holds personal or money records.
+const guarded=/\b(auth\w*|log ?in|log-in|sign[- ]?(in|up|on)|register|registration|sessions?|access control|roles?|admin(istrator)?|user accounts?|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])(?:و|ب|ل)?(?:ال|لل)?(?:تسجيل (?:ال)?دخول|لوج ?ين|صلاحي(?:ة|ه|ات)|حسابات المستخدمين|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?!\p{L})/iu
 
 // Decisions that stay with the owner whatever the reviewers say.
 export function reserved(task,brief){
   if(['security-engineer','database-engineer','devops-engineer'].includes(task.owner))
     return {'security-engineer':'access','database-engineer':'database','devops-engineer':'operations'}[task.owner]
   if(['software-architect','cto'].includes(task.owner)&&!agreed(task.title))return 'technology'
+  if(coder(task)&&guarded.test([task.title,task.acceptance].join(' ').normalize('NFKC')))return 'sensitive'
   return risky(task,brief)?'sensitive':''
 }
 
@@ -39,11 +47,22 @@ function assign(defects,sources){
 }
 
 // Pure decision step. `items` are status rows, so stale votes and changed files are already excluded.
-export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},retries}){
+export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},retries}){
   const byId=new Map(items.map(item=>[item.id,item]))
   const failures=new Map(recovery.map(row=>[row.id,row]))
   const usable=new Set(),moves=[],asks=[],ready=[]
   const done=new Set(tasks.filter(t=>t.status==='done').map(t=>t.id))
+  const {mode='off',published={},refused={},approved={}}=hub
+  // The build check needs something it can run, in this delivery or in earlier code of the project.
+  const project=mode!=='off'&&tasks.some(t=>coder(t)&&byId.get(t.id)?.files.some(name=>/(^|\/)package\.json$|\.(csproj|sln|html?|[cm]?js|py)$/i.test(name)))
+  // Files that no automatic check can compile or open always need the owner.
+  const supported=/(^|\/)(LICENSE|\.gitignore|\.editorconfig)$|\.([cm]?[jt]sx?|vue|svelte|s[ac]ss|less|html?|cs|cshtml|razor|csproj|slnx?|py|md|txt|css|json|svg|csv|toml|lock)$|openapi\.ya?ml$/i
+  const checkable=item=>project&&item.files.every(name=>supported.test(name))
+  const send=(t,{folder},ask,move)=>{
+    if(!t.after.every(id=>done.has(id)))return
+    if(refused[folder])ask('publish',refused[folder])
+    else move('publish')
+  }
   for(const t of tasks){
     if(done.has(t.id)){usable.add(t.id);continue}
     const item=byId.get(t.id),failure=failures.get(t.id)
@@ -75,11 +94,20 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
       else ask('stuck','revisions')
       continue
     }
+    const buildable=checkable(item)
     const missing=item.required.filter(role=>!item.votes.some(v=>v.role===role))
+    // Linking adds a reviewer. The free build answers first, so a failure costs no review.
+    if(missing.length&&item.ci==='pending'&&item.ciCheck&&published[item.folder]&&(polls[item.folder]??0)<bounds.polls){
+      moves.push({action:'build',task:t.id,key:''});continue
+    }
     if(missing.length){move('review',{roles:missing});continue}
     if(item.sql&&item.sql.status!=='passed'){ask('sql');continue}
     if(item.ci&&item.ci!=='passed'){
-      if((polls[item.folder]??0)<bounds.polls&&item.ciCheck)moves.push({action:'build',task:t.id,key:''})
+      if(buildable&&coder(t)&&!published[item.folder]){
+        // Approval of one sensitive revision never covers the next one.
+        if(mode==='auto'&&!reserved(t,brief)||approved[item.folder]||refused[item.folder])send(t,item,ask,move)
+        else ask('publish')
+      }else if((mode==='off'||buildable||!coder(t))&&(polls[item.folder]??0)<bounds.polls&&item.ciCheck)moves.push({action:'build',task:t.id,key:''})
       else ask('build')
       continue
     }
@@ -97,6 +125,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
       else ask('defects',undefined,{defects:open.map(d=>d.text),fixable:!!fixes&&fixes.every(x=>byId.has(x.task))})
       continue
     }
+    // A build costs no AI request, so it runs before the paid tests of the same code.
+    if(kind==='code'&&mode==='auto'&&buildable&&coder(t)&&!refused[item.folder]&&t.after.every(id=>done.has(id))){move('publish');continue}
     // Reviewed work that only lacks a build can feed the next task. Owner choices cannot.
     if(!kind||kind==='code')usable.add(t.id)
     ready.push({t,kind,ask,move})
@@ -105,7 +135,10 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
   const before=new Map(tasks.map(t=>[t.id,ancestors(t,tasks)]))
   const waits=({t,kind})=>developer(t)&&['','code'].includes(kind)
   const settle=({t,kind,ask,move})=>{
-    if(kind)ask(kind)
+    const item=byId.get(t.id),open=checkable(item)&&coder(t)&&['code','sensitive'].includes(kind)&&item.ci!=='passed'
+    // Sensitive code is uploaded only after the owner approves that revision.
+    if(open&&(mode==='auto'&&kind==='code'||approved[item.folder]||refused[item.folder]))send(t,item,ask,move)
+    else if(kind)ask(kind,undefined,open&&t.after.every(id=>done.has(id))?{publish:true}:undefined)
     else if(t.after.every(id=>done.has(id)))move('accept')
   }
   ready.filter(row=>!waits(row)).forEach(settle)
@@ -116,6 +149,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
   }
   const place=id=>tasks.findIndex(t=>t.id===id)
   asks.sort((a,b)=>place(a.task)-place(b.task))
+  // A second upload would replace the commit that the current build is checking.
+  if(moves.some(m=>m.action==='build'))for(let i=moves.length;i--;)if(moves[i].action==='publish')moves.splice(i,1)
   moves.sort((a,b)=>order.indexOf(a.action)-order.indexOf(b.action))
   return {moves,asks,usable:[...usable].filter(id=>!done.has(id)),done:tasks.length>0&&done.size===tasks.length}
 }
@@ -140,17 +175,20 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   const strict=id=>live.has(id)&&running(load(id),id)
   const measure=(id,report,record)=>{
     const {tasks,brief}=project(id)
-    return assess({tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,retries:report.retryLimit})
+    return assess({tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,
+      hub:{mode:githubSettings().mode==='off'?'off':record.github,published:record.published,refused:record.refused,approved:record.approved},retries:report.retryLimit})
   }
 
   function view(id,report){
     const record=load(id)
-    const offer={scope:scopeOf(id),requests:bounds.requests,days:bounds.days}
+    const hub=githubSettings(),linked=board().projects.find(p=>p.id===id)?.repo??''
+    const offer={github:{...hub,repo:linked,name:id},scope:scopeOf(id),requests:bounds.requests,days:bounds.days,local:localProviders(),cloud:localModels().filter(m=>m.cloud).map(m=>'local:'+m.model)}
     if(!record)return {state:'none',offer}
-    const {state,reason,limit,used,antigravity,opus,created,expires,log}=record
+    const {state,reason,limit,used,antigravity,local,opus,created,expires,log,github='off',repo=''}=record
     const open=running(record,id)
     const plan=measure(id,report,record)
-    return {offer,limit,used,antigravity,opus,created,expires,log:log.slice(-60),
+    return {offer,limit,used,antigravity,local,opus,created,expires,log:log.slice(-60),github:hub.mode==='off'?'off':github,repo,
+      uploads:linked?Object.fromEntries(Object.entries(record.published??{}).map(([folder,sha])=>[folder,linked+'/commit/'+sha])):{},
       state:state!=='active'?state:open?'active':'paused',
       // A restart never continues by itself. The owner presses continue.
       reason:state==='active'&&!open?(record.expires>now()?'restart':'expired'):reason,
@@ -215,6 +253,13 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         record.recovery=record.recovery.filter(f=>f.id!==task)
         host.persist(id,record)
       }
+    }else if(action==='publish'){
+      const item=host.record(id).items.find(e=>e.id===task)
+      check(coder(t)&&item?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder&&load(id).github!=='off'&&githubSettings().mode!=='off',409)
+      save(id,data=>{
+        (data.approved??={})[folder]=true
+        for(const key of ['refused','published','polls'])if(data[key])delete data[key][folder]
+      })
     }else if(['fix','known'].includes(action)){
       const record=host.record(id),report=record.items.find(e=>e.id===task)
       check(report?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder&&report.defects?.length,409)
@@ -258,6 +303,35 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     return true
   }
 
+  async function publish(id,{task},folder){
+    const {repo}=load(id)
+    let result
+    try{
+      const allowed=()=>{
+        // The owner may stop, switch uploads off or change the repository while an upload runs.
+        const current=load(id),{tasks,brief}=project(id)
+        check(running(current,id)&&scopeOf(id)===current.scope&&current.repo===repo&&current.github!=='off'&&
+          (current.approved?.[folder]||current.github==='auto'&&!reserved(tasks.find(t=>t.id===task),brief)),409)
+      }
+      result=await host.publish(id,task,folder,repo,allowed,
+        ()=>save(id,data=>{data.scope=scopeOf(id)}))
+    }catch(error){
+      if(locked(error))throw error
+      result={refused:'github'}
+    }
+    const {refused,sha,slug,unlinked}=result
+    if(refused==='stopped'){
+      // Nothing was pushed. A later continue may try this step again.
+      save(id,data=>{for(const key of Object.keys(data.tries))if(key.startsWith('publish|'+task+'|'+folder+'|'))delete data.tries[key]})
+      note(id,{kind:'refused',task,reason:'stopped'})
+      return
+    }
+    // Without the link the build cannot be read. The same upload runs again and only adds the link.
+    if(unlinked)return note(id,{kind:'published',task,detail:slug})
+    save(id,data=>{(data[refused?'refused':'published']??={})[folder]=refused??sha})
+    note(id,refused?{kind:'refused',task,reason:refused}:{kind:'published',task,detail:slug})
+  }
+
   async function advance(id){
     if(closed||!live.has(id))return
     if(host.occupied()){later(id,1000);return}
@@ -297,6 +371,12 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         later(id,known?0:interval)
         return
       }
+      if(move.action==='publish'){
+        count(move.key)
+        await publish(id,move,report.items.find(e=>e.id===move.task).folder)
+        later(id)
+        return
+      }
       if(move.action==='return'){
         count(move.key)
         const from=report.items.find(e=>e.id===move.task)
@@ -320,11 +400,14 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       if(left<=0)return pause(id,'requests')
       const google=record.antigravity?agyProvider():''
       const antigravity=!!google&&!host.isPaused(google)
+      // The owner's own model writes ordinary documents and tests. Other providers still review them.
+      const work=project(id),target=work.tasks.find(t=>t.id===move.task)
+      const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
       const cap=Math.min(16,left)
       const options=['revise','review'].includes(move.action)?
         {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{open:plan.usable,google:antigravity?google:''}}:
         {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
-          antigravity,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable}}
+          antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper}}
       count(move.key)
       const {queue,blocked}=host.plan(id,options)
       if(!queue.length){
@@ -375,12 +458,16 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(id!=='company',409)
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
-      accept:['task','folder'],fix:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
-    check(keys&&Object.keys(body).sort().join()===['action',...keys].sort().join())
+      accept:['task','folder'],publish:['task','folder'],github:['github','repo'],fix:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
+    const extra=(action==='start'?['local','github','repo']:[]).filter(k=>Object.hasOwn(body,k))
+    check(keys&&Object.keys(body).sort().join()===['action',...keys,...extra].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
     const record=load(id)
     if(action==='start'){
       check(typeof body.antigravity==='boolean'&&typeof body.opus==='boolean'&&amount(body.requests))
+      const local=body.local??''
+      check(local===''||localProviders().includes(local))
+      const terms=uploads(body)
       check(body.consent===true,403)
       check(body.scope===scopeOf(id),412)
       check(!running(record,id)&&!host.busy(id),409)
@@ -388,8 +475,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       save(id,data=>{
         const log=data.log??[]
         for(const key of Object.keys(data))delete data[key]
-        Object.assign(data,{version:1,state:'active',reason:'',limit:body.requests,used:0,antigravity:body.antigravity,opus:body.opus,
-          created:now(),expires:now()+bounds.days*86400000,scope:body.scope,tries:{},polls:{},asked:{},known:{},answers:[],streak:0,
+        Object.assign(data,{version:1,state:'active',reason:'',limit:body.requests,used:0,antigravity:body.antigravity,local,opus:body.opus,...terms,
+          created:now(),expires:now()+bounds.days*86400000,scope:body.scope,tries:{},polls:{},asked:{},known:{},published:{},refused:{},approved:{},answers:[],streak:0,
           log:[...log,{at:now(),kind:'start',detail:String(body.requests)}]})
       })
       live.add(id)
@@ -397,6 +484,13 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       return
     }
     check(record,409)
+    if(action==='github'){
+      check(record.expires>now(),409)
+      const terms=uploads(body)
+      save(id,data=>{Object.assign(data,terms,{refused:{}});data.log.push({at:now(),kind:'github',detail:terms.github})})
+      if(running(record,id))later(id)
+      return
+    }
     if(action==='stop'){
       check(running(record,id),409)
       pause(id,'owner')
@@ -429,6 +523,12 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     }else apply(id,answer)
     if(finished)go(id)
     else if(running(record,id))later(id)
+  }
+  // The upload terms are part of the owner's approval.
+  function uploads({github='off',repo=''}){
+    check(modes.includes(github)&&typeof repo==='string')
+    check(github==='off'||githubSettings().mode!=='off'&&/^[a-zA-Z0-9][\w.-]{0,99}$/.test(repo))
+    return {github,repo:github==='off'?'':repo}
   }
   function go(id){
     save(id,data=>{data.state='active';data.reason='';data.streak=0;data.log.push({at:now(),kind:'resume'})})
