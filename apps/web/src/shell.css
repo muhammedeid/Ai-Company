@@ -137,6 +137,8 @@ html:has(dialog[open]) {overflow:hidden}
   .top h1 {flex:1 1 auto;font-size:1.2rem}
   .top .office-link,.top .primary {display:flex;margin:0;padding-inline:8px}
   .top .primary {width:auto}
+  /* The words are enough here, and one row leaves more room for the page. */
+  .top :is(.primary,.office-link) svg {display:none}
   .views button {flex:1 1 auto;padding-inline:8px;font-size:.92rem}
   .office .studio-switch {justify-self:stretch}
   .office .studio-switch button {flex:1 1 auto}

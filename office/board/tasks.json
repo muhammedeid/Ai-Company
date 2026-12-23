@@ -588,6 +588,15 @@
       "after": [],
       "status": "done",
       "result": "Backup download and check in Settings, CLI restore. 336 tests, browser check and byte-identical restore pass; Windows not verified"
+    },
+    {
+      "id": "T023",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Show the Home picture whole and keep the phone header on one row",
+      "after": [],
+      "status": "done",
+      "result": "Whole framed picture and one-row phone header. 336 tests and the browser check pass; physical phone not verified"
     }
   ]
 }

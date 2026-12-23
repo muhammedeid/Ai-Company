@@ -71,7 +71,7 @@ Evidence: 307 passing Node tests, a disposable copy with two synthetic projects,
 
 ## 4. What changed on this branch
 
-Updated 2026-12-23. Board tasks T019 to T022. The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
+Updated 2026-12-23. Board tasks T019 to T023. The first part below records T019 and T020. [Second round](#second-round-t021-and-t022) records the rest.
 
 ### Defects
 
@@ -133,12 +133,17 @@ Not verified: a real system notification, real employee photos, restore on Windo
 Known limits:
 
 - Alerts need an open tab. A batch started from another device after sign-in is not noticed.
-- Anyone signed in as the owner can download the whole backup, including through the mobile gateway. The owner may want to limit this to the office computer.
+- Anyone signed in as the owner can download the whole backup, including through the gateway. This stays open because the owner decided that desktop and phone use the same hosted Office. The file is unencrypted.
+
+### Owner correction: T023
+
+- The rounded Home card cut one side of the office picture. The picture now has its own straight, even frame inside the card on wide and phone layouts. The browser check measures the frame in both directions from 320 to 1360 px. The rule is recorded in `CLAUDE.md` and the `implement-view` skill.
+- On phones the **New project** button no longer drops to a second row at 390 px. At 320 px it still wraps.
+- Every main page was opened at 390 px in Arabic light and English dark. None scrolls sideways and every visible button, menu and field is at least 36 px high. This was browser emulation, not a physical phone.
 
 ### Next
 
 1. CI on branches and pull requests (M4).
 2. Split `worker.mjs` and `Worker.tsx` (M1).
-3. Owner decision: whether a phone may download backups.
-4. Owner decision: connect or remove the unused packages (M2) and retire the one-off scripts (M3).
-5. Bundle an Arabic web font so both languages look the same on every device. This needs a font rule in the content policy and static serving.
+3. Owner decision: connect or remove the unused packages (M2) and retire the one-off scripts (M3).
+4. Bundle an Arabic web font so both languages look the same on every device. This needs a font rule in the content policy and static serving.

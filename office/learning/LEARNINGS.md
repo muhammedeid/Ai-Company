@@ -13,3 +13,5 @@ date | who | lesson | saved in
 2026-12-16 | Owner | Every AI provider must support simple setup on a new laptop or isolated host and authenticated desktop and mobile access to the same hosted Office through one public HTTPS URL. | office/skills/design-boundary/SKILL.md
 
 2026-12-16 | Owner | Keep GitHub current after each batch and organize and clean the delivery before pushing. Exclude local state, backups and temporary artifacts. | office/skills/slice-delivery/SKILL.md
+
+2026-12-23 | Owner | The Home picture must appear whole with straight, even edges. The rounded card had cut one side of it. | CLAUDE.md and office/skills/implement-view/SKILL.md

@@ -174,6 +174,14 @@ async function check(child, { code, board, sample, set, add }) {
     for (const [width,height] of [[320,640],[390,844],[768,1024],[1360,840]]) {
       await viewport(width,height)
       await navFits()
+      await wait('home picture is whole and evenly framed', `(() => {
+        const box=s=>document.querySelector(s).getBoundingClientRect()
+        const card=box('.home-lead'), scene=box('.home-scene')
+        const start=document.dir==='rtl'?card.right-scene.right:scene.left-card.left
+        const gaps=[start,scene.top-card.top,...(innerWidth>760?[card.bottom-scene.bottom]:[])]
+        return Math.min(...gaps)>=12 && Math.max(...gaps)-Math.min(...gaps)<1 &&
+          getComputedStyle(document.querySelector('.home-scene')).borderRadius==='0px'
+      })()`)
       await wait('home content fits', `[...document.querySelectorAll('.home-lead,.home-list')].every(e=>e.scrollWidth<=e.clientWidth+1)`)
     }
     await click('lang')

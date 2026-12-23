@@ -7,6 +7,7 @@
 - Delegate independent pieces to specialists within the configured concurrency and cost limits. Use a separate reviewer. Use a skill for repeatable work and a script for deterministic work. Never retry indefinitely.
 - When the owner corrects you or says always or never, record the dated lesson in office/learning/LEARNINGS.md and update the relevant rule here, role in office/agents or step in office/skills in the same turn. Run node scripts/sync.mjs after source edits.
 
+- Show every illustration whole. Give it its own even frame inside a card and never let rounded card corners or a panel edge cut it. Check wide and phone layouts in both text directions.
 - For UI changes involving scrolling, inspect a genuinely overflowing case in both text directions. Keep the scrollbar usable and visually consistent across the office.
 
 ## Board

@@ -2,8 +2,9 @@
 .home h2 {font-size:1.1rem}
 
 /* The next step is spoken by the employee who owns it. */
-.home-lead {display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden}
-.home-scene {display:grid;align-content:space-between;overflow:hidden;min-height:236px}
+.home-lead {display:grid;grid-template-columns:minmax(0,336px) minmax(0,1fr);background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+/* A whole framed picture, inset so the rounded card never cuts its corners. */
+.home-scene {display:grid;align-content:space-between;overflow:hidden;min-height:236px;margin:16px;margin-inline-end:0;border:4px solid #502e3c}
 .home-scene .studio-wall:not(.is-compact) {display:none}
 .home-scene .sprite {width:74%;margin-bottom:6px}
 .home-say {display:grid;gap:10px;align-content:center;justify-items:start;padding:clamp(18px,3vw,38px)}
@@ -42,7 +43,7 @@
   .home {gap:18px}
   .home-lead,.home-pair,.home-steps {grid-template-columns:minmax(0,1fr)}
   /* Grows with the panel so the full wall is not cut at the bottom. */
-  .home-scene {min-height:0;height:clamp(138px,23vw,166px);grid-template-columns:minmax(0,1fr);align-content:end}
+  .home-scene {min-height:0;height:clamp(146px,23vw,174px);margin:12px 12px 0;grid-template-columns:minmax(0,1fr);align-content:end}
   .home-scene .studio-wall.is-compact,.home-scene .studio-shelf {display:none}
   .home-scene .studio-wall:not(.is-compact) {display:block;position:absolute}
   .home-scene .sprite {width:150px;align-self:end;justify-self:center}
