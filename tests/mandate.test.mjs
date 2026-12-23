@@ -605,6 +605,35 @@ test('a refused upload stops for the owner, who can change the repository',async
   assert.equal(uploads.at(-1).slug,'example/lunch-new')
 })
 
+test('one missed answer from GitHub repeats the upload, and a second one stops for the owner',async t=>{
+  const {uploads,...tools}=hub(),answers=['missed','sent','missed','missed','sent','stopped'],busy=[]
+  tools.githubTools.upload=async(input,confirm)=>{
+    const answer=answers[uploads.push(input)-1]
+    if(answer==='missed')setTimeout(async()=>busy.push((await get()).occupied),4)
+    if(answer==='stopped')await act({action:'stop'})
+    if(answer!=='sent')return {refused:'github'}
+    return confirm()?{sha:String(uploads.length).repeat(40)}:{refused:'stopped'}
+  }
+  const {start,rest,until,act,behavior,connect,task,get}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',['T001'],'Menu page'],['frontend-developer',['T002'],'Order page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.asks?.[0]?.kind==='publish')
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.detail]),[['T002','github']])
+  assert.equal(task('T001').status,'done')
+  assert.equal(uploads.length,4)
+  await act({action:'publish',task:'T002',folder:state.mandate.asks[0].folder,checks:''})
+  // A stop between the two tries wins, and the step stays open for a later continue.
+  await until(s=>s.mandate.log.some(e=>e.kind==='refused'&&e.reason==='stopped'))
+  state=await rest()
+  // Nothing is sent after the stop, and nothing else could run during the pauses.
+  assert.equal(uploads.length,6)
+  assert.ok(busy.length>=2&&busy.every(Boolean),String(busy))
+  assert.notEqual(state.mandate.state,'active')
+  assert.equal(task('T002').status,'done')
+  assert.notEqual(task('T003').status,'done')
+})
+
 test('a new revision of sensitive code needs a new upload approval',async t=>{
   const {uploads,...tools}=hub(n=>n===1?{status:'failed',failure:{code:'page-error',owner:'frontend-developer',finding:'Throws'}}:{status:'passed',failure:null})
   const {start,rest,until,act,behavior,connect}=await fixture(t,[['frontend-developer',[],'Lunch login permissions page']],tools)

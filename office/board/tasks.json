@@ -759,6 +759,15 @@
       "after": [],
       "status": "done",
       "result": "Planner gets one more round for rules the Office can check, tests must cover all code, and the held word is shown. 443 tests and web journey pass, both review findings fixed. Effect with a real model: not verified."
+    },
+    {
+      "id": "T042",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Repeat an upload once when GitHub does not answer",
+      "after": [],
+      "status": "done",
+      "result": "One missed GitHub answer repeats the upload once, and a stop in the pause wins. Planner avoids needless links. 444 tests and web journey pass, independent review approved. Effect in a live run: not verified."
     }
   ]
 }

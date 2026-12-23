@@ -84,4 +84,11 @@ The same idea was planned again with the same models and the example service ren
 tasks and no task was held for the owner. The estimate to build fell from 17 to 10 requests,
 partly because the owner chose a smaller first version. The extra correction round was not
 needed, so its result with a real model is not verified. Two runs of one idea are not a
-measurement, and neither plan has been built yet.
+measurement.
+
+The second plan was then built under a mandate. All five tasks were accepted with passing builds,
+and the finished pages gave the expected totals in a manual try, also after a reload and for an
+outage across two months. It took 27 of 30 requests against an estimate of 10. The report page
+listed the entry page in "after" without needing it, so each correction of the entry page also
+repeated the report and the tests. The planner is now told to leave such links out. The effect
+is not verified.

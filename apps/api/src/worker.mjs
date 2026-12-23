@@ -591,7 +591,15 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       let input
       try{input=prepare(id,task,folder,name,account,safe)}catch(error){if(error instanceof Refusal)return {refused:error.message};throw error}
       const confirm=()=>{try{verify();return githubSettings().mode!=='off'}catch{return false}}
-      const result=await (uploadDelivery??uploadApart)(input,confirm)
+      const send=()=>(uploadDelivery??uploadApart)(input,confirm)
+      let result=await send()
+      // GitHub can miss one answer. The same upload runs once more: it never forces the branch and adds nothing twice.
+      if(result.refused==='github'){
+        await new Promise(resolve=>setTimeout(resolve,Math.min(mandateOptions?.interval??3000,3000)))
+        // Files are sent before the upload asks for itself, so a stop during the pause has to count here.
+        if(!confirm())return {refused:'stopped'}
+        result=await send()
+      }
       if(result.refused)return result
       // GitHub reports the exact spelling of the name. The build evidence check needs it.
       const place={slug:result.slug??input.slug,repo:result.repo??input.repo}

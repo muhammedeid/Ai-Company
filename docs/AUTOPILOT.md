@@ -126,6 +126,7 @@ can change both while it is valid. Nothing is uploaded before that.
 - `scripts/delivery-publish.mjs` creates a private repository if the name is free. It
   refuses a public or archived repository, another account, a repository that holds other
   work, and a file that was edited on GitHub after the last upload.
+- When GitHub does not answer, the same upload runs once more. A second failure waits for the owner.
 - An upload is one ordinary commit on the default branch. It never forces, merges, deletes,
   deploys or opens a pull request.
 - Each upload includes the build check from `scripts/delivery-gate`. It builds and tests npm
