@@ -1,11 +1,11 @@
 import {spawn} from 'node:child_process'
-import {createServer} from 'node:http'
 import {existsSync,mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
-import {kindOf} from './page-preview.mjs'
+import {atStart} from './page-preview.mjs'
+import {serveFiles} from './serve-files.mjs'
 
 // Opens delivered pages in the installed browser. A page reaches its own files and nothing else.
 export const screens={desktop:{name:'desktop',width:1440,height:900,scale:1,mobile:false},phone:{name:'phone',width:390,height:844,scale:2,mobile:true}}
@@ -36,7 +36,8 @@ function connect(child){
       if(!m.id){for(const listen of listeners)try{listen(m)}catch{/* This one message is skipped. */}continue}
       const job=waiting.get(m.id)
       waiting.delete(m.id)
-      if(m.error)job?.reject(Error('camera'))
+      // The browser answered that it cannot do this. Without `answered` the browser itself is gone.
+      if(m.error)job?.reject(Object.assign(Error('camera'),{answered:true}))
       else job?.resolve(m.result)
     }
   })
@@ -54,33 +55,25 @@ const within=(answer,ms)=>new Promise((resolve,reject)=>{
   answer.then(value=>{clearTimeout(timer);resolve(value)},error=>{clearTimeout(timer);reject(error)})
 })
 
-// A site that the owner brings can hold pictures. The preview of a delivery keeps to text files.
-const images={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',ico:'image/x-icon'}
 const path=page=>page.split('/').map(encodeURIComponent).join('/')
+// An address may hold a lone % sign, which cannot be decoded. It is then read as it is written.
+const decoded=text=>{try{return decodeURIComponent(text)}catch{return text}}
+// A file has no server to set its limits, so its copy carries them. It cannot reach another program on this computer.
+const alone='<meta http-equiv="Content-Security-Policy" content="connect-src file: data: blob:">'
+
+// Chrome may open a connection before a request can be refused. Everything but these addresses goes to a closed door on
+// this computer, also other programs on this computer, which Chrome would reach directly by default.
+export const only=(...origins)=>['--proxy-server=http://127.0.0.1:9','--proxy-bypass-list=<-loopback>;'+origins.map(o=>o.slice(7)).join(';')]
 
 // files: [{path,content}] that the pages may load.
 export async function openSite({files,browser=findBrowser(),signal,limit=100000}){
   if(!browser)throw Error('browser-missing')
-  const byName=new Map(files.map(f=>[f.path,f.content]))
-  let origin='',folder='',disk='',ended=false
-  const server=createServer((req,res)=>{
-    let name=''
-    try{name=decodeURIComponent(new URL(req.url,'http://x').pathname).slice(1)}catch{/* Answered as missing. */}
-    if(name===''||name.endsWith('/'))name+='index.html'
-    const type=kindOf(name)??images[name.split('.').at(-1).toLowerCase()]
-    if(req.headers.host!==origin.slice(7)||!type||!byName.has(name)){res.statusCode=404;return res.end()}
-    // The same limits as the preview that the owner opens.
-    res.writeHead(200,{'Content-Type':type.startsWith('image/')?type:type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':
-      "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src data: blob:; base-uri 'none'; form-action 'none'"})
-    res.end(byName.get(name))
-  })
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
-  origin='http://127.0.0.1:'+server.address().port
+  const site=await serveFiles(files),{origin,byName}=site
+  let folder='',disk='',ended=false
   const profile=mkdtempSync(join(tmpdir(),'office-camera-'))
   const child=spawn(browser,['--headless=new','--remote-debugging-pipe','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--disable-extensions',
     '--disable-background-networking','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-sync','--disable-component-update','--mute-audio','--block-new-web-contents','--hide-scrollbars','--enable-unsafe-swiftshader','--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
-    // Chrome may open a connection before a request can be refused. Everything outside goes to a closed door on this computer.
-    '--proxy-server=http://127.0.0.1:9','--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',...(process.getuid?.()===0?['--no-sandbox']:[]),'about:blank'],
+    ...only(origin),'--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',...(process.getuid?.()===0?['--no-sandbox']:[]),'about:blank'],
     {stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:true})
   const gone=new Promise(resolve=>child.on('close',resolve))
   const stop=()=>child.kill('SIGKILL')
@@ -95,7 +88,7 @@ export async function openSite({files,browser=findBrowser(),signal,limit=100000}
     for(const [name,content] of byName){
       const file=join(folder,...name.split('/'))
       mkdirSync(dirname(file),{recursive:true})
-      writeFileSync(file,content)
+      writeFileSync(file,/\.html?$/i.test(name)?atStart(String(content),alone):content)
     }
     return disk=pathToFileURL(folder).href+'/'
   }
@@ -129,10 +122,9 @@ export async function openSite({files,browser=findBrowser(),signal,limit=100000}
         const {requestId,resourceType,request:{url}}=params
         const home=[origin+'/',disk].find(base=>base&&url.startsWith(base))
         if(home){
-          let name=url.slice(home.length).replace(/[?#].*$/s,'')
-          try{name=decodeURIComponent(name)}catch{/* Reported as it is written. */}
+          const name=decoded(url.slice(home.length).replace(/[?#].*$/s,''))
           if(name!=='favicon.ico'&&!byName.has(name===''||name.endsWith('/')?name+'index.html':name))say('missing file: '+name)
-        }else if(disk&&url.startsWith('file:'))say('missing file: '+decodeURI(url.slice(7))+'. Use a path that starts from the page, without a slash at its beginning')
+        }else if(disk&&url.startsWith('file:'))say('missing file: '+decoded(url.slice(7))+'. Use a path that starts from the page, without a slash at its beginning')
         else say('asks for an outside address, which never loads: '+url.slice(0,120),{leaves:resourceType==='Document'})
         void ask(home?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(home?{}:{errorReason:resourceType==='Document'?'Aborted':'BlockedByClient'})}).catch(()=>{})
       }else if(method==='Log.entryAdded'&&(params.entry.source==='security'||disk&&params.entry.level==='error'))say('blocked: '+params.entry.text)
@@ -152,8 +144,7 @@ export async function openSite({files,browser=findBrowser(),signal,limit=100000}
     signal?.removeEventListener('abort',stop)
     stop()
     await gone
-    server.closeAllConnections()
-    server.close()
+    site.close()
     for(const place of [profile,folder])if(place)try{rmSync(place,{recursive:true,force:true,maxRetries:8,retryDelay:150})}catch{/* The system clears its temporary folder later. */}
   }}
 }

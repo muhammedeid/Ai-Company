@@ -172,8 +172,11 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     linked?t('متعملش. النسخة دي ما اترفعتش.','none. This revision was not published.'):t('متعملش. المشروع مش مربوط بمستودع GitHub.','none. This project is not linked to a GitHub repository.')}
     {!item.ciLink&&value.uploads?.[item.folder]&&<> <a href={value.uploads[item.folder]} target="_blank" rel="noopener noreferrer">{t('النسخة على GitHub','The revision on GitHub')} ↗</a></>}
     {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
+  // The build on GitHub has run these acceptance tests on this version. Its answer replaces the one of this computer.
+  const judged=(item:Item)=>!!item.ciRan&&(item.ci==='passed'||!!item.ciFailed?.length)
+  const summary=(item:Item,asking=false,pending=false)=><TriedSummary item={item} t={t} asking={asking} failed={!pending&&judged(item)?item.ciFailed?.length??0:undefined}/>
   const proof=(item:Item,pending?:Check[])=>{
-    const ran=!pending&&!!item.ciRan&&(item.ci==='passed'||!!item.ciFailed?.length),same=(c:Check)=>JSON.stringify([c.page,c.steps])
+    const ran=!pending&&judged(item),same=(c:Check)=>JSON.stringify([c.page,c.steps])
     // The list that waits for an upload is shown exactly as it will be sent, with what this computer already knows about it.
     const list=ran?item.tests:pending?.map(c=>({...item.proof?.find(x=>same(x)===same(c)),...c}))??item.proof??item.checks
     return !!list?.length&&<Checks id={item.id} list={list} built={ran?item.ci==='passed'?'passed':'failed':undefined} failed={item.ciFailed} open={!!pending} t={t}/>
@@ -271,7 +274,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
         return <article key={ask.task} data-testid={'ask-'+ask.task} data-kind={ask.kind}>
           <strong><bdi>{title(ask.task)}</bdi></strong>
           <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??(item?.ci==='failed'?t('البناء فشل: ','The build failed: ')+(builds[ask.detail]??ask.detail):unreadable)})</>}{ask.kind==='publish'&&(ask.detail?refused[ask.detail]??refused.github:t('وافق على رفع النسخة دي عشان تتبني.','Approve this upload to build it.'))}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
-          {item&&<TriedSummary item={item} t={t} asking/>}
+          {item&&summary(item,true,!!ask.tests)}
           {opinions(votes)}
           {settled&&!['code','unproven','remarks'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
           {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{finding(text,t)}</li>)}</ol>}
@@ -317,7 +320,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       <div className="mandate-asks">{list.map(item=><article key={item.id} data-settled="true">
         <strong><bdi>{title(item.id)}</bdi></strong>
         {reviewed(item)}
-        <TriedSummary item={item} t={t}/>
+        {summary(item)}
         {effort(item)}{seen(item)}
         {build(item)}
         {proof(item)}

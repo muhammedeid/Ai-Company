@@ -213,27 +213,39 @@ can change both while it is valid. Nothing is uploaded before that.
 
 ## Acceptance checks
 
-When a project has an HTML page and GitHub is connected, the tester's report also holds up to
-12 checks: type a value, click, and what the page must show or must not show. For example:
-type 99.9 and expect 43.2. The build runs them in a real browser on every reviewed revision.
+When a project has an HTML page, the tester's report also holds up to 12 checks: type a value,
+click, and what the page must show or must not show. For example: type 99.9 and expect 43.2.
+The Office runs them in Chrome or Edge on this computer as soon as the tester has written them,
+and again each time the page changes. With GitHub connected, the build runs them too, on every
+reviewed revision. A result from GitHub counts more than one from this computer.
 
 - The tester writes them from the acceptance criteria. An independent reviewer reads them
   before they run and asks for changes when a measurable criterion has no check.
 - They are data with four fixed actions and ids from the delivered page, not code. The Office
   drops a check that names an unknown page or id. `apps/api/src/acceptance.mjs` holds the rules.
-- They run after the tester's report is approved, as a second upload of the same files with
-  `ci/acceptance.json`. A new revision is opened first, then tested again.
+- When one fails on this computer, the tester looks once more, because either the page or the
+  check is wrong. What still fails returns to the developer before anything is reviewed or uploaded.
+- A check that the tester changes or removes, in the same report or a later one, still runs. The
+  reviewer reads each one that the page does not pass, until the reviewers have approved the change.
+  So a check cannot be bent to a wrong page.
+- A result belongs to one version of the page and of the code beside it. When a check gives no
+  result, the reviewer and the card say so. It never counts as passed.
+- On GitHub they run after the tester's report is approved, as a second upload of the same files
+  with `ci/acceptance.json`. A new revision is opened first, then tested again.
 - Code is accepted only after they pass. A failed check goes back to the developer in the
   tester's words. The build log only names its number. After two revisions the owner decides,
   and can also say that the check itself is wrong, which returns it to the tester.
 - A revised report cannot return without its checks, unless the owner sent the checks back.
-- Running them uses no AI request. A correction and its reviews do.
+- A step waits up to two seconds for its button or field, because a press may open it a moment later.
+- Running them uses no AI request. The tester's second look, a correction and its reviews do.
 - Numbers match as whole values, so 43.2 is not found in 43.25. Arabic and English digits are equal.
 - When the owner approves each upload, one approval covers a revision and its exact checks.
 - If recorded checks could not run on a revision, for example because the owner accepted an open
   defect, the code waits for the owner. The card lists the checks that did not run.
 - They do not judge looks or cover a project that needs a server or a build step. If the
   tester lists none, the task card says that the build only opened the page.
+- The Office also uses the page by itself, without waiting for a tester. See
+  [the workshop](WORKSHOP.md#the-office-tries-the-page).
 
 ## Workshop
 

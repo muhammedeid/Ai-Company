@@ -51,6 +51,7 @@ const whole=[
   rule('the page is empty',()=>'الصفحة فاضية'),
   rule('the page is (\\d+)px wider than the screen because of ([^]*)',m=>'الصفحة أعرض من الشاشة بـ'+apart(m[1])+' بكسل ('+apart(m[2])+')'),
   rule('picture does not load: ([^]*)',m=>'صورة مش بتفتح: '+apart(m[1])),
+  rule('something is wrong here\\. Its words[^]*',()=>'فيه حاجة غلط هنا. كلامها شبه بيانات دخول، فما اتكتبش'),
   ...slips
 ]
 const find=(rules,text)=>{for(const [pattern,say] of rules){const m=pattern.exec(text);if(m)return [say(m),text.slice(m[0].length)]}}
@@ -70,7 +71,10 @@ const places={desktop:['على الكمبيوتر','on a computer'],phone:['عل
 export function finding(line,t,many=false){
   if(line.startsWith('The session that wrote these files ended'))return t('الموظف ما لحقش يكمّل الملفات دي. قارنها بالمطلوب قبل ما تعتمدها.','The session that made these files ended early. Compare them with the task before you accept.')
   if(line.startsWith('Measured by the Office in a browser: '))return t('المكتب جرّب الصفحة، وفيه اختبارات قبول فشلت. التفاصيل تحت.','The Office tried the page and acceptance tests failed. See the details below.')
-  const [,page,view,text]=/^(.+?) \((desktop|phone)\): ([^]*)$/u.exec(line)??[]
+  // Written by an earlier Office, which read the code only.
+  if(/^\S+\.html?: a script uses type="module"/iu.test(line))return t('لو فتحتها كملف من غير سيرفر: الكود ما بيشتغلش',line)
+  // A tester's own point can look the same, so only the name of a page counts as one.
+  const [,page,view,text]=/^(.+?\.html?) \((desktop|phone)\): ([^]*)$/iu.exec(line)??[]
   if(!text)return line
   const place=(many?apart(page)+t('، ',', '):'')+t(...places[view])
   return t(arabic(text)??apart(text),text)+' ('+place+')'
@@ -85,14 +89,14 @@ export const things=(t,n)=>amount(t,n,['حاجة واحدة','حاجتين','ح�
 export function deeds({tried,proof=[]},t){
   const done=[],unsure=[],{desktop,phone,keyboard,disk,cut}=tried??{}
   if(desktop){
-    const used=({controls:c,fields:f})=>amount(t,c,controls,['control','controls'])+(f?t(' وملأ ',' and filled ')+amount(t,f,fields,['field','fields']):'')
+    const used=({controls:c,fields:f})=>[...(c?[t('ضغط على ','pressed ')+amount(t,c,controls,['control','controls'])]:[]),...(f?[t('ملأ ','filled ')+amount(t,f,fields,['field','fields'])]:[])].join(t(' و',' and '))||t('فتحها','opened it')
     const same=phone&&phone.controls===desktop.controls&&phone.fields===desktop.fields
-    done.push(t('ضغط على ','Pressed ')+used(desktop)+t(' على الكمبيوتر',' on a computer screen')+(!phone?'':same?t(' وعلى الموبايل',' and on a phone screen'):t('، و',', and ')+used(phone)+t(' على الموبايل',' on a phone screen')))
+    done.push(used(desktop).replace(/^[a-z]/,c=>c.toUpperCase())+t(' على الكمبيوتر',' on a computer screen')+(!phone?'':same?t(' وعلى الموبايل',' and on a phone screen'):t('، و',', and ')+used(phone)+t(' على الموبايل',' on a phone screen')))
     if(keyboard)done.push(t('اتنقل بالكيبورد بين ','Moved with the keyboard through ')+amount(t,keyboard,stops,['stop','stops']))
     if(disk)done.push(t('فتحها كملف من غير سيرفر','Opened it as a file, without a server'))
     const left=(desktop.left??0)+(phone?.left??0)
     if(left)unsure.push(amount(t,left,controls,['control','controls'])+t(' ما لحقش يجرّبهم',' it had no time for'))
-    else if(cut)unsure.push(t('جزء من التجربة ما كملش','a part of the trial that did not finish'))
+    if(cut)unsure.push(t('جزء من التجربة ما كملش','a part of the trial that did not finish'))
   }
   const ran=proof.filter(c=>c.ran!==undefined),passed=ran.filter(c=>c.ran).length
   if(ran.length)done.push(t('اختبارات القبول: ','Acceptance tests: ')+(passed===ran.length?t('نجح ','')+amount(t,passed,tests,['test','tests'])+t('',' passed'):t('نجح '+apart(passed)+' من '+apart(ran.length),passed+' of '+ran.length+' passed')))

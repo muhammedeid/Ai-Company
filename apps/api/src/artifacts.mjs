@@ -13,6 +13,8 @@ export function clean(text,sensitive){
   return typeof text==='string' && !sensitive(text) && !credentials.test(text) &&
     !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\p{Cs}]|-----BEGIN .*PRIVATE KEY|:\/\/[^/\s]+:[^/\s]+@|(?:password|passwd|api[_-]?key|token|secret|authorization)["']?\s*[:=]|\b\d{7,12}:[\w-]{30,}/iu.test(text)
 }
+// Marks that nobody sees, which a page may use between two directions of writing. Reports about a page leave them out.
+export const visible=text=>text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\p{Cs}]/gu,'')
 export function projectId(id){
   return typeof id==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(id) && !device.test(id) && id!=='company'
 }

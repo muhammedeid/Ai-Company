@@ -63,7 +63,9 @@ export function helper(){
       try{id=decodeURIComponent(id)}catch{/* Read as it is written. */}
       return {kind:'anchor',lost:id==='top'||document.getElementById(id)||document.getElementsByName(id)[0]?'':id}
     }
-    return {kind:'page',to:decodeURI(to.pathname).slice(1)}
+    let page=to.pathname
+    try{page=decodeURI(page)}catch{/* Read as it is written. */}
+    return {kind:'page',to:page.slice(1)}
   }
   // Everything that a visitor can press or fill at this moment.
   function list(){

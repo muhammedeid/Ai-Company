@@ -30,9 +30,8 @@ const probe=`(()=>{
   addEventListener('click',()=>setTimeout(size,300))
 })()`
 
-function instrument(html){
-  const tag='<script>'+probe+'</script>'
-  // Placed before the page's own scripts, but after the doctype so the page keeps its layout mode.
+// Puts a tag before the page's own scripts, but after the doctype so the page keeps its layout mode.
+export function atStart(html,tag){
   for(const place of [/<head(?:\s[^>]*)?>/i,/<html(?:\s[^>]*)?>/i,/<!doctype[^>]*>/i]){
     const found=place.exec(html)
     if(found)return html.slice(0,found.index+found[0].length)+tag+html.slice(found.index+found[0].length)
@@ -64,7 +63,7 @@ export function pagePreviews({origin,read,now=Date.now,minutes=30,most=20}){
       let body
       try{body=read(page.project,page.entry,index)}catch{return}
       const base=origin+'/preview/'+match[1]+'/'
-      return {type:type+'; charset=utf-8',body:type==='text/html'?instrument(body):body,headers:{
+      return {type:type+'; charset=utf-8',body:type==='text/html'?atStart(body,'<script>'+probe+'</script>'):body,headers:{
         'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' "+base+"; style-src 'unsafe-inline' "+base+"; img-src data: blob: "+base+
           "; font-src data: "+base+"; connect-src "+base+"; media-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors "+origin+
           "; sandbox allow-scripts allow-forms",

@@ -561,7 +561,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
           ...(first.approach?{detail:'approach'}:{}),
           ...(judges.length?{by:judges.map(q=>({role:q.owner,provider:q.provider}))}:{})})
       }
-      host.launch(id,lines.flatMap(line=>line.queue),{mandate:true,lines:lines.map(line=>line.queue),left:()=>{const {limit,used}=load(id);return limit-used},spend(){
+      host.launch(id,lines.flatMap(line=>line.queue),{mandate:true,began:now(),lines:lines.map(line=>line.queue),left:()=>{const {limit,used}=load(id);return limit-used},spend(){
         // Every request checks the approval again. One run can hold several requests.
         save(id,data=>{
           if(!live.has(id)||data.state!=='active'||data.expires<=now()||data.used>=data.limit||scopeOf(id)!==data.scope)throw Error('stopped')
@@ -580,6 +580,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
 
   function settled(job){
     const {id,state}=job
+    // How long the team worked on this project, without the time that it waited for somebody. A stopped run counts too.
+    if(job.mandate)try{save(id,data=>{if('worked' in data)data.worked+=now()-job.began})}catch{/* Only this number is lost. */}
     try{if(job.mandate&&live.has(id)){
       if(state.state==='stopped')pause(id,'owner')
       else if(state.error!=='stopped'){
@@ -612,9 +614,10 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       check(!running(record,id)&&!host.busy(id),409)
       check(project(id).tasks.some(t=>t.status!=='done'),409)
       save(id,data=>{
-        const log=data.log??[]
+        // Requests and time of the whole project. An older record does not know its time, so none is claimed.
+        const log=data.log??[],spent=(data.spent??0)+(data.used??0),worked=data.version?data.worked:0
         for(const key of Object.keys(data))delete data[key]
-        Object.assign(data,{version:1,state:'active',reason:'',limit:body.requests,used:0,antigravity:body.antigravity,local,opus:body.opus,workshop,...terms,
+        Object.assign(data,{version:1,state:'active',reason:'',limit:body.requests,used:0,spent,worked,antigravity:body.antigravity,local,opus:body.opus,workshop,...terms,
           created:now(),expires:now()+bounds.days*86400000,scope:body.scope,tries:{},polls:{},asked:{},known:{},published:{},refused:{},approved:{},answers:[],streak:0,
           log:[...log,{at:now(),kind:'start',detail:String(body.requests)}]})
       })

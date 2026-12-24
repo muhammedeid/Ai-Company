@@ -99,6 +99,50 @@ test('one approval carries ordinary documents from draft to independent review a
   assert.deepEqual(end.mandate.log.find(e=>e.kind==='accept').by,[{role:'qa-engineer',provider:'sonnet'}])
 })
 
+test('the record keeps how long the team worked, without the time that it waited',async t=>{
+  const {root,start,until,rest,act,behavior}=await fixture(t,plain.slice(0,1))
+  const record=()=>JSON.parse(readFileSync(join(root,'office/memory/private/mandate-lunch.json'),'utf8'))
+  behavior.draft=async role=>{await delay(80);return doc(role)}
+  behavior.review=()=>'No clear verdict'
+  await start()
+  await rest()
+  const {worked}=record()
+  assert.ok(worked>=80,String(worked))
+  await delay(300)
+  behavior.review=()=>'APPROVE\nFine'
+  assert.equal((await act({action:'retry',task:'T001'})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  const {worked:all,log}=record()
+  assert.ok(all>worked&&all<log.at(-1).at-log[0].at-250,JSON.stringify([worked,all,log.at(-1).at-log[0].at]))
+})
+
+test('requests and working time belong to the whole project, also after a stop and in a later mandate',async t=>{
+  const {root,start,until,act,behavior,calls}=await fixture(t,plain.slice(0,1))
+  const file=join(root,'office/memory/private/mandate-lunch.json'),record=()=>JSON.parse(readFileSync(file,'utf8'))
+  behavior.draft=()=>delay(120).then(()=>doc('late'))
+  await start()
+  await until(()=>calls.length===1)
+  await delay(60)
+  assert.equal((await act({action:'stop'})).statusCode,200)
+  await until(s=>!s.occupied&&!s.mandate.closing)
+  const {worked,used}=record()
+  assert.ok(worked>=50,String(worked))
+  assert.equal((await start({requests:5})).statusCode,200)
+  // Nobody knows whether the stopped request was used, so the owner allows another one.
+  await until(s=>s.mandate.asks.some(a=>a.kind==='uncertain'))
+  assert.equal((await act({action:'retry',task:'T001'})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  assert.deepEqual([record().spent,record().used+used,record().worked>worked],[used,calls.length,true])
+  // A record from before this number was kept does not claim one.
+  writeFileSync(file,JSON.stringify({...record(),worked:undefined,state:'paused'}))
+  behavior.review=()=>'APPROVE\nFine'
+  const again=await fixture(t,plain.slice(0,1)),old=join(again.root,'office/memory/private/mandate-lunch.json')
+  writeFileSync(old,readFileSync(file))
+  await again.start()
+  await again.until(s=>s.mandate.state==='finished')
+  assert.equal(JSON.parse(readFileSync(old,'utf8')).worked,undefined)
+})
+
 test('rejected work is revised, then approached differently, then brought to the owner',async t=>{
   const {start,rest,until,calls,behavior,act,task}=await fixture(t,plain.slice(0,1))
   let version=1
@@ -1336,7 +1380,111 @@ test('a wrong check is corrected before anyone acts on it, and the reviewer lear
   assert.deepEqual(state.items.find(e=>e.id==='T002').checks,[{...check('4'),ran:true}])
   const read=calls.find(c=>c.kind==='review'&&c.input.includes('Recorded browser checks')).input
   assert.match(read,/The Office ran 1 acceptance check of the tester on the delivered page, with the same steps as the build\. All of them passed\./)
-  assert.match(read,/changed or removed these checks after they had failed \(data\): \["web\/page\.html.*must show \\"5\\", but it shows \\"4\\""\]/)
+  assert.match(read,/changed or removed these checks, and the page does not pass them \(data\): \["web\/page\.html.*must show \\"5\\", but it shows \\"4\\""\]/)
+})
+
+test('a failed check stays known when its words are unusual or a later trial breaks off',async t=>{
+  const cases={
+    'marks between two directions':[()=>shown(()=>'\u20665\u2069'),/must show "4", but it shows "5"$/],
+    'words like a credential':[()=>shown(()=>'-----BEGIN PRIVATE KEY'),/must show "4", but what the page has there looks like a credential, so it is not repeated$/],
+    'a trial that breaks off':[()=>{let runs=0;return input=>{if(++runs>1)throw Error('camera');return shown(()=>'5')(input)}},/must show "4", but it shows "5"$/]
+  }
+  for(const [name,[trial,said]] of Object.entries(cases))await t.test(name,async t=>{
+    const {start,until,behavior,calls}=await fixture(t,flowRows)
+    behavior.trial=trial()
+    behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('4')]):report([])
+    behavior.fix=()=>new Promise(()=>{})
+    await start()
+    const state=await until(()=>calls.some(c=>c.kind==='fix')),qa=state.items.find(e=>e.id==='T002')
+    // The tester looked twice, the reviewer read the fact, and the developer gets it.
+    assert.equal(calls.filter(c=>c.role==='qa-engineer'&&c.kind==='draft').length,2)
+    assert.match(calls.find(c=>c.kind==='review'&&c.input.includes('Recorded browser checks')).input,/The Office ran 1 acceptance check.*Failed \(data\)/)
+    assert.deepEqual([qa.defects.length,qa.checks[0].ran],[1,false])
+    assert.match(qa.defects[0].text,said)
+    assert.match(calls.find(c=>c.kind==='fix').input,/Measured by the Office in a browser/)
+  })
+})
+
+test('a later report that bends a check to the page is told to the reviewer, and a copied line is not measured again',async t=>{
+  const {start,until,behavior,calls}=await fixture(t,flowRows)
+  let version=1
+  // The page never shows the right sum. The tester gives in when it tests the second version.
+  behavior.trial=shown(()=>'5')
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('4')]):report([])
+  behavior.fix=(input,role)=>role==='frontend-developer'?form(++version):role==='qa-engineer'?{...checked([check('5')],++version),defects:[{task:'T001',text:'Measured by the Office in a browser: the page does not pass this check. Old'}]}:report([],++version)
+  await start()
+  const bent=c=>c.kind==='review'&&c.input.includes('and the page does not pass them')
+  const state=await until(()=>calls.some(bent)),{input}=calls.find(bent)
+  assert.match(input,/The Office ran 1 acceptance check of the tester on the delivered page.*All of them passed\./)
+  assert.match(input,/changed or removed these checks, and the page does not pass them \(data\): \["web\/page\.html \(Adds the lunch prices\): type \\"2\\" into #n, then #sum must show \\"4\\", but it shows \\"5\\""\]/)
+  // This trial knows better than the line that the tester carried over.
+  assert.deepEqual(state.items.find(e=>e.id==='T002').defects,[])
+})
+
+test('a check that a report bends stays in view until its reviewers approve the change',async t=>{
+  const {start,until,act,behavior,calls}=await fixture(t,flowRows)
+  let version=1,refused=0
+  const bent=c=>c.kind==='review'&&c.input.includes('and the page does not pass them'),bends=()=>calls.filter(bent).length
+  behavior.trial=shown(()=>'5')
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('4')]):report([])
+  behavior.fix=(input,role)=>role==='frontend-developer'?form(++version):role==='qa-engineer'?checked([check('5')],++version):report([],++version)
+  behavior.review=input=>bent({kind:'review',input})&&!refused++?'CHANGES_REQUESTED\nThe page is wrong, not the check':'APPROVE\nGood'
+  await start()
+  // The tester keeps the bent check in its next report. The reviewer reads the earlier one again and accepts the change.
+  let state=await until(s=>s.mandate.phase==='owner'&&bends()>1)
+  assert.equal(bends(),2)
+  assert.equal(state.items.find(e=>e.id==='T002').removed,undefined)
+  const {folder}=state.items.find(e=>e.id==='T001'),before=calls.length
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'Another colour'})).statusCode,200)
+  state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T001').folder!==folder&&calls.slice(before).some(c=>c.kind==='review'&&c.input.includes('Recorded browser checks')))
+  assert.equal(bends(),2)
+})
+
+test('without a browser a copied line stays as the word of the tester',async t=>{
+  const {start,until,behavior}=await fixture(t,flowRows)
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?{...checked([check('4')]),defects:[{task:'T001',text:'Measured by the Office in a browser: the page does not pass this check. Sum'}]}:report([])
+  behavior.fix=()=>new Promise(()=>{})
+  await start()
+  const state=await until(s=>s.items.some(e=>e.id==='T002'))
+  assert.deepEqual(state.items.find(e=>e.id==='T002').defects,[{task:'T001',text:'the page does not pass this check. Sum'}])
+})
+
+test('a result counts only while the code beside the page is the same',async t=>{
+  const {start,until,behavior,act}=await fixture(t,[['frontend-developer',[],'Lunch page'],['backend-developer',[],'Price list'],['qa-engineer',['T001'],'Test the page']])
+  const prices=version=>({summary:'Prices',files:[{path:'web/prices.js',content:'const prices='+version+'\n'}]})
+  const tried=[]
+  behavior.trial=input=>{tried.push(input.files.map(f=>f.path).sort());return shown(()=>'4')(input)}
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='backend-developer'?prices(1):checked([check('4')])
+  behavior.fix=()=>prices(2)
+  await start()
+  // Code that never ran on GitHub waits for the owner.
+  let state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks.length===2)
+  assert.deepEqual([tried.at(-1),state.items.find(e=>e.id==='T001').proof[0].ran],[['web/page.html','web/prices.js'],true])
+  assert.equal(state.items.find(e=>e.id==='T001').ranWith,undefined)
+  assert.equal((await act({action:'revise',task:'T002',folder:state.items.find(e=>e.id==='T002').folder,note:'New prices'})).statusCode,200)
+  state=await until(s=>s.items.find(e=>e.id==='T002').files[0]&&s.items.find(e=>e.id==='T002').versions?.length)
+  assert.equal(state.items.find(e=>e.id==='T001').proof[0].ran,undefined)
+})
+
+test('a result does not count for code that arrived beside the page while it ran',async t=>{
+  const {start,until,get,behavior}=await fixture(t,[['frontend-developer',[],'Lunch page'],['backend-developer',[],'Price list'],['qa-engineer',['T001'],'Test the page']])
+  const prices=version=>({summary:'Prices',files:[{path:'web/prices.js',content:'const prices='+version+'\n'}]}),used=[],place=s=>s.items.find(e=>e.id==='T002').folder
+  let begin,refused=0
+  const begun=new Promise(resolve=>{begin=resolve})
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='backend-developer'?prices(1):checked([check('4')])
+  behavior.review=input=>input.includes('Price list')&&!refused++?'CHANGES_REQUESTED\nWrong':'APPROVE\nGood'
+  // The prices are corrected while the page is tried with the old ones.
+  behavior.fix=async()=>{await begun;return prices(2)}
+  behavior.trial=async input=>{
+    const old=place(await get())
+    used.push(input.files.find(f=>f.path==='web/prices.js').content)
+    begin()
+    await until(s=>place(s)!==old)
+    return shown(()=>'4')(input)
+  }
+  await start()
+  const state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks.length===2)
+  assert.deepEqual([used,state.items.find(e=>e.id==='T001').proof[0].ran],[['const prices=1\n'],undefined])
 })
 
 test('a second answer that is broken or drops its checks never replaces the first, and the limit is kept',async t=>{

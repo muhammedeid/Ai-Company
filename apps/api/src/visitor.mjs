@@ -50,8 +50,14 @@ function enter({site,page,view,names,memo,tried,first,patience,fault,hint,keep})
     if(gone)return undefined
     try{
       const r=await ask('Runtime.evaluate',{expression:'office.'+name+'('+args.map(a=>JSON.stringify(a??null)).join()+')',contextId:world,returnByValue:true,awaitPromise:true})
-      return r?.exceptionDetails?undefined:r?.result.value
-    }catch{return undefined}
+      if(!r?.exceptionDetails)return r?.result.value
+      // Something in this page stops the helper itself. What follows from it was not tried, and nobody may think that it was.
+      tried.cut=true
+    }catch{
+      // Usually the page has just left, and the browser says so a moment later. Anything else broke this part off.
+      for(let i=0;!gone&&i<10;i++)await delay(50)
+      if(!gone)tried.cut=true
+    }
   }
   async function fresh(){
     const before=doing
@@ -147,12 +153,12 @@ function enter({site,page,view,names,memo,tried,first,patience,fault,hint,keep})
     const until=Date.now()+time
     for(const g of (await call('groups')??[]).slice(0,most.groups)){
       if(Date.now()>until)break
-      const list=g.fields.slice(0,most.fields*2),after=g.use?' and pressing '+g.use.about:'',all=async()=>{for(const f of list)if(f.kind!=='tick'||f.needed)await fill(f)}
+      const list=g.fields.slice(0,most.fields*2),after=g.use?' and pressing '+g.use.about:'',all=async()=>{let n=0;for(const f of list)if((f.kind!=='tick'||f.needed)&&await fill(f))n++;return n}
       doing='filling the fields'+after
-      await all()
+      const filled=await all()
       let r=await send(g)
       if(r.is==='pressed'){judge(r);await picture('u1',r,g.use?.name??'',list.length)}
-      tried[view.name].fields+=list.length
+      tried[view.name].fields+=filled
       if(view.mobile)continue
       for(const f of list.filter(f=>extremes[f.kind]).slice(0,most.fields))for(const value of extremes[f.kind]){
         if(Date.now()>until||reloads>=most.reloads)break

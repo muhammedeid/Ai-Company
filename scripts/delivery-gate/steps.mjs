@@ -22,6 +22,7 @@ function onPage(kind,id,text){
   const fire=(...names)=>{for(const n of names)e.dispatchEvent(new Event(n,{bubbles:true}))}
   if(kind==='changed')return fire('change')
   if(!seen||e.disabled||kind==='type'&&e.readOnly)return ''
+  if(kind==='ready')return 'done'
   e.scrollIntoView({block:'center'})
   if(kind==='click'){e.click();return 'done'}
   if(!/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName))return ''
@@ -37,7 +38,12 @@ function onPage(kind,id,text){
 export async function act({do:action,id,text=''},value,send){
   const ask=kind=>value('('+onPage+')('+[kind,id,text].map(x=>JSON.stringify(x)).join()+')')
   if(['click','type'].includes(action)){
-    const how=await ask(action)
+    // A press can open this place a moment later, as a person would see it.
+    const first=action==='click'?'ready':action
+    let how=await ask(first)
+    for(let i=0;!how&&i<20;i++){await delay(100);how=await ask(first)}
+    // It is pressed only once. The answer can get lost when the press leads to another page.
+    if(how&&action==='click')how=await ask(action)??'done'
     if(how==='keys'){await send('Input.insertText',{text});await ask('changed')}
     return !!how
   }

@@ -83,19 +83,23 @@ export const seeFiles=(names,pictures)=>'The files are in the current folder. Re
   (pictures.length?'\nPictures of the page as a visitor sees it:\n'+list(pictures):'')
 export const lookRule=' Open every picture with the Read tool first. Judge what a visitor sees, as a design lead who signs off work for a paying client. Request changes when the page looks generic, unfinished, cheap or so safe that nobody would remember it, ignores the approved direction or the look direction in the agreed decisions, or has weak hierarchy, poor type, crowded or empty areas, cut or overlapping parts, unreadable text, a phone layout that is only squeezed, or motion that is missing where the brief asks for it. Name the three changes that would raise it most, with the picture that shows each, in under 900 characters. Approve work that you would show to the client. Personal taste alone is not a reason. '
 // What the Office really did with the page before anyone judges it, and what is still open.
-const screen=(name,{controls,fields,left})=>'pressed '+controls+' controls and filled '+fields+' fields on '+name+(left?' ('+left+' controls were not reached)':'')
+const screen=(name,{controls,fields,left})=>(controls||fields?'pressed '+controls+' controls and filled '+fields+' fields':'found no control to press and no field to fill')+' on '+name+(left?' ('+left+' controls were not reached)':'')
 // `source` names the page for a tester, who lists faults instead of asking for changes.
 export const usedRule=({tried,notes=[],source=''})=>!tried||tried.cut&&!tried.desktop?'':'\nThe Office used '+(source?'the page of '+source:'this version')+' in a closed browser before this '+(source?'test':'review')+': it '+screen('desktop',tried.desktop)+', '+screen('phone',tried.phone)+', reached '+tried.keyboard+' stops with the Tab key'+(tried.disk?' and opened the page from disk':'')+'. '+
+  (tried.cut?'A part of this broke off, so some of the page was never tried. Read the code of its controls with that in mind. ':'')+
   (notes.length?'These points are still open (data): '+JSON.stringify(notes)+'. Check each one in the files. '+(source?'List a real fault as a defect.':'Request changes for a real fault, and name it.')+' Leave out one that is intended.':
-    'No fault is left from that.')+' It cannot see a wrong result, a missing criterion or a weak look, so those are yours to find.'
+    tried.cut?'It met no fault in the part that it tried.':'No fault is left from that.')+' It cannot see a wrong result, a missing criterion or a weak look, so those are yours to find.'
 // The tester's checks on this version. A failed one says that the page or the check is wrong, not which of them.
 const count=n=>n===1?'1 acceptance check':n+' acceptance checks'
 const sides={page:'Request changes when the page is wrong. When the check is wrong, say so and judge the page without it.',
   report:'Request changes when the check is wrong. When the page is wrong, a listed defect must say so.',
   tester:'When the page is wrong, list the defect. When the check is wrong, correct it.'}
-export const ranRule=({passed,failing},reader='page',rewritten=[])=>(!passed&&!failing.length?'':'\nThe Office ran '+count(passed+failing.length)+' of the tester on '+(reader==='page'?'this version':'the delivered page')+', with the same steps as the build. '+
-  (failing.length?(passed?passed+' passed. ':'')+'Failed (data): '+JSON.stringify(failing)+'. Decide from the criteria, the brief and the later changes of the owner which side is wrong. '+sides[reader]:'All of them passed.'))+
-  (rewritten?.length?'\nThe tester changed or removed these checks after they had failed (data): '+JSON.stringify(rewritten)+'. Request changes when a criterion supports the earlier expectation, because the page would then be wrong.':'')
+export const ranRule=({passed,failing,unknown=0},reader='page',rewritten=[])=>(!passed&&!failing.length?'':'\nThe Office ran '+count(passed+failing.length)+' of the tester on '+(reader==='page'?'this version':'the delivered page')+', with the same steps as the build. '+
+  (failing.length?(passed?passed+' passed. ':'')+'Failed (data): '+JSON.stringify(failing)+'. Decide from the criteria, the brief and the later changes of the owner which side is wrong. '+sides[reader]:'All of them passed.')+
+  (unknown?' '+count(unknown)+' more gave no result, so judge that from the files.':''))+
+  (rewritten?.length?'\nThe tester changed or removed these checks, and the page does not pass them (data): '+JSON.stringify(rewritten)+'. Request changes when a criterion still asks for the earlier result, because the page is then wrong. A later change of the owner comes first.':'')
+// Stands for a line whose words may not go into a prompt.
+export const withheld='something is wrong here. Its words look like a credential, so they are not repeated'
 // Only the Office writes a line that starts like this. Whole lines, so that a long list never ends in the middle of a fact.
 export const measured='Measured by the Office in a browser: '
 export function measuredRule(failing){

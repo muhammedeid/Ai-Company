@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {path} from '../scripts/common.mjs'
 import {deeds,finding,met,things} from '../apps/web/src/rooms/findings.mjs'
 import {unfinished} from '../apps/api/src/workshop.mjs'
-import {measuredRule} from '../apps/api/src/workshop-rules.mjs'
+import {measuredRule,withheld} from '../apps/api/src/workshop-rules.mjs'
 
 const ar=text=>text,en=(_,text)=>text,plain=text=>text.replace(/[\u2066-\u2069]/g,'')
 const load='"Load all: now" (button#load)',field='"Target" (input#target)'
@@ -40,6 +40,7 @@ const lines={
   'the page is empty':'الصفحة فاضية',
   'the page is 40px wider than the screen because of main, nav#top':'الصفحة أعرض من الشاشة بـ40 بكسل (main, nav#top)',
   'picture does not load: a.png':'صورة مش بتفتح: a.png',
+  [withheld]:'فيه حاجة غلط هنا. كلامها شبه بيانات دخول، فما اتكتبش',
   'script error: x':'خطأ برمجي: x',
   'console error: x':'الصفحة سجلت خطأ: x',
   'missing file: a.css':'ملف ناقص: a.css',
@@ -61,6 +62,9 @@ test('every line about a page has plain Arabic words, and its place comes last',
 test('unknown words are shown as they came, and lines without a page explain themselves',()=>{
   assert.equal(plain(finding('index.html (desktop): something new',ar)),'something new (على الكمبيوتر)')
   assert.equal(finding('A note of an older Office',ar),'A note of an older Office')
+  // Only the name of a page is taken as one. A tester's own point keeps every word.
+  assert.equal(finding('Checkout (desktop): the total is wrong',ar),'Checkout (desktop): the total is wrong')
+  assert.equal(finding('index.html: a script uses type="module", so it does not run when the page is opened from disk.',ar),'لو فتحتها كملف من غير سيرفر: الكود ما بيشتغلش')
   assert.match(finding(unfinished,ar),/ما لحقش يكمّل/)
   assert.match(finding(measuredRule(['x']),ar),/اختبارات قبول فشلت/)
   // A line is cut at 280 characters, so its end may be missing.
@@ -73,9 +77,12 @@ test('the owner reads what was done, and what still needs a person',()=>{
   assert.deepEqual(say({tried:{desktop:count(11,3),phone:count(11,3),keyboard:12,disk:true}}),
     [['ضغط على 11 زرار وملأ 3 خانات على الكمبيوتر وعلى الموبايل','اتنقل بالكيبورد بين 12 مكان','فتحها كملف من غير سيرفر'],[]])
   assert.deepEqual(say({tried:{desktop:count(2,1,1),phone:count(1,0,4),keyboard:0},proof:[{ran:true},{ran:false},{}]}),
-    [['ضغط على زرارين وملأ خانة واحدة على الكمبيوتر، وزرار واحد على الموبايل','اختبارات القبول: نجح 1 من 2'],['5 زراير ما لحقش يجرّبهم','اختبار واحد ما اتشغلش هنا']])
+    [['ضغط على زرارين وملأ خانة واحدة على الكمبيوتر، وضغط على زرار واحد على الموبايل','اختبارات القبول: نجح 1 من 2'],['5 زراير ما لحقش يجرّبهم','اختبار واحد ما اتشغلش هنا']])
   assert.deepEqual(say({tried:{desktop:count(4,0),phone:count(4,0),keyboard:4,cut:true},proof:[{ran:true},{ran:true}]},en),
     [['Pressed 4 controls on a computer screen and on a phone screen','Moved with the keyboard through 4 stops','Acceptance tests: 2 tests passed'],['a part of the trial that did not finish']])
+  // Nothing to press is no achievement. What was left out and what broke off are both told.
+  assert.deepEqual(say({tried:{desktop:count(0,0),phone:count(0,0),keyboard:0}}),[['فتحها على الكمبيوتر وعلى الموبايل'],[]])
+  assert.deepEqual(say({tried:{desktop:count(0,2),phone:count(3,2,1),keyboard:0,cut:true}},en),[['Filled 2 fields on a computer screen, and pressed 3 controls and filled 2 fields on a phone screen'],['1 control it had no time for','a part of the trial that did not finish']])
   assert.deepEqual([1,2,3,11].map(n=>things(ar,n)),['حاجة واحدة','حاجتين','3 حاجات','11 حاجة'])
   const results=['missing','hidden','off','kind','options','stuck','error','text'].map(sees=>met({sees,text:'5'},ar))
   assert.ok(results.every(text=>/[\u0600-\u06ff]/.test(text))&&new Set(results).size===8,results.join('\n'))

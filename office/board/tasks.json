@@ -945,8 +945,8 @@
       "owner": "frontend-developer",
       "title": "Use every control of a delivered page on desktop and phone before a review",
       "after": [],
-      "status": "waiting",
-      "reason": "Separate review of the whole phase"
+      "status": "done",
+      "result": "Uses every control and field on two screens, then the keyboard, reduced motion and opening from disk. Planted faults are found and a sound page stays silent. Two separate reviews, findings fixed. 548 tests pass. Not verified: a live project, Windows."
     },
     {
       "id": "T063",
@@ -954,8 +954,8 @@
       "owner": "qa-engineer",
       "title": "Run the tester's checks on this computer before an upload or a review",
       "after": [],
-      "status": "waiting",
-      "reason": "Separate review of the whole phase"
+      "status": "done",
+      "result": "Runs the tester's checks in the installed browser. The tester looks once more at a failed one, then the developer gets it. A changed check stays in the reviewer's view. Same verdicts as the build in tests. Two separate reviews, findings fixed. 548 tests pass. Not verified: a live project, Windows."
     },
     {
       "id": "T064",
@@ -971,7 +971,8 @@
       "owner": "frontend-developer",
       "title": "Show on the decision card what was tried, what was not and what is open",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "The card starts with the open points in the owner's language, then what was tried and what needs the owner's eye. A partial trial says so. Seen in Arabic and English, wide and phone. 548 tests pass. Not verified: a live project."
     },
     {
       "id": "T066",

@@ -1,6 +1,7 @@
 import {describe,it} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {createServer} from 'node:net'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {path} from '../scripts/common.mjs'
@@ -11,8 +12,8 @@ import {tryPages} from '../apps/api/src/visitor.mjs'
 const fixture=name=>readFileSync(path('tests/fixtures/visitor/'+name),'utf8')
 const page=content=>[{path:'index.html',content}]
 // A busy test computer gets more time than a delivery does.
-async function visit(files,options={}){
-  const site=await openSite({files,limit:200000}),faults=[],hints=[],moments=[]
+async function visit(files,options={},change=site=>site){
+  const site=change(await openSite({files,limit:200000})),faults=[],hints=[],moments=[]
   try{
     const tried=await tryPages({site,files,pages:['index.html'],pace:3,fault:(p,view,text)=>faults.push(text),hint:(p,view,text)=>hints.push(text),keep:async(tab,p,view,slot,about,name)=>moments.push([view,slot,name]),...options})
     return {tried,faults,hints,moments}
@@ -66,6 +67,33 @@ describe('the Office uses a page like a visitor',{skip:!findBrowser(),concurrenc
     exactly(rooted.faults,[/^opened from disk, without a server: missing file: .*css\/site\.css\. Use a path that starts from the page/])
     const served=await visit(files,{disk:false})
     assert.deepEqual([served.faults,served.tried.disk],[[],undefined])
+  })
+  it('reads an address with a lone percent sign, and counts only the fields that it filled',async()=>{
+    const {tried,faults}=await visit([...page('<!doctype html><title>x</title><a href="100%.html">All of it</a><img src="/part%.svg" alt=""><form onsubmit="return false"><input id="n"><input type="checkbox" id="also"></form><button id="idle">Idle</button>'),
+      {path:'100%.html',content:'<h1>All</h1>'},{path:'part%.svg',content:'<svg xmlns="http://www.w3.org/2000/svg"/>'}])
+    exactly(faults,[/^"Idle" \(button#idle\) does nothing/,/^opened from disk, without a server: missing file: \/part%\.svg\. Use a path/])
+    assert.deepEqual([tried.desktop.fields,tried.phone.fields,tried.cut],[1,1,undefined])
+  })
+  it('says that a part was not tried when its own helper breaks off',async()=>{
+    const breaks=[(ask,method,params)=>ask(method,{...params,expression:'missing()'}),()=>Promise.reject(Object.assign(Error('camera'),{answered:true}))]
+    for(const seen of await Promise.all(breaks.map(change=>visit(page('<!doctype html><title>x</title><button id="idle">Idle</button>'),{},site=>({...site,async tab(...all){
+      const tab=await site.tab(...all),{ask}=tab
+      tab.ask=(method,params,...rest)=>params?.expression?.startsWith('office.list(')?change(ask,method,params):ask(method,params,...rest)
+      return tab
+    }})))))assert.deepEqual([seen.faults,seen.tried.desktop.controls,seen.tried.cut],[[],0,true])
+  })
+  it('keeps a page that is opened from disk away from other programs on this computer',async()=>{
+    let calls=0
+    const other=createServer(socket=>{calls++;socket.destroy()})
+    await new Promise(done=>other.listen(0,'127.0.0.1',done))
+    const at='127.0.0.1:'+other.address().port
+    try{
+      const {tried}=await visit(page(`<!doctype html><title>x</title><h1>Plan</h1><script>
+        const all=[()=>new WebSocket('ws://${at}/'),()=>fetch('http://${at}/',{mode:'no-cors'}).catch(()=>{}),()=>{new Image().src='http://${at}/'},
+          ()=>new Worker(URL.createObjectURL(new Blob(["new WebSocket('ws://${at}/');fetch('http://${at}/',{mode:'no-cors'}).catch(()=>{})"])))]
+        for(const go of all)try{go()}catch{}</script>`))
+      assert.deepEqual([tried.disk,calls],[true,0])
+    }finally{other.close()}
   })
   it('works beside the camera and keeps pictures of what a press opened',async t=>{
     const out=mkdtempSync(path('visitor-shots-'))

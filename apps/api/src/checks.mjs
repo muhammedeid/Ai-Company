@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {act} from '../../../scripts/delivery-gate/steps.mjs'
 import {describe} from './acceptance.mjs'
+import {visible} from './artifacts.mjs'
 import {openSite} from './browser.mjs'
 
 // The Office runs the tester's checks on its own computer first, so that a wrong page or a wrong check is known
@@ -28,30 +29,39 @@ function met(step,{sees,text,off,tag,options}){
 }
 
 // site: an open closed browser. Returns one result for each check: {} when it passed, otherwise the step that failed
-// and what the page had there.
+// and what the page had there. A check without a result says nothing about the page.
 export async function runChecks(site,checks,patience=10000){
   const results={},queue=[...checks]
   async function one(check){
     let slip=''
     const tab=await site.tab(view,text=>{if(!slip&&text.startsWith('script error: '))slip=text.slice(14)}),end=Date.now()+longest
-    const value=async expression=>(await tab.ask('Runtime.evaluate',{expression,returnByValue:true},patience)).result.value
+    // A press can lead to another page. A question that falls into that moment has no answer, in the build as well.
+    const send=(...all)=>tab.ask(...all).catch(error=>{if(!error.answered)throw error})
+    const value=async expression=>(await send('Runtime.evaluate',{expression,returnByValue:true},patience))?.result.value
     let n=0
     try{
       await tab.open(check.page)
       await delay(300)
       for(;n<check.steps.length;n++){
         if(Date.now()>end)return {step:n+1,sees:'stuck'}
-        if(!await act(check.steps[n],value,tab.ask))return {step:n+1,...met(check.steps[n],await value('('+there+')('+JSON.stringify(check.steps[n].id)+')'))}
+        if(await act(check.steps[n],value,send))continue
+        // A page that is just leaving answers a moment later. One that never answers says nothing about this check.
+        let place
+        for(let i=0;!place&&i<10;i++){if(i)await delay(200);place=await value('('+there+')('+JSON.stringify(check.steps[n].id)+')')}
+        if(!place)throw Error('camera')
+        const {text,...found}=met(check.steps[n],place)
+        return {step:n+1,...found,...(text?{text:visible(text)}:{})}
       }
       // The build counts this as a failure too.
-      return slip?{step:n,sees:'error',text:slip.slice(0,160)}:{}
+      return slip?{step:n,sees:'error',text:visible(slip.slice(0,160))}:{}
     }catch(error){
       if(error.message!=='frozen')throw error
       return {step:Math.min(n+1,check.steps.length),sees:'stuck'}
     }finally{await tab.close().catch(()=>{})}
   }
   await Promise.all(Array.from({length:Math.min(together,queue.length)},async()=>{
-    for(let check;check=queue.shift();)results[checkId(check)]=await one(check)
+    // One that breaks off takes nothing from the others.
+    for(let check;check=queue.shift();)try{results[checkId(check)]=await one(check)}catch{/* It stays without a result. */}
   }))
   return results
 }
@@ -66,7 +76,7 @@ export async function tryChecks({files,checks,browser,signal}){
 }
 
 const words={missing:()=>'the page has no element with this id at that moment',hidden:()=>'the element is hidden at that moment',off:()=>'the element is disabled or read-only at that moment',
-  kind:t=>'nothing can be typed into a <'+t+'> element',options:t=>'its options are: '+t,stuck:()=>'the page stopped answering',error:t=>'the page reports a script error: '+t,text:t=>t?'it shows '+JSON.stringify(t):'it is empty'}
+  kind:t=>'nothing can be typed into a <'+t+'> element',options:t=>'its options are: '+t,stuck:()=>'the page stopped answering',withheld:()=>'what the page has there looks like a credential, so it is not repeated',error:t=>'the page reports a script error: '+t,text:t=>t?'it shows '+JSON.stringify(t):'it is empty'}
 export const failed=result=>!!result?.sees
 // One failed check in words, for the employee who corrects it. The last steps say the most.
 export function sentence(check,result){

@@ -9,7 +9,7 @@ import {readRecords,recall,memoryPrompt,noted,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
 import { contract, developer, reviewers, allReviewers, projectScope, reviewState, materials, risky, reviewPrompt, askedOf, wished, verdict, tested, defectRule } from './reviews.mjs'
-import {checkable,checkList,checkRule,checksKey,dropped,pageRule,recorded} from './acceptance.mjs'
+import {checkable,checkList,checkRule,checksKey,dropped,fits,pageRule,recorded} from './acceptance.mjs'
 import {checkId,failed,sentence,tryChecks} from './checks.mjs'
 import {registerMandates} from './mandate.mjs'
 import {choose,corrector,judge,closed,records as results,marked} from './staffing.mjs'
@@ -28,8 +28,8 @@ import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage,stand
 import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
-import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule} from './workshop-rules.mjs'
-import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
+import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld} from './workshop-rules.mjs'
+import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles,visible } from './artifacts.mjs'
 
 function ciState(task,item,repo){
   const ci=task?.ci
@@ -133,17 +133,27 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   const ruleFor=(task,sources)=>task.owner==='qa-engineer'&&checkable(sources)?checkRule:''
   // The checks that testers list now for this task's page, and what the Office saw when it ran them on this version.
   const listOf=(id,items,task)=>recorded(task,board().tasks.filter(t=>t.project===id),new Map(items.map(e=>[e.id,e])))
-  const score=(checks,ran)=>{
-    const known=(checks??[]).map(c=>[c,ran(c)?.[checkId(c)]]).filter(([,r])=>r)
-    return {passed:known.filter(([,r])=>!failed(r)).length,failing:sayable(known.filter(([,r])=>failed(r)).map(([c,r])=>sentence(c,r)))}
+  // The other code that is delivered beside a page. A page may use it, so a result counts only while it is the same.
+  const beside=(items,entry,tasks)=>items.filter(e=>e.id!==entry.id&&tasks.some(t=>t.id===e.id&&developer(t)))
+  const neighbours=(...all)=>tag(beside(...all).map(e=>e.folder).sort())
+  function resultsOf(items,id,tasks=board().tasks){
+    const entry=items.find(e=>e.id===id)
+    return entry?.ran&&(!entry.ranWith||entry.ranWith===neighbours(items,entry,tasks))?entry.ran:undefined
   }
-  const onPages=(items,checks)=>score(checks,c=>items.find(e=>e.id===c.task)?.ran)
+  const score=(checks,ran)=>{
+    const all=(checks??[]).map(c=>[c,ran(c)?.[checkId(c)]]),known=all.filter(([,r])=>r),bad=known.filter(([,r])=>failed(r))
+    return {passed:known.length-bad.length,failing:bad.map(([c,r])=>said(sentence(c,r),sentence(c,{...r,sees:'withheld'}))),unknown:known.length&&all.length-known.length}
+  }
+  const onPages=(items,checks)=>{
+    const tasks=board().tasks
+    return score(checks,c=>resultsOf(items,c.task,tasks))
+  }
   // What the Office itself saw of a delivery. Everyone who judges or tests it starts from these facts.
   function facts(id,items,task,entry,reader){
     const open=e=>({tried:e.tried,notes:e.notes?.filter(text=>text!==unfinished)}),cover=reader==='tester'&&tested(task,board().tasks.filter(t=>t.project===id))
     if(cover)return items.filter(e=>cover.includes(e.id)).map(e=>usedRule({...open(e),source:e.id})).join('')+ranRule(onPages(items,entry?.checks),'tester')
     return (entry.notes?.includes(unfinished)?cutShort:'')+usedRule(open(entry))+
-      ranRule(reader==='report'?onPages(items,entry.checks):score(developer(task)?listOf(id,items,task):[],()=>entry.ran),reader,entry.rewritten)
+      ranRule(reader==='report'?onPages(items,entry.checks):score(developer(task)?listOf(id,items,task):[],()=>resultsOf(items,entry.id)),reader,entry.rewritten)
   }
   function selected(task,role,records=readRecords(task.project)){
     return recall(records,task,role,sensitive)
@@ -215,10 +225,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const reviewScope=scopeFor({tasks,projects},id)
     const repo=projects.find(p=>p.id===id)?.repo
     const inputs=dependencies(tasks,data.items)
-    const seen=(owner,check)=>({...check,...(result=>result&&{ran:!failed(result),...(failed(result)?{step:result.step,sees:result.sees,text:result.text}:{})})(data.items.find(e=>e.id===owner)?.ran?.[checkId(check)])})
+    const seen=(owner,check)=>({...check,...(result=>result&&{ran:!failed(result),...(failed(result)?{step:result.step,sees:result.sees,text:result.text}:{})})(resultsOf(data.items,owner,tasks)?.[checkId(check)])})
     const report={...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active||!!probing,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
-      const {signature,files,votes,inputVersion,tests,earlier,ran,...entry}=item
+      const {signature,files,votes,inputVersion,tests,earlier,ran,ranWith,removed,...entry}=item
       // A tester sees the result of each check on the page as it is now, and the page shows every check that is about it.
       if(entry.checks)entry.checks=entry.checks.map(c=>seen(c.task,c))
       const listed=task&&developer(task)?listOf(id,data.items,task).map(c=>seen(item.id,c)):[]
@@ -493,10 +503,17 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       return reply.text
     }
   }
-  // A page chooses its own words, and they go into the next prompt. One that looks like a credential would stop it there.
-  const sayable=list=>(list??[]).map(text=>text.replace(/(password|passwd|api[_-]?key|token|secret|authorization)(["']?)\s*[:=]/giu,'$1$2 ')).filter(safe)
-  function make(job,row,bench,ask,first,slot,wishes,known){
-    return craft({bench,first,ask,wishes,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
+  // A page chooses its own words, and they go into the next prompt. A line that looks like a credential would stop it
+  // there, so it gives up its words. It is never left out, because its fault would then go unnoticed.
+  const said=(text,bare)=>{
+    const plain=visible(text).replace(/(password|passwd|api[_-]?key|token|secret|authorization)(["']?)\s*[:=]/giu,'$1$2 ')
+    return safe(plain)?plain:bare
+  }
+  const sayable=list=>(list??[]).map(text=>said(text,(/^\S{1,120} \((?:desktop|phone)\): /u.exec(text)?.[0]??'')+withheld))
+  async function make(job,row,bench,ask,first,slot,wishes,known){
+    // The folder holds the work of the others as it is now, so the results belong to that.
+    const ranWith=neighbours(job.state.items,row,board().tasks)
+    return {ranWith,...await craft({bench,first,ask,wishes,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
       step:step=>{slot.step=step;keep(job)},
       async shoot(files,pages){
         const out=bench.album()
@@ -504,46 +521,63 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         for(let i=0;i<2&&!job.cancelled;i++)try{
           const checks=listOf(job.id,job.state.items,board().tasks.find(t=>t.id===row.id))
           const seen=await camera({files,pages,out,signal:job.abort.signal,use:true,disk:standsAlone(files,bench.shared()),checks})
-          return {...seen,failing:score(checks,()=>seen.ran).failing,findings:sayable(seen.findings),faults:sayable(seen.faults),polish:sayable(seen.polish),pictures:seen.pictures.map(p=>({...p,about:sayable([p.about])[0]??'after using it'}))}
+          return {...seen,failing:score(checks,()=>seen.ran).failing,findings:sayable(seen.findings),faults:sayable(seen.faults),polish:(seen.polish??[]).map(text=>said(text,'')).filter(Boolean),pictures:seen.pictures.map(p=>({...p,about:said(p.about,'after using it')}))}
         }catch{/* Try once more. */}
         ensure(!job.cancelled,'stopped')
         return {pictures:[],findings:[]}
-      }})
+      }})}
   }
 
   // Runs a tester's checks on the pages as they are now. Deliveries of one project are published side by side, and where
   // two of them share a path, the page's own file counts. Without a browser nothing is known.
   async function tryOut(job,checks){
-    const {id,state}=job,all=board().tasks,ran={}
+    const {id,state}=job,tasks=board().tasks,ran={}
     if(browser())for(const task of new Set(checks.map(c=>c.task)))try{
-      const files=new Map(),page=state.items.find(e=>e.id===task),beside=state.items.filter(e=>e!==page&&developer(all.find(t=>t.id===e.id)))
-      for(const entry of [...beside,page])for(const {path,content} of contents(id,entry))files.set(path,content)
-      ran[task]={folder:page.folder,results:await trial({files:[...files].map(([path,content])=>({path,content})),checks:checks.filter(c=>c.task===task),browser:browser(),signal:job.abort.signal})}
+      const files=new Map(),page=state.items.find(e=>e.id===task),ranWith=neighbours(state.items,page,tasks)
+      for(const entry of [...beside(state.items,page,tasks),page])for(const {path,content} of contents(id,entry))files.set(path,content)
+      const results=await trial({files:[...files].map(([path,content])=>({path,content})),checks:checks.filter(c=>c.task===task),browser:browser(),signal:job.abort.signal})
+      ensure(!job.cancelled,'stopped')
+      ran[task]={folder:page.folder,ranWith,results}
     }catch{ensure(!job.cancelled,'stopped')}
     return ran
   }
   // A check that fails means that the page or the check is wrong. The tester looks once more, with what the page showed.
   // What still fails then goes to the developer as a defect, so nobody reviews or uploads it in the belief that it works.
-  async function settle(job,slot,first,again,read){
-    let answer=first,ran=await tryOut(job,answer.listed),rewritten=[]
-    const seen=checks=>score(checks,c=>ran[c.task]?.results),before=seen(answer.listed)
+  // `earlier` holds the checks of the report that is being revised, and `sources` the delivered pages.
+  async function settle(job,slot,sources,earlier,first,again,read){
+    const {items}=job.state,tasks=board().tasks,ran={},key=c=>c.task+checkId(c)
+    // The newest result of each check on the page as it is now. A trial that breaks off takes nothing away.
+    const known=c=>({...resultsOf(items,c.task,tasks),...ran[c.task]?.results}),seen=checks=>score(checks,known)
+    const run=async checks=>{
+      for(const [task,row] of Object.entries(await tryOut(job,checks)))ran[task]={...row,results:{...ran[task]?.results,...row.results}}
+    }
+    let answer=first
+    // A check may be corrected, but not bent to what the page shows. The ones that are gone run too, and the reviewer
+    // reads each one that this page does not pass.
+    const old=[...new Map([...earlier,...first.listed].map(c=>[key(c),c])).values()].filter(c=>fits(c,sources))
+    const left=()=>old.filter(c=>!answer.listed.some(x=>key(x)===key(c)))
+    await run([...first.listed,...left().filter(c=>!known(c)[checkId(c)])])
+    const before=seen(first.listed)
     if(before.failing.length&&another(job,slot))try{
-      const {summary,summaryDetail,files,defects}=answer.output
-      const next=read(await again(secondLook({summary:summaryDetail??summary,files,defects,checks:answer.listed},before)))
-      const later=await tryOut(job,next.listed),kept=new Set(next.listed.map(checkId))
-      // A check may be corrected, but not bent to what the page shows. The reviewer reads each one that changed after it failed.
-      rewritten=answer.listed.filter(c=>!kept.has(checkId(c))).flatMap(c=>seen([c]).failing)
+      const {summary,summaryDetail,files,defects}=first.output
+      const next=read(await again(secondLook({summary:summaryDetail??summary,files,defects,checks:first.listed},before)))
+      await run(next.listed)
       answer=next
-      ran=later
     }catch{
       // The first answer is complete and paid for, so it stays.
       ensure(!job.cancelled,'stopped')
     }
+    const about=task=>answer.listed.filter(c=>c.task===task)
     const found=[...new Set(answer.listed.map(c=>c.task))].flatMap(task=>{
-      const {failing}=seen(answer.listed.filter(c=>c.task===task))
+      const {failing}=seen(about(task))
       return failing.length?[{task,text:measuredRule(failing)}]:[]
     })
-    return {...answer,output:{...answer.output,defects:[...answer.output.defects.filter(d=>!d.text.startsWith(measured)),...found]},ran,rewritten}
+    // A measured line that the tester copied is about an earlier trial. This one replaces it. Where nothing is known now,
+    // the point stays as the tester's own.
+    const fresh=task=>found.some(f=>f.task===task)||about(task).length>0&&about(task).every(c=>known(c)[checkId(c)])
+    const defects=answer.output.defects.flatMap(d=>!d.text.startsWith(measured)?[d]:fresh(d.task)?[]:[{...d,text:d.text.slice(measured.length)}])
+    const gone=left()
+    return {...answer,output:{...answer.output,defects:[...defects,...found]},ran,rewritten:seen(gone).failing,removed:gone.filter(c=>{const result=known(c)[checkId(c)];return !result||failed(result)}).slice(0,12)}
   }
   // One more request to the same employee, outside a folder.
   async function extra(job,slot,provider,prompt,recheck,send){
@@ -558,9 +592,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   }
   // The results belong to the version of the page that was open.
   function remember(state,ran={}){
-    for(const [task,{folder,results}] of Object.entries(ran)){
+    for(const [task,{folder,ranWith,results}] of Object.entries(ran)){
       const entry=state.items.find(e=>e.id===task&&e.folder===folder)
-      if(entry)entry.ran={...entry.ran,...results}
+      if(entry)Object.assign(entry,{ran:{...resultsOf(state.items,task),...results},ranWith})
     }
   }
 
@@ -671,9 +705,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       ensure(!listed||!dropped(before,listed,sources).length||votes.some(v=>v.role==='owner'&&v.verdict==='changes'),'unchecked')
       return {output,listed}
     }
-    let {output,listed}=read(raw),ran,rewritten
+    let {output,listed}=read(raw),ran,rewritten,removed
     if(listed){
-      ({output,listed,ran,rewritten}=await settle(job,slot,{output,listed},more=>bench?ask(prompt+more):extra(job,slot,row.provider,prompt+more,checkCurrent,()=>send(prompt+more)),raw=>{checkCurrent();return read(raw,listed)}))
+      // A check that a report changed stays in view until its reviewers have approved the change.
+      const open=changes||pending.length?entry.removed??[]:[];
+      ({output,listed,ran,rewritten,removed}=await settle(job,slot,sources,[...open,...entry.checks??[]],{output,listed},more=>bench?ask(prompt+more):extra(job,slot,row.provider,prompt+more,checkCurrent,()=>send(prompt+more)),raw=>{checkCurrent();return read(raw,listed)}))
       checkCurrent()
     }
     if(output.files.length===1&&entry.files.length===1&&output.files[0].path==='deliverable.md'&&/\.md$/i.test(entry.files[0].path))output.files[0].path=entry.files[0].path
@@ -702,7 +738,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(row.extend)next.extended=true
     next.earlier=keepVersion(entry)
     Object.assign(next,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:row.provider,at:Date.now(),votes:[],signature:'',
-      ran:made?.ran,rewritten,...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,effort:slot.effort}:{})})
+      ran:made?.ran,ranWith:made?.ranWith,rewritten,removed,...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,effort:slot.effort}:{})})
     remember(state,ran)
     reviseTasks(data=>{
       const task=data.tasks.find(t=>t.id===row.id&&t.project===id)
@@ -1109,7 +1145,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     }
     slot.id=item.id
     keep(job)
-    let output,listed,ran,rewritten,made,testing=false
+    let output,listed,ran,rewritten,removed,made,testing=false
     if(item.provider==='saved'){
       output={summary:'Saved the existing room reply for owner review.',files:[
         {path:item.owner==='business-analyst'?'SRS.md':'response.md',content:item.payload}]}
@@ -1177,7 +1213,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         return {output,listed}
       }
       ({output,listed}=read(raw))
-      if(listed)({output,listed,ran,rewritten}=await settle(job,slot,{output,listed},more=>bench?ask(header+prompt+more):extra(job,slot,item.provider,header+prompt+more,current,()=>send(prompt+more)),raw=>{current();return read(raw,listed)}))
+      if(listed)({output,listed,ran,rewritten,removed}=await settle(job,slot,pages,[],{output,listed},more=>bench?ask(header+prompt+more):extra(job,slot,item.provider,header+prompt+more,current,()=>send(prompt+more)),raw=>{current();return read(raw,listed)}))
       if(document&&output.files.length===1&&output.files[0].path==='deliverable.md'){
         output.files[0].path=item.owner==='business-analyst'?'SRS.md':item.id+'-spec.md'
       }
@@ -1191,8 +1227,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       after(data){
         current()
         const saved=saveFiles(id,item.id,output.files)
-        receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,...(output.defects?{defects:output.defects}:{}),...(listed?{checks:listed,rewritten}:{}),at:Date.now(),
-          ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,ran:made.ran,effort:slot.effort}:{})}
+        receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,...(output.defects?{defects:output.defects}:{}),...(listed?{checks:listed,rewritten,removed}:{}),at:Date.now(),
+          ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,ran:made.ran,ranWith:made.ranWith,effort:slot.effort}:{})}
         remember(state,ran)
         data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
         change(ctx.file,room=>{

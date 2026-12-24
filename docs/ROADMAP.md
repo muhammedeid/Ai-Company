@@ -14,8 +14,8 @@ The rival is one chat with a strong model. That chat made a good page from one r
 
 | The owner gets | One chat | The Office today | Still missing |
 | --- | --- | --- | --- |
-| A check by a model that did not do the work | No | Yes | Reviewers read and look. Nobody presses the buttons. |
-| Proof that it works | The owner finds out alone | Opens each page, photographs it, builds it on GitHub | A real try before the review, shown in plain words |
+| A check by a model that did not do the work | No | Yes, and it starts from what the Office saw when it used the page | The effect on a live project |
+| Proof that it works | The owner finds out alone | Uses each page on two screens, runs the tester's checks, builds it on GitHub, and says what is open in plain words | The effect on a live project |
 | The right model for each job | The owner guesses | Built | Proof that the result is better |
 | Work that is larger than one conversation | Starts to forget | Tasks, decisions, lessons and versions are kept | Larger projects in parts that already work |
 | A release | Copy and paste | Private repository, build, preview | Pipeline, run guide and way back as part of the delivery |
@@ -63,14 +63,13 @@ The tests also found three faults that nobody had reported. After a sudden stop,
 
 ### Phase 2. The Office tries the work before anyone judges it
 
-No extra AI requests. The faults go to the maker in a round that is already paid for.
+The faults go to the maker in a round that is already paid for. Only a check that fails costs one more look by the tester, inside the agreed limit. All rows are finished since 2026-12-24, each with a test. Tasks T062, T063 and T065 on the board hold the evidence. The effect on a live project is measured in phase 3.
 
 | Item | Done when |
 | --- | --- |
 | Use the page like a visitor: every button, link, menu, tab and field, on desktop and phone, with mouse and keyboard | A page with planted faults is reported exactly, and a good page gets no false report |
 | Open it from disk as well as from a server | A page that works only on a server is reported |
 | Run the tester's checks on this computer before an upload or a review | A failing check returns to the maker without an upload |
-| The maker continues its own session in the next round, instead of reading everything again | The second round is measurably shorter on the same work |
 | The decision card says what was tried, what was not, and what is still open | The owner can decide without opening the code |
 
 ### Phase 3. Prove it against one chat
@@ -78,6 +77,11 @@ No extra AI requests. The faults go to the maker in a round that is already paid
 Uses AI requests. The owner approves the exact number first.
 
 The same idea is built twice from the same text: once by the Office, once by one session of the strongest model. The owner sees both without knowing which is which. We record the choice, faults, requests and time. The idea is a page for on-call shift handover: open problems, the last deployment and what needs follow-up. It is from the owner's field, so the owner can judge it, and it uses invented data.
+
+`scripts/blind-pair.mjs` keeps it fair. It gives one session the same text and nothing else, tries both results as a visitor does, and shows them as version 1 and version 2 on a computer and a phone screen. The order is drawn once by chance. The names and the numbers appear after the choice is saved, and the first choice counts.
+
+- Requests and working time cover the whole project: the plan, stopped runs and earlier mandates too. A session that broke off counts as a request, and its half result is not shown.
+- The number of faults favours the Office, because its makers already correct their work with the same trial. The window says so. The owner's choice decides.
 
 The rule is written before the result:
 
@@ -94,6 +98,7 @@ One project is a signal, not proof. It is repeated on a different kind of projec
 | Item | Done when |
 | --- | --- |
 | A short path for small work: one maker, the Office's own checks, one independent review | A one-page idea finishes in at most 8 requests, planning included, with the same checks |
+| The maker continues its own session in the next round, instead of reading everything again (T064, moved here from phase 2 because its evidence needs AI requests) | The second round is measurably shorter on the same work |
 | Two ideas from two providers and a third that judges, only where the look decides and the owner allows it | The chosen idea beats the single one in a blind choice |
 | The orchestrator picks the path and says why | The reason is on the plan before the owner approves it |
 

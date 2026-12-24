@@ -19,6 +19,10 @@ export const checkRule='Also add "checks", up to '+most+' acceptance checks that
 // Only a delivered HTML page can be checked this way.
 export const checkable=sources=>sources.some(s=>s.files.some(f=>page.test(f.path)))
 
+const named=(source,id)=>typeof id==='string'&&/^[A-Za-z][\w:.-]{0,63}$/.test(id)&&source.files.some(f=>RegExp('(?<![\\w-])'+id.replace(/\./g,'\\.')+'(?![\\w-])').test(f.text))
+// Whether a recorded check still fits what is delivered now. One about a page or an id that is gone says nothing.
+export const fits=({task,page,steps},sources)=>sources.some(s=>s.task===task&&s.files.some(f=>f.path===page)&&steps.every(step=>named(s,step.id)))
+
 const line=(value,max)=>String(value).replace(/\s+/gu,' ').trim().slice(0,max).replace(/[\uD800-\uDBFF]$/u,'')
 
 // A check that names an unknown page or id would only test itself, so it is dropped.
@@ -31,10 +35,9 @@ export function checkList(value,sources,sensitive){
     const pages=source?.files.filter(f=>page.test(f.path)).map(f=>f.path)??[]
     const target=pages.includes(row?.page)?row.page:pages.length===1?pages[0]:''
     if(!target||!Array.isArray(row.steps)||!row.steps.length||row.steps.length>steps)continue
-    const known=id=>typeof id==='string'&&/^[A-Za-z][\w:.-]{0,63}$/.test(id)&&source.files.some(f=>RegExp('(?<![\\w-])'+id.replace(/\./g,'\\.')+'(?![\\w-])').test(f.text))
     const plan=row.steps.map(s=>{
       const text=['string','number'].includes(typeof s?.text)?line(s.text,200):''
-      if(!actions.includes(s?.do)||!known(s.id)||['shows','lacks'].includes(s.do)&&!text)return null
+      if(!actions.includes(s?.do)||!named(source,s.id)||['shows','lacks'].includes(s.do)&&!text)return null
       return {do:s.do,id:s.id,...(s.do==='click'?{}:{text})}
     })
     if(plan.includes(null)||!['shows','lacks'].includes(plan.at(-1).do))continue

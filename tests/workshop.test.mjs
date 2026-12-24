@@ -465,12 +465,17 @@ test('the maker corrects its page until the tester\'s checks pass, and the next 
     const sum=files.find(f=>f.path==='index.html').content.match(/id="sum">(\d)/)[1]
     return [checkId(c),sum==='4'?{}:{step:1,sees:'text',text:sum}]
   }))
-  const {calls,looks,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Price page'],['qa-engineer',['T001'],'Check the page']],{trial})
+  const {root,calls,looks,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Price page'],['qa-engineer',['T001'],'Check the page']],{trial})
   // Two rounds of the first version, then the correction: one try that fails in the same way, and one that works.
   const sums=[1,1,2,4]
   behavior.make=()=>({'index.html':'<h1 id="sum">'+(sums.shift()??4)+'</h1>'})
-  behavior.read=({role,input})=>role!=='qa-engineer'||input.includes('First line exactly')?'APPROVE\nGood':
-    JSON.stringify({summary:'Checked',files:[{path:'docs/test.md',content:'# Test '+calls.length}],defects:[],checks:[check]})
+  // What the record says about a new page before anybody has tested it.
+  const stamps=[]
+  behavior.read=({role,input})=>{
+    if(role==='qa-engineer'&&!input.includes('First line exactly'))return JSON.stringify({summary:'Checked',files:[{path:'docs/test.md',content:'# Test '+calls.length}],defects:[],checks:[check]})
+    if(role==='code-reviewer'&&input.includes('{"task":"T001","title"')){const {ran,ranWith}=JSON.parse(readFileSync(join(root,'office/memory/private/worker-studio.json'),'utf8')).items.find(e=>e.id==='T001');stamps.push([!!ran,!!ranWith])}
+    return 'APPROVE\nGood'
+  }
   await start()
   const state=await rest(),made=calls.filter(c=>c.tools.includes('Write'))
   assert.equal(made.length,4)
@@ -480,6 +485,7 @@ test('the maker corrects its page until the tester\'s checks pass, and the next 
   assert.match(made[3].input,/ran the acceptance checks of the tester on this version[^]*- index\.html \(Adds two and two\): #sum must show "4", but it shows "2"/)
   // The reviewers of the corrected page know that the check passes, and so does the owner.
   const reviews=calls.slice(calls.indexOf(made[3])+1).filter(c=>c.role==='code-reviewer'&&c.input.includes('{"task":"T001","title"'))
+  assert.deepEqual(stamps,[[false,true],[true,true]])
   assert.ok(reviews.length&&reviews.every(c=>/The Office ran 1 acceptance check of the tester on this version, with the same steps as the build\. All of them passed\./.test(c.input)))
   assert.deepEqual(state.items[0].proof.map(c=>[c.about,c.ran]),[['Adds two and two',true]])
 })
@@ -490,6 +496,10 @@ test('a page without open faults is reviewed for what a visitor cannot see, and 
   assert.match(usedRule({tried,notes:[]}),/No fault is left from that\. It cannot see a wrong result/)
   assert.ok(!usedRule({tried,notes:[]}).includes('from disk'))
   assert.deepEqual([usedRule({}),usedRule({tried:{cut:true},notes:['x']})],['',''])
+  // A trial that broke off or found nothing to press is never told as a clean one.
+  const none={controls:0,fields:0,left:0},part=usedRule({tried:{desktop:none,phone:none,keyboard:0,cut:true},notes:[]})
+  assert.match(part,/it found no control to press and no field to fill on desktop.*some of the page was never tried.*It met no fault in the part that it tried\./)
+  assert.ok(!part.includes('No fault is left'))
 })
 
 test('an unfinished delivery without a second round says so',async()=>{
