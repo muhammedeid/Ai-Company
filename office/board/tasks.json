@@ -830,6 +830,15 @@
       "after": [],
       "status": "done",
       "result": "Shipped in 77e3c4d. 468 tests passed; Wrangler 4.177.0 dry run and local server served the site and answered 404 for notes, tests, checks and workflow files; the independent reviewer approved. A real deployment is not verified."
+    },
+    {
+      "id": "T050",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Open a project room quickly and tell testers which fonts the Office adds",
+      "after": [],
+      "status": "done",
+      "result": "Shipped in f97b98d. 469 tests passed; independent review findings fixed and the cache test proven to fail on a size-only check. Speed on Windows not measured yet."
     }
   ]
 }
