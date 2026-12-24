@@ -222,6 +222,30 @@ for(const material of ['','# CV\n\nPrivate facts'])test('Google writes the guide
   assert.ok(sent[0].length>48000&&sent[0].includes('Menu Menu')&&sent[0].includes('Not included: site.css'))
 })
 
+test('two makers work in separate folders at once, and neither takes the request of the other',async t=>{
+  const {root,calls,looks,behavior,start,until,act}=await fixture(t,[['frontend-developer',[],'Lunch page'],['backend-developer',[],'Lunch totals']])
+  const folders=[],beside=[]
+  behavior.make=async(call,{cwd})=>{
+    folders.push(cwd)
+    // Each one stays until the other is there too.
+    for(let i=0;i<300&&folders.length<2;i++)await delay(5)
+    beside.push(readdirSync(join(root,'projects/studio/workshop')).length)
+    await delay(20)
+    return {'index.html':'<h1 id="title">'+call.role+'</h1>'}
+  }
+  assert.equal((await start({requests:2})).statusCode,200)
+  let state=await until(s=>s.mandate.reason==='requests'&&!s.occupied)
+  assert.equal(new Set(folders).size,2)
+  assert.deepEqual(beside,[2,2])
+  // A page is worth a second round, but only two requests were approved and both were spoken for.
+  assert.deepEqual([calls.length,looks.length,state.mandate.used,state.items.map(e=>e.workshop)],[2,2,2,[1,1]])
+  assert.deepEqual(state.items.map(e=>[e.id,e.effort.requests]).sort(),[['T001',1],['T002',1]])
+  assert.equal(existsSync(join(root,'projects/studio/workshop'))&&readdirSync(join(root,'projects/studio/workshop')).length,0)
+  await act({action:'extend',requests:10})
+  state=await until(s=>s.mandate.phase!=='working'&&!s.occupied&&s.items.every(e=>e.votes.length))
+  assert.ok(state.items.every(e=>e.votes.every(v=>v.verdict==='approve')))
+})
+
 test('a correction that breaks the page is told only about that',async t=>{
   let broken=false
   const {calls,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Portfolio site']],{shots:()=>broken?(broken=false,['index.html (phone): script error']):[]})

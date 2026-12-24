@@ -146,7 +146,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
 
   function status(id){
     const data=load(id)
-    if(['running','stopping'].includes(data.state)&&active?.id!==id)data.state='interrupted'
+    if(['running','stopping'].includes(data.state)&&active?.id!==id){
+      data.state='interrupted'
+      for(const row of data.queue??[])row.live=false
+    }
     const {tasks,projects}=board()
     const reviewScope=scopeFor({tasks,projects},id)
     const repo=projects.find(p=>p.id===id)?.repo
@@ -361,10 +364,31 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       return refer(dep,task.title+', '+task.owner+', board: '+task.status,bench.refer(entry,contents(id,entry),code),code)
     })]
   }
+  // Several rows may run together. The screen shows the first one as current and marks every row that runs.
+  function keep(job){
+    const {state,slots}=job,first=slots[0]
+    for(const {id,item,step} of slots)if(id)Object.assign(job.shown.get(item),{live:true,step})
+    state.current=first?.id??''
+    state.actor=first?.actor??''
+    state.step=first?.step
+    persist(job.id,state)
+  }
+  // Each waiting row holds one request of a mandate, so an extra round never takes the request of another row.
+  function pay(job,slot){
+    if(slot.hold){slot.hold--;job.held--}
+    job.spend?.()
+  }
+  function another(job,slot){
+    if(!job.left)return true
+    if(!job.mandate)return job.left()>0
+    if(job.left()<=job.held)return false
+    slot.hold++
+    job.held++
+    return true
+  }
   // One request inside the folder. Turns and words are kept, because a session costs far more than a reply.
-  function sitting(job,row,bench,recheck){
-    const {state}=job
-    state.effort={requests:0,turns:0,output:0}
+  function sitting(job,row,bench,recheck,slot){
+    const {state}=job,effort=slot.effort={requests:0,turns:0,output:0}
     return async prompt=>{
       ensure(safe(prompt),'unsafe')
       recheck()
@@ -373,22 +397,22 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       unproven=!await prove()
       ensure(!unproven,'program')
       recheck()
-      job.spend?.()
+      pay(job,slot)
       state.calls++
-      state.effort.requests++
-      persist(job.id,state)
+      effort.requests++
+      keep(job)
       let reply
       try{reply=await work({modelId:row.provider,prompt,consent:true,cwd:bench.folder,write:row.workshop==='write',signal:job.abort.signal,recheck},executeClaude)}
       catch{recheck();ensure(false,'provider')}
       recheck()
-      state.effort.turns+=reply.turns
-      state.effort.output+=reply.output
+      effort.turns+=reply.turns
+      effort.output+=reply.output
       return reply.text
     }
   }
-  function make(job,row,bench,ask,first){
-    return craft({bench,first,ask,fix:!!row.fix,more:()=>!job.cancelled&&(job.left?.()??1)>0,
-      step:step=>{job.state.step=step;persist(job.id,job.state)},
+  function make(job,row,bench,ask,first,slot){
+    return craft({bench,first,ask,fix:!!row.fix,more:()=>!job.cancelled&&another(job,slot),
+      step:step=>{slot.step=step;keep(job)},
       async shoot(files,pages){
         // A browser that fails to start must not lose finished work. The reviewers are told that nobody saw the page.
         for(let i=0;i<2&&!job.cancelled;i++)
@@ -398,7 +422,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       }})
   }
 
-  async function reviewStep(job,row){
+  async function reviewStep(job,row,slot){
     const {id,state}=job
     const entry=state.items.find(e=>e.id===row.id)
     const ctx=context(row.id)
@@ -464,17 +488,17 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       },ctx.room)
     }
     ensure(!isPaused(row.provider),'cooldown')
-    state.current=row.id
-    if(!bench)job.spend?.()
+    slot.id=row.id
+    if(!bench)pay(job,slot)
     if(row.extend)entry.extensionAttempts=(entry.extensionAttempts??0)+1
     if(row.ciFix)entry.ciAttempts=(entry.ciAttempts??0)+1
-    state.actor=row.owner
+    slot.actor=row.owner
     roomEvent(ctx.task.owner,'handoff',(row.extend?'Adding files: '+row.extend.paths.join(', '):row.fix?'Revising delivery':'Assigned review to '+row.owner),row.owner)
     if(!bench)state.calls++
-    persist(id,state)
-    const ask=bench&&sitting(job,row,bench,checkCurrent)
+    keep(job)
+    const ask=bench&&sitting(job,row,bench,checkCurrent,slot)
     let raw,made
-    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt)
+    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt,slot)
     else if(bench)raw=await ask(prompt)
     else try{raw=await requestText({artifactContext:true,provider:row.provider,harness:row.execution.id,consent:true,prompt,recheck:checkCurrent,executeClaude})}
     catch{checkCurrent();ensure(false,'provider')}
@@ -484,10 +508,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       // An approval that names a real fault used to lose it. While a correction is still allowed, the work goes back.
       if(!row.strict||testing)delete vote.defects
       else if(vote.defects&&vote.verdict==='approve'&&(entry.revisions??0)<json('office/company.json').maxRetries)vote.verdict='changes'
-      const lead=vote.verdict==='changes'||changes?ctx.task.owner:pending[1]??ctx.task.owner
+      // Another reviewer of the same delivery may have answered in the meantime.
+      const now=reviewState(ctx.task,entry,tag,scopeFor(board(),id))
+      const lead=vote.verdict==='changes'||now.changes?ctx.task.owner:now.pending.find(role=>role!==row.owner)??ctx.task.owner
       roomEvent(row.owner,'assessment',vote.verdict+' · '+vote.finding,lead)
       entry.signature=signature
-      entry.votes=[...votes,vote]
+      entry.votes=[...now.votes,vote]
       return
     }
     const staff=ctx.staff.get(row.owner)
@@ -528,10 +554,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(row.extend)entry.extended=true
     entry.earlier=keepVersion(entry)
     Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:row.provider,at:Date.now(),votes:[],signature:'',
-      ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:state.effort}:{})})
-    persist(id,state)
+      ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:slot.effort}:{})})
+    keep(job)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder+(output.summary.startsWith('Report only.')?'\n'+output.summary:''),row.owner)
-    }finally{state.step=undefined;bench&&bench.close()}
+    }finally{slot.step=undefined;bench&&bench.close()}
   }
 
   function plan(id,options){
@@ -704,7 +730,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       queue:queue.map(({id,title,provider,owner,tier,execution,policy,workshop})=>({id,title,provider,owner,tier,execution,policy,workshop}))}
     persist(id,state)
     const expected=new Map(board().tasks.filter(t=>t.project===id).map(t=>[t.id,tag(t)]))
-    const job={...extra,id,state,cancelled:false,abort:new AbortController(),expected}
+    const asks=item=>item.provider==='saved'?0:1
+    const job={...extra,id,state,cancelled:false,abort:new AbortController(),expected,slots:[],asks,
+      shown:new Map(queue.map((item,i)=>[item,state.queue[i]])),held:queue.reduce((n,item)=>n+asks(item),0)}
     active=job
     setImmediate(()=>run(job,queue))
   }
@@ -881,171 +909,210 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     },{before(){},after(){}})
   }
 
+  async function step(job,item,slot){
+    const {id,state}=job
+    if(item.review){
+      try{
+        await reviewStep(job,item,slot)
+      }catch(error){
+        if(job.cancelled||item.fix||!['review-format','review-ambiguous','review-missing','review-length'].includes(error.message))throw error
+        state.issues.push({id:item.id,role:item.owner,reason:error.message})
+      }
+      return
+    }
+    if(item.after.some(dep=>state.issues.some(issue=>issue.id===dep))){
+      state.issues.push({id:item.id,reason:'dependencies'})
+      return
+    }
+    let claimed=false,reservation,bench
+    try{
+    const current=()=>{
+      ensure(!job.cancelled,'stopped')
+      const tasks=board().tasks
+      const s=context(item.id)
+      if(item.after.length)dependencies(tasks,state.items).verify(s.task,parent=>{
+        ensure(tag(parent)===job.expected.get(parent.id),'changed')
+      })
+      confirmMemory(s.task,item)
+      const employee=s.staff.get(s.task.owner)
+      ensure(!s.archived&&s.task.project===id&&employee?.active&&
+        tag([s.task,s.brief,s.room,employee,s.acceptance,...agreed(s)])===item.fingerprint,'changed')
+      ensure(item.provider==='saved'||s.info.providers.includes(item.provider),'changed')
+      return s
+    }
+    const ctx=current()
+    if(ctx.task.status==='todo'&&item.after.every(dep=>board().tasks.some(t=>t.id===dep&&t.status==='done'))){
+      ensure(board().tasks.filter(t=>t.status==='doing').length<json('office/company.json').maxConcurrentTasks,'capacity')
+      setTask(item.id,'doing',undefined,{before(){current()},after(){}})
+      claimed=true
+      const task={...ctx.task,status:'doing'}
+      item.fingerprint=tag([task,ctx.brief,ctx.room,ctx.staff.get(task.owner),ctx.acceptance,...agreed(ctx)])
+      job.expected.set(item.id,tag(task))
+    }
+    slot.id=item.id
+    keep(job)
+    let output,listed,made,testing=false
+    if(item.provider==='saved'){
+      output={summary:'Saved the existing room reply for owner review.',files:[
+        {path:item.owner==='business-analyst'?'SRS.md':'response.md',content:item.payload}]}
+    }else{
+      const parents=[]
+      const sources=job.mandate?tested(ctx.task,board().tasks.filter(t=>t.project===id)):[]
+      testing=sources.length>0
+      const pages=testing?covered(id,state,ctx.task):[],checks=ruleFor(ctx.task,pages)
+      const inputs=[...new Set([...item.after,...sources.filter(x=>state.items.some(e=>e.id===x))])]
+      if(item.workshop){
+        bench=openBench(id,item.id,sensitive,item.material?readMaterial(id):'',gather(item))
+        parents.push(...references(id,state,bench,inputs))
+      }else for(const dep of inputs){
+        const entry=state.items.find(row=>row.id===dep)
+        if(entry){
+          const excerpts=[]
+          for(const [index,file] of entry.files.entries()){
+            if(isFont(file.path))continue
+            const content=readOutput(id,entry,index)
+            ensure(safe(content),'unsafe')
+            excerpts.push({path:entry.files[index].path,text:item.provider.startsWith('agy:')?worded({path:file.path,content}):content})
+          }
+          parents.push({task:dep,boardStatus:board().tasks.find(t=>t.id===dep)?.status,summary:entry.summary,excerpts})
+        }else{
+          const parent=board().tasks.find(t=>t.project===id&&t.id===dep)
+          ensure(parent?.status==='done'&&!acceptedAs(parent.result),'changed')
+          parents.push({task:dep,boardStatus:'done',summary:parent.result})
+        }
+      }
+      const document=['software-architect','business-analyst','technical-writer'].includes(item.owner)
+      const render=()=>direction(item.writable,document,testing,checks)+memoryPrompt(item.memory)+'\n'+item.payload+
+        (bench?'\nThe work to use is in the current folder. Read every file before you answer:\n'+parents.join('\n'):'\nParent context (complete files): '+JSON.stringify(parents))
+      const header='Role: '+item.owner+'\n'
+      if(item.provider==='instinct'&&item.policy){
+        ensure(!sensitiveContext([item.payload,memoryPrompt(item.memory),JSON.stringify(parents)]),'unsafe')
+      }
+      const prompt=item.workshop==='write'?firstPrompt({owner:item.owner,payload:item.payload,parents,memory:memoryPrompt(item.memory)}):render()
+      ensure((header+prompt).length<=room(item.provider),'limit')
+      ensure(safe(header+prompt),'unsafe')
+      current()
+      ensure(!isPaused(item.provider),'cooldown')
+      if(!bench)pay(job,slot)
+      if(item.policy){
+        reservation={id:item.id,owner:item.owner,provider:item.provider,attempts:item.retry?.attempt??0,reason:'pending'}
+        state.recovery=state.recovery.filter(f=>f.id!==item.id)
+        state.recovery.push(reservation)
+      }
+      if(!bench)state.calls++
+      keep(job)
+      let raw
+      if(bench){
+        const ask=sitting(job,item,bench,current,slot)
+        if(item.workshop==='write')made=await make(job,item,bench,ask,header+prompt,slot)
+        else raw=await ask(header+prompt)
+      }else try{
+        raw=await requestText({provider:item.provider,harness:item.execution.id,role:item.owner,prompt,artifactContext:true,
+          consent:true,recheck:current,transport,key,executeClaude})
+      }catch{current();ensure(false,'provider')}
+      current()
+      output=made??parseFiles(raw,item.writable,outputGuard(item.memory,sensitive),testing)
+      if(made)ensure([output.summary,output.summaryDetail??'',...output.files.map(f=>f.content)].every(text=>clean(text,outputGuard(item.memory,sensitive))),'unsafe')
+      ensure(!testing||output.defects,'format')
+      if(checks)listed=checkList(output.checks,pages,sensitive)
+      if(document&&output.files.length===1&&output.files[0].path==='deliverable.md'){
+        output.files[0].path=item.owner==='business-analyst'?'SRS.md':item.id+'-spec.md'
+      }
+    }
+    ensure(safe(output.summary)&&output.files.every(f=>safe(f.content)),'unsafe')
+    const summary=output.summary.replace(/\s+/g,' ').trim()
+    current()
+    let receipt
+    setTask(item.id,'waiting','Draft pending review',{
+      before(){current()},
+      after(data){
+        current()
+        const saved=saveFiles(id,item.id,output.files)
+        receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,...(output.defects?{defects:output.defects}:{}),...(listed?{checks:listed}:{}),at:Date.now(),
+          ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:slot.effort}:{})}
+        data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
+        change(ctx.file,room=>{
+          for(const role of reviewers(ctx.task,projectScope(data,id)))if(!room.participants.includes(role))room.participants.push(role)
+          room.events.push({actor:item.owner,kind:'delivery',text:summary+'\n'+saved.folder+'\n'+saved.files.map(x=>x.path).join('\n'),at:receipt.at})
+          if(room.events.length>101)room.events.splice(1,room.events.length-101)
+        },ctx.room)
+      }
+    })
+    job.expected.set(item.id,tag(board().tasks.find(t=>t.id===item.id)))
+    state.items.push(receipt)
+    state.recovery=state.recovery.filter(f=>f.id!==item.id)
+    }catch(error){
+      // A stopped session is closed and its folder is discarded, so nothing about it is uncertain.
+      if(reservation&&bench&&job.cancelled)state.recovery=state.recovery.filter(f=>f!==reservation)
+      // Nothing was sent when the program did not pass its check.
+      if(reservation&&error.message==='program')reservation.reason='provider'
+      if(reservation&&!job.cancelled&&['provider',...recoverable].includes(error.message))reservation.reason=error.message
+      if(claimed){
+        reviseTasks(data=>{
+          const task=data.tasks.find(t=>t.id===item.id)
+          if(task?.status==='doing'&&tag(task)===job.expected.get(item.id))task.status='todo'
+        },{before(){},after(){}})
+      }
+      if(!recoverable.includes(error.message)||job.cancelled)throw error
+      state.issues.push({id:item.id,reason:error.message})
+    }finally{slot.step=undefined;bench?.close()}
+    await new Promise(resolve=>setImmediate(resolve))
+  }
+  // Reviewers of one delivery do not wait for each other. Everything else in a line is in order.
+  const stages=rows=>rows.reduce((out,row)=>{
+    const last=out.at(-1)
+    if(row.review&&!row.fix&&last?.[0].review&&!last[0].fix&&last[0].id===row.id)last.push(row)
+    else out.push([row])
+    return out
+  },[])
+  // Waits for every part, so nothing keeps running after the job has ended.
+  async function together(parts){
+    const failed=(await Promise.allSettled(parts)).find(r=>r.status==='rejected')
+    if(failed)throw failed.reason
+  }
+  // A mandate gives separate lines of independent work. An ordinary run is one line, one row at a time.
   async function run(job,queue){
     const {id,state}=job
-    try{
-      for(const item of queue){
+    let free=job.lines?json('office/company.json').maxConcurrentTasks:1
+    const waiting=[]
+    const turn=async item=>{
+      if(free)free--
+      else await new Promise(go=>waiting.push(go))
+      const slot={item,id:'',actor:'',hold:job.asks(item)}
+      job.slots.push(slot)
+      try{
         ensure(!job.cancelled,'stopped')
-        if(item.review){
-          try{
-            await reviewStep(job,item)
-          }catch(error){
-            if(job.cancelled||item.fix||!['review-format','review-ambiguous','review-missing','review-length'].includes(error.message))throw error
-            state.issues.push({id:item.id,role:item.owner,reason:error.message})
-          }
-          state.current=''
-          state.actor=''
-          state.queue.shift()
-          persist(id,state)
-          continue
-        }
-        if(item.after.some(dep=>state.issues.some(issue=>issue.id===dep))){
-          state.issues.push({id:item.id,reason:'dependencies'})
-          state.queue.shift()
-          persist(id,state)
-          continue
-        }
-        let claimed=false,reservation,bench
-        try{
-        const current=()=>{
-          ensure(!job.cancelled,'stopped')
-          const tasks=board().tasks
-          const s=context(item.id)
-          if(item.after.length)dependencies(tasks,state.items).verify(s.task,parent=>{
-            ensure(tag(parent)===job.expected.get(parent.id),'changed')
-          })
-          confirmMemory(s.task,item)
-          const employee=s.staff.get(s.task.owner)
-          ensure(!s.archived&&s.task.project===id&&employee?.active&&
-            tag([s.task,s.brief,s.room,employee,s.acceptance,...agreed(s)])===item.fingerprint,'changed')
-          ensure(item.provider==='saved'||s.info.providers.includes(item.provider),'changed')
-          return s
-        }
-        const ctx=current()
-        if(ctx.task.status==='todo'&&item.after.every(dep=>board().tasks.some(t=>t.id===dep&&t.status==='done'))){
-          ensure(board().tasks.filter(t=>t.status==='doing').length<json('office/company.json').maxConcurrentTasks,'capacity')
-          setTask(item.id,'doing',undefined,{before(){current()},after(){}})
-          claimed=true
-          const task={...ctx.task,status:'doing'}
-          item.fingerprint=tag([task,ctx.brief,ctx.room,ctx.staff.get(task.owner),ctx.acceptance,...agreed(ctx)])
-          job.expected.set(item.id,tag(task))
-        }
-        state.current=item.id
-        persist(id,state)
-        let output,listed,made,testing=false
-        if(item.provider==='saved'){
-          output={summary:'Saved the existing room reply for owner review.',files:[
-            {path:item.owner==='business-analyst'?'SRS.md':'response.md',content:item.payload}]}
-        }else{
-          const parents=[]
-          const sources=job.mandate?tested(ctx.task,board().tasks.filter(t=>t.project===id)):[]
-          testing=sources.length>0
-          const pages=testing?covered(id,state,ctx.task):[],checks=ruleFor(ctx.task,pages)
-          const inputs=[...new Set([...item.after,...sources.filter(x=>state.items.some(e=>e.id===x))])]
-          if(item.workshop){
-            bench=openBench(id,item.id,sensitive,item.material?readMaterial(id):'',gather(item))
-            parents.push(...references(id,state,bench,inputs))
-          }else for(const dep of inputs){
-            const entry=state.items.find(row=>row.id===dep)
-            if(entry){
-              const excerpts=[]
-              for(const [index,file] of entry.files.entries()){
-                if(isFont(file.path))continue
-                const content=readOutput(id,entry,index)
-                ensure(safe(content),'unsafe')
-                excerpts.push({path:entry.files[index].path,text:item.provider.startsWith('agy:')?worded({path:file.path,content}):content})
-              }
-              parents.push({task:dep,boardStatus:board().tasks.find(t=>t.id===dep)?.status,summary:entry.summary,excerpts})
-            }else{
-              const parent=board().tasks.find(t=>t.project===id&&t.id===dep)
-              ensure(parent?.status==='done'&&!acceptedAs(parent.result),'changed')
-              parents.push({task:dep,boardStatus:'done',summary:parent.result})
-            }
-          }
-          const document=['software-architect','business-analyst','technical-writer'].includes(item.owner)
-          const render=()=>direction(item.writable,document,testing,checks)+memoryPrompt(item.memory)+'\n'+item.payload+
-            (bench?'\nThe work to use is in the current folder. Read every file before you answer:\n'+parents.join('\n'):'\nParent context (complete files): '+JSON.stringify(parents))
-          const header='Role: '+item.owner+'\n'
-          if(item.provider==='instinct'&&item.policy){
-            ensure(!sensitiveContext([item.payload,memoryPrompt(item.memory),JSON.stringify(parents)]),'unsafe')
-          }
-          const prompt=item.workshop==='write'?firstPrompt({owner:item.owner,payload:item.payload,parents,memory:memoryPrompt(item.memory)}):render()
-          ensure((header+prompt).length<=room(item.provider),'limit')
-          ensure(safe(header+prompt),'unsafe')
-          current()
-          ensure(!isPaused(item.provider),'cooldown')
-          if(!bench)job.spend?.()
-          if(item.policy){
-            reservation={id:item.id,owner:item.owner,provider:item.provider,attempts:item.retry?.attempt??0,reason:'pending'}
-            state.recovery=state.recovery.filter(f=>f.id!==item.id)
-            state.recovery.push(reservation)
-          }
-          if(!bench)state.calls++
-          persist(id,state)
-          let raw
-          if(bench){
-            const ask=sitting(job,item,bench,current)
-            if(item.workshop==='write')made=await make(job,item,bench,ask,header+prompt)
-            else raw=await ask(header+prompt)
-          }else try{
-            raw=await requestText({provider:item.provider,harness:item.execution.id,role:item.owner,prompt,artifactContext:true,
-              consent:true,recheck:current,transport,key,executeClaude})
-          }catch{current();ensure(false,'provider')}
-          current()
-          output=made??parseFiles(raw,item.writable,outputGuard(item.memory,sensitive),testing)
-          if(made)ensure([output.summary,output.summaryDetail??'',...output.files.map(f=>f.content)].every(text=>clean(text,outputGuard(item.memory,sensitive))),'unsafe')
-          ensure(!testing||output.defects,'format')
-          if(checks)listed=checkList(output.checks,pages,sensitive)
-          if(document&&output.files.length===1&&output.files[0].path==='deliverable.md'){
-            output.files[0].path=item.owner==='business-analyst'?'SRS.md':item.id+'-spec.md'
-          }
-        }
-        ensure(safe(output.summary)&&output.files.every(f=>safe(f.content)),'unsafe')
-        const summary=output.summary.replace(/\s+/g,' ').trim()
-        current()
-        let receipt
-        setTask(item.id,'waiting','Draft pending review',{
-          before(){current()},
-          after(data){
-            current()
-            const saved=saveFiles(id,item.id,output.files)
-            receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,...(output.defects?{defects:output.defects}:{}),...(listed?{checks:listed}:{}),at:Date.now(),
-              ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:state.effort}:{})}
-            data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
-            change(ctx.file,room=>{
-              for(const role of reviewers(ctx.task,projectScope(data,id)))if(!room.participants.includes(role))room.participants.push(role)
-              room.events.push({actor:item.owner,kind:'delivery',text:summary+'\n'+saved.folder+'\n'+saved.files.map(x=>x.path).join('\n'),at:receipt.at})
-              if(room.events.length>101)room.events.splice(1,room.events.length-101)
-            },ctx.room)
-          }
-        })
-        job.expected.set(item.id,tag(board().tasks.find(t=>t.id===item.id)))
-        state.items.push(receipt)
-        state.recovery=state.recovery.filter(f=>f.id!==item.id)
-        }catch(error){
-          // A stopped session is closed and its folder is discarded, so nothing about it is uncertain.
-          if(reservation&&bench&&job.cancelled)state.recovery=state.recovery.filter(f=>f!==reservation)
-          // Nothing was sent when the program did not pass its check.
-          if(reservation&&error.message==='program')reservation.reason='provider'
-          if(reservation&&!job.cancelled&&['provider',...recoverable].includes(error.message))reservation.reason=error.message
-          if(claimed){
-            reviseTasks(data=>{
-              const task=data.tasks.find(t=>t.id===item.id)
-              if(task?.status==='doing'&&tag(task)===job.expected.get(item.id))task.status='todo'
-            },{before(){},after(){}})
-          }
-          if(!recoverable.includes(error.message)||job.cancelled)throw error
-          state.issues.push({id:item.id,reason:error.message})
-        }finally{state.step=undefined;bench?.close()}
-        state.queue.shift()
-        state.current=''
-        persist(id,state)
-        await new Promise(resolve=>setImmediate(resolve))
+        await step(job,item,slot)
+        state.queue.splice(state.queue.indexOf(job.shown.get(item)),1)
+      }catch(error){
+        const reason=errors.includes(error.message)?error.message:'storage'
+        job.shown.get(item).over=true
+        if(!job.fault)job.fault={id:slot.id,actor:slot.actor,reason}
+        else if(!job.cancelled)state.issues.push({id:slot.id||item.id,reason})
+        throw error
+      }finally{
+        job.shown.get(item).live=false
+        job.held-=slot.hold
+        job.slots.splice(job.slots.indexOf(slot),1)
+        // Another line may run for a long time yet. A failed save here must not hide the first reason.
+        if(job.shown.get(item).over)try{keep(job)}catch{console.error('Worker progress could not be saved')}
+        const next=waiting.shift()
+        if(next)next()
+        else free++
       }
+      keep(job)
+    }
+    try{
+      await together((job.lines??[queue]).map(async rows=>{
+        for(const stage of job.lines?stages(rows):rows.map(row=>[row]))await together(stage.map(turn))
+      }))
       state.state=job.cancelled?'stopped':state.issues.length?'partial':'complete'
-    }catch(e){
+    }catch(error){
       state.state=job.cancelled?'stopped':'failed'
-      state.error=job.cancelled?'stopped':errors.includes(e.message)?e.message:'storage'
+      state.error=job.cancelled?'stopped':job.fault?.reason??(errors.includes(error.message)?error.message:'storage')
+      state.current=job.fault?.id??''
+      state.actor=job.fault?.actor??''
+      state.step=undefined
     }finally{
       try{persist(id,state)}catch(error){
         const code=['EEXIST','EBUSY','EPERM','EACCES','ENOSPC','ENOENT','EIO'].includes(error.code)?error.code:'storage'

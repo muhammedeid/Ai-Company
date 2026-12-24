@@ -873,7 +873,8 @@
       "owner": "software-architect",
       "title": "Run independent tasks of one mandate together",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Independent tasks and reviewers run together, two at most, inside one mandate limit. 491 tests pass, check, types and build pass, screens seen in Arabic and English, independent review APPROVE. Two real sessions at once: not verified"
     }
   ]
 }

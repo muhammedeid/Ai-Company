@@ -12,9 +12,9 @@ import {executionPlan} from './execution-plan.mjs'
 import {presets,presetOf} from './presets.mjs'
 
 type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
-type Row={extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
+type Row={live?:boolean;over?:boolean;step?:{round:number;act:string};extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
 type Delivery={pictures?:Omit<Picture,'data'>[];optional?:string[];extraReview?:boolean;extensionAttempts?:number;stale?:boolean;ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
-type State={mandate?:MandateState;retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;step?:{round:number;act:string};issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
+type State={mandate?:MandateState;retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
   status:(id:string)=>Promise<State>
@@ -216,13 +216,13 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
       <small>{t('عاين الباقي قبل إعادة التشغيل. التسليمات المحفوظة مش هتتكرر.','Preview again to retry remaining work. Saved deliveries will be skipped.')}</small>
     </div>}
     {error&&<p className="alert" role="alert">{t('تعذّر تأكيد العملية. حدّث اللوحة وراجع الملفات قبل إعادة المحاولة.','Cannot confirm. Refresh the board and check files before retrying.')} {error}</p>}
-    {state?.mandate&&<Mandate step={state.occupied?state.step:undefined} pictures={(task,folder)=>service.pictures(id,task,folder)} like={(task,folder,name,note)=>service.example(id,task,folder,name,note)} value={state.mandate} items={state.items} project={id} data={data} t={t} busy={busy} occupied={state.occupied} open={openFiles}
+    {state?.mandate&&<Mandate now={state.occupied?state.queue.filter(row=>row.live):[]} pictures={(task,folder)=>service.pictures(id,task,folder)} like={(task,folder,name,note)=>service.example(id,task,folder,name,note)} value={state.mandate} items={state.items} project={id} data={data} t={t} busy={busy} occupied={state.occupied} open={openFiles}
       page={(task,folder,index)=>service.page(id,task,folder,index)}
       send={body=>run(async()=>{edit({});update(await service.action(id,'mandate',body));await latest.current()})}/>}
     {expanded&&<>
       <p>{t('سيب سيرفر المكتب شغّال. تقدر تقفل التبويب. الملفات بتتحفظ في مجلد جديد لكل مهمة من غير نشر. الصفحات بتشتغل بس لما تفتح معاينتها، وفي إطار معزول.','Keep the office server running. You can close the tab. Each delivery creates a new folder. Files are never deployed. Pages run only when you open their preview, in an isolated frame.')}</p>
       <code dir="ltr">projects/{id}/generated/</code>
-      {active?<div className="worker-list">{state?.queue.map((row,index)=><div key={index} className="queue-row" aria-current={index===0&&state?.current===row.id?'step':undefined}><strong>{index===0&&state?.current===row.id?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
+      {active?<div className="worker-list">{state?.queue.map((row,index)=><div key={index} className="queue-row" aria-current={row.live?'step':undefined}><strong>{row.over?t('فشلت','Failed'):row.live?t('قيد التنفيذ','Working'):t('في الطابور','Queued')}</strong> · <bdi>{row.id} · {row.owner} · {row.provider}</bdi> {row.title}</div>)}</div>:<>
         <fieldset hidden={mandated} disabled={busy||mandated||!!state?.occupied}>
           <div className="worker-presets" role="group" aria-label={t('طريقة التشغيل','Run mode')}>
             {(Object.keys(modes) as (keyof typeof modes)[]).map(key=><button key={key} type="button" data-testid={'preset-'+key}

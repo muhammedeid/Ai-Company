@@ -119,6 +119,19 @@ is shown under Settings, AI providers. Antigravity gets no documents after four 
 than half accepted the first time. It gets no reviews after five that caught nothing while at
 least two faults were found later. It gets that work again when these results are older than 30 days.
 
+## Work at the same time
+
+- Under a mandate the Office runs up to `maxConcurrentTasks` pieces of work together, now two.
+  Two tasks run together only when neither reads the work of the other, directly or through a
+  third task. Reviewers of one delivery also answer at the same time, so each gives its own opinion.
+- Every waiting piece of work keeps one request of the mandate. An extra workshop round never
+  takes it.
+- A failure stops only its own task. The other one finishes and is saved. The next steps start
+  when both have ended.
+- The mandate screen lists everyone who is working. An ordinary run without a mandate still
+  does one thing at a time.
+- One long task alone does not get faster. The gain depends on how many tasks are independent.
+
 ## Approved limits
 
 - The orchestrator may accept ordinary documents and plans that pass every gate.

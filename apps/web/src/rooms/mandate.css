@@ -48,3 +48,6 @@
 .mandate-versions section{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-block:12px;border-top:1px solid var(--line)}
 .mandate-versions>p{margin:6px 0 10px;color:var(--muted)}
 .mandate-versions section p{margin:0}
+.mandate-now{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.mandate-now li{padding:10px 14px;border-radius:10px;background:var(--paper);overflow-wrap:anywhere}
+.mandate-now small{display:block;color:var(--muted)}

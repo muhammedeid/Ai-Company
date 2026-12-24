@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
-import {cpSync,mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs'
+import {cpSync,mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {hostname} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -11,12 +11,12 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
 import {checksKey,dropped} from '../apps/api/src/acceptance.mjs'
 import {parseFiles} from '../apps/api/src/artifacts.mjs'
-import {assess,reserved} from '../apps/api/src/mandate.mjs'
+import {apart,assess,reserved,underway} from '../apps/api/src/mandate.mjs'
 
 const doc=(role)=>({summary:'Draft from '+role,files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nVersion 1'}]})
 const plain=[['business-analyst',[]],['ui-ux-designer',['T001']],['technical-writer',['T002']]]
 
-async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,githubTools,options={}}={}){
+async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,githubTools,options={},together=2}={}){
   const root=mkdtempSync(path('mandate-'))
   const env={...process.env}
   let api
@@ -26,6 +26,7 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,gith
   })
   for(const file of ['apps/api/src','packages/memory','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills'])
     cpSync(path(file),join(root,file),{recursive:true})
+  if(together!==2)writeFileSync(join(root,'office/company.json'),JSON.stringify({...JSON.parse(readFileSync(path('office/company.json'),'utf8')),maxConcurrentTasks:together}))
   mkdirSync(join(root,'office/board'))
   const tasks=rows.map(([owner,after,title,maker],i)=>({...(maker?{maker}:{}),id:'T00'+(i+1),project:'lunch',owner,title:title??'Lunch part '+(i+1),status:'todo',after,
     route:'claude-standard',modelId:'sonnet',acceptance:'Covers the lunch list',rationale:'Testing'}))
@@ -166,7 +167,8 @@ test('a changed scope, a restart, expiry and stop all wait for the owner',async 
   let clock=Date.now()
   const {start,until,calls,act,flow,reopen,behavior,get,post}=await fixture(t,plain,{options:{now:()=>clock}})
   let release
-  behavior.review=()=>new Promise(resolve=>{release=()=>resolve('APPROVE\nFine')})
+  // Two of them may wait at the same time.
+  behavior.review=()=>new Promise(resolve=>{const before=release;release=()=>{before?.();resolve('APPROVE\nFine')}})
   await start()
   await until(()=>release)
   flow.addTask('technical-writer','Extra scope','lunch')
@@ -393,9 +395,9 @@ test('a second failed correction goes to the strongest model when the owner allo
 
 test('each request rechecks the approval, even inside one run',async t=>{
   let clock=Date.now(),release
-  const {start,until,calls,behavior,act,flow}=await fixture(t,[['frontend-developer',[],'Lunch page']],{options:{now:()=>clock}})
+  const {start,until,calls,behavior,act,flow}=await fixture(t,[['frontend-developer',[],'Lunch page']],{options:{now:()=>clock},together:1})
   behavior.draft=()=>({summary:'Page',files:[{path:'web/page.html',content:'<p>Lunch</p>'}]})
-  // Without a later test task, code needs two reviewers in the same run.
+  // Without a later test task, code needs two reviewers in the same run. This company does one thing at a time.
   behavior.review=()=>new Promise(resolve=>{release=()=>resolve('APPROVE\nFine')})
   await start()
   let state=await until(()=>release)
@@ -414,6 +416,86 @@ test('each request rechecks the approval, even inside one run',async t=>{
   release()
   state=await until(s=>!s.occupied&&s.mandate.reason==='expired')
   assert.equal(calls.length,before+1)
+})
+
+test('independent tasks run together, and one that fails does not cost the other',async t=>{
+  const rows=[['business-analyst',[],'Lunch rules'],['technical-writer',['T001'],'Lunch guide'],['project-manager',['T001'],'Weekly plan'],['ui-ux-designer',['T002'],'Lunch screens']]
+  const {start,until,calls,behavior}=await fixture(t,rows)
+  let running=0,most=0,plans=0,wrong=0
+  const pairs=new Set(),open=new Set()
+  const wait=async(kind,role,value)=>{
+    open.add(kind+' '+role);running++;most=Math.max(most,running)
+    if(open.size>1)pairs.add([...open].sort().join(' + '))
+    await delay(25)
+    open.delete(kind+' '+role);running--
+    if(value instanceof Error)throw value
+    return value
+  }
+  behavior.draft=role=>wait('draft',role,role==='project-manager'&&!plans++?Error('Provider down'):doc(role))
+  behavior.review=(input,role)=>wait('review',role,'APPROVE\nFine')
+  await start()
+  // Work in progress is never offered to the owner as an unknown result.
+  const state=await until(s=>{wrong+=s.mandate.asks.filter(a=>a.kind==='uncertain').length;return s.mandate.state==='finished'})
+  assert.equal(wrong,0)
+  // Never more than the company allows, and the screens wait for the guide that they read.
+  assert.equal(most,2)
+  assert.ok(pairs.has('draft project-manager + draft technical-writer'),[...pairs].join())
+  assert.ok(![...pairs].some(p=>p.includes('draft business-analyst')||/ui-ux-designer.*technical-writer$/.test(p)&&p.startsWith('draft t')))
+  assert.equal(state.mandate.used,calls.length)
+  const log=state.mandate.log.map(e=>[e.kind,e.task].join(' '))
+  assert.equal(log.filter(x=>x==='draft T002').length,1)
+  assert.ok(log.includes('failed T003')&&log.includes('retry T003'))
+  assert.equal(state.items.length,4)
+})
+
+test('two reviewers of one delivery answer at the same time and both votes are kept',async t=>{
+  const {start,until,behavior,rest}=await fixture(t,[['frontend-developer',[],'Lunch page']])
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page.html',content:'<p>Lunch</p>'}]})
+  const answers=[]
+  behavior.review=(input,role)=>new Promise(resolve=>{answers.push(()=>resolve(role==='qa-engineer'?'APPROVE\nFine':'APPROVE\nClear'))})
+  await start()
+  const now=await until(()=>answers.length===2)
+  assert.deepEqual(now.queue.map(row=>[row.owner,row.live]),[['code-reviewer',true],['qa-engineer',true]])
+  // The later one answers first.
+  answers[1]();await delay(30);answers[0]()
+  const state=await rest()
+  assert.deepEqual(state.items[0].votes.map(v=>v.role).sort(),['code-reviewer','qa-engineer'])
+  assert.deepEqual(state.mandate.asks.map(a=>a.kind),['code'])
+})
+
+test('tasks are independent only when neither reads the other, even through a third one',()=>{
+  const tasks=[['T001',[]],['T002',['T001']],['T003',['T002']],['T004',['T001']]].map(([id,after])=>({id,after,owner:'technical-writer'}))
+  assert.deepEqual([['T002','T004'],['T001','T003'],['T003','T001'],['T003','T004'],['T002','T002']].map(([a,b])=>apart(a,b,tasks)),[true,false,false,true,false])
+})
+
+test('a failed task stops showing as work while the other one still runs',async t=>{
+  const {root,start,until,behavior,rest}=await fixture(t,[['technical-writer',[],'Lunch guide'],['project-manager',[],'Weekly plan']])
+  let fail,release
+  behavior.draft=role=>new Promise((resolve,reject)=>{
+    if(role==='technical-writer'){if(fail)resolve(doc(role));else fail=()=>reject(Error('Provider down'))}
+    else release=()=>resolve(doc(role))
+  })
+  await start()
+  await until(s=>fail&&release&&s.queue.filter(row=>row.live).length===2)
+  fail()
+  const now=await until(s=>s.queue.some(row=>row.over))
+  assert.deepEqual(now.queue.map(row=>[row.id,!!row.live,!!row.over]),[['T001',false,true],['T002',true,false]])
+  assert.equal(now.current,'T002')
+  // The saved state says the same, so a restart does not bring it back as work in progress.
+  const saved=JSON.parse(readFileSync(join(root,'office/memory/private/worker-lunch.json'),'utf8'))
+  assert.deepEqual(saved.queue.map(row=>!!row.live),[false,true])
+  release()
+  assert.equal((await rest()).items.length,2)
+})
+
+test('the owner is not asked about work that runs or waits for its turn, only about failed work',()=>{
+  const row=(id,extra)=>({id,...extra})
+  assert.equal(underway('T001',[row('T001',{live:true})]),true)
+  assert.equal(underway('T001',[row('T002',{live:true}),row('T001')]),true)
+  assert.equal(underway('T001',[row('T002',{live:true}),row('T001',{over:true}),row('T001')]),false)
+  // One reviewer failed and the other one still reads.
+  assert.equal(underway('T001',[row('T001',{over:true}),row('T001',{live:true})]),true)
+  assert.equal(underway('T001',[row('T002',{live:true})]),false)
 })
 
 test('a draft in progress is not shown as an uncertain request',async t=>{

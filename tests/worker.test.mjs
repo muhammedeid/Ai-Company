@@ -213,9 +213,12 @@ test('changing a prerequisite during generation prevents delivery and further ca
 test('restart reports interrupted stop without issuing another call',async t=>{
   const {root,get,reopen,calls}=await fixture(t)
   writeFileSync(join(root,'office/memory/private/worker-monitor.json'),
-    JSON.stringify({state:'stopping',items:[],queue:[],calls:1}))
+    JSON.stringify({state:'stopping',items:[],queue:[{id:'T001',owner:'technical-writer',provider:'sonnet',title:'Guide',live:true}],calls:1}))
   await reopen()
-  assert.equal((await get()).state,'interrupted')
+  const report=await get()
+  assert.equal(report.state,'interrupted')
+  // Nothing runs after a restart, whatever the saved rows say.
+  assert.equal(report.queue[0].live,false)
   assert.equal(calls.length,0)
 })
 

@@ -36,6 +36,14 @@ export function reserved(task,brief){
   return risky(task,brief)?'sensitive':''
 }
 
+// Steps that use a request. The others are done by the Office itself.
+const paid=['draft','retry','revise','review']
+// Two tasks may run together when neither one reads the work of the other, directly or through a third task.
+export function apart(a,b,tasks){
+  const reads=id=>ancestors(tasks.find(t=>t.id===id),tasks)
+  return a!==b&&!reads(a).has(b)&&!reads(b).has(a)
+}
+
 // The owner sees the look before anyone builds it.
 const taste=task=>task.owner==='ui-ux-designer'
 
@@ -48,6 +56,12 @@ function assign(defects,sources){
     groups.set(id,[...groups.get(id)??[],text])
   }
   return [...groups].map(([task,texts])=>({task,count:texts.length,finding:texts.map((s,i)=>(i+1)+'. '+s).join('\n').slice(0,2600)}))
+}
+
+// Work that runs or still waits for its turn is not a question. A failed one is, even while other work goes on.
+export function underway(task,queue){
+  const rows=queue.filter(row=>row.id===task)
+  return rows.some(row=>row.live)||rows.length>0&&!rows.some(row=>row.over)
 }
 
 // Pure decision step. `items` are status rows, so stale votes and changed files are already excluded.
@@ -246,8 +260,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       // A restart never continues by itself. The owner presses continue.
       reason:state==='active'&&!open?(record.expires>now()?'restart':'expired'):reason,
       phase:!open?'':host.busy(id)?'working':plan.moves.some(m=>m.action!=='build')?'working':plan.moves.length?'building':plan.asks.length?'owner':'working',
-      // A request in progress is not a question yet.
-      asks:plan.asks.filter(a=>!record.answers?.some(x=>x.task===a.task)&&!(host.busy(id)&&a.task===report.current)),answers:(record.answers??[]).map(a=>({task:a.task,action:a.action}))}
+      asks:plan.asks.filter(a=>!record.answers?.some(x=>x.task===a.task)&&!(host.busy(id)&&underway(a.task,report.queue))),answers:(record.answers??[]).map(a=>({task:a.task,action:a.action}))}
   }
 
   function later(id,ms=0){
@@ -412,11 +425,24 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     note(id,refused?{kind:'refused',task,reason:refused}:{kind:'published',task,detail:slug,...(tests?{tests:tests.length}:{})})
   }
 
+  // What one step needs from the worker. The providers are the ones that the owner allowed and that answer now.
+  function request(record,work,plan,move,cap){
+    const google=record.antigravity?agyProvider():''
+    const antigravity=!!google&&!host.isPaused(google)
+    // The owner's own model writes ordinary documents and tests. Other providers still review them.
+    const target=work.tasks.find(t=>t.id===move.task)
+    const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
+    return ['revise','review'].includes(move.action)?
+      {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:'',opus:record.opus===true}}:
+      {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
+        antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper,google:antigravity?google:'',opus:record.opus===true,workshop:record.workshop===true}}
+  }
+
   async function advance(id){
     if(closed||!live.has(id))return
     if(host.occupied()){later(id,1000);return}
-    let counted=''
-    const count=key=>{save(id,data=>{(data.tries??={})[key]=(data.tries[key]??0)+1});counted=key}
+    const counted=[]
+    const count=key=>{save(id,data=>{(data.tries??={})[key]=(data.tries[key]??0)+1});counted.push(key)}
     try{
       let record=load(id)
       if(record.state!=='active')return
@@ -476,34 +502,41 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         later(id)
         return
       }
-      const left=record.limit-record.used
+      let left=record.limit-record.used
       if(left<=0)return pause(id,'requests')
-      const google=record.antigravity?agyProvider():''
-      const antigravity=!!google&&!host.isPaused(google)
-      // The owner's own model writes ordinary documents and tests. Other providers still review them.
-      const work=project(id),target=work.tasks.find(t=>t.id===move.task)
-      const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
-      const cap=Math.min(16,left)
-      const options=['revise','review'].includes(move.action)?
-        {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:'',opus:record.opus===true}}:
-        {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
-          antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper,google:antigravity?google:'',opus:record.opus===true,workshop:record.workshop===true}}
-      count(move.key)
-      const {queue,blocked}=host.plan(id,options)
-      if(!queue.length){
-        const reason=blocked.find(b=>b.id===move.task)?.reason??'changed'
-        if(['cooldown','provider'].includes(reason))return pause(id,'provider')
-        save(id,data=>{data.tries[move.key]=2})
-        note(id,{kind:'blocked',task:move.task,reason})
-        later(id)
-        return
+      const work=project(id),lines=[]
+      const width=json('office/company.json').maxConcurrentTasks
+      let starting=board().tasks.filter(t=>t.status==='doing').length
+      // The first step always goes. Others join it when neither one reads the work of the other.
+      for(const next of [move,...plan.moves.filter(m=>m!==move&&paid.includes(m.action))]){
+        if(lines.length>=width||left<=0)break
+        const first=next===move,starts=['draft','retry'].includes(next.action)
+        if(!first&&(starts&&starting>=width||!lines.every(line=>apart(line.task,next.task,work.tasks))))continue
+        const {queue,blocked}=host.plan(id,request(record,work,plan,next,Math.min(16,left)))
+        if(!queue.length){
+          // A step that cannot join now gets its own turn later.
+          if(!first)continue
+          count(next.key)
+          const reason=blocked.find(b=>b.id===next.task)?.reason??'changed'
+          if(['cooldown','provider'].includes(reason))return pause(id,'provider')
+          save(id,data=>{data.tries[next.key]=2})
+          note(id,{kind:'blocked',task:next.task,reason})
+          later(id)
+          return
+        }
+        count(next.key)
+        if(starts)starting++
+        left-=queue.length
+        lines.push({task:next.task,move:next,queue})
       }
-      const first=queue[0],judges=queue.filter(q=>q.review&&!q.fix)
-      note(id,{kind:move.action,task:move.task,owner:first.owner,provider:first.provider,
-        ...(first.policy||first.why?{reason:first.why??first.policy.why??first.policy.rule}:{}),...(move.from?{from:move.from}:{}),
-        ...(first.approach?{detail:'approach'}:{}),
-        ...(judges.length?{by:judges.map(q=>({role:q.owner,provider:q.provider}))}:{})})
-      host.launch(id,queue,{mandate:true,left:()=>{const {limit,used}=load(id);return limit-used},spend(){
+      for(const {move,queue} of lines){
+        const first=queue[0],judges=queue.filter(q=>q.review&&!q.fix)
+        note(id,{kind:move.action,task:move.task,owner:first.owner,provider:first.provider,
+          ...(first.policy||first.why?{reason:first.why??first.policy.why??first.policy.rule}:{}),...(move.from?{from:move.from}:{}),
+          ...(first.approach?{detail:'approach'}:{}),
+          ...(judges.length?{by:judges.map(q=>({role:q.owner,provider:q.provider}))}:{})})
+      }
+      host.launch(id,lines.flatMap(line=>line.queue),{mandate:true,lines:lines.map(line=>line.queue),left:()=>{const {limit,used}=load(id);return limit-used},spend(){
         // Every request checks the approval again. One run can hold several requests.
         save(id,data=>{
           if(!live.has(id)||data.state!=='active'||data.expires<=now()||data.used>=data.limit||scopeOf(id)!==data.scope)throw Error('stopped')
@@ -513,7 +546,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     }catch(error){
       // Another writer may hold the board for a moment. Anything else stops for the owner.
       if(locked(error)){
-        try{if(counted)save(id,data=>{data.tries[counted]--})}catch{/* Counted once too often. The owner can ask for another try. */}
+        try{if(counted.length)save(id,data=>{for(const key of counted)data.tries[key]--})}catch{/* Counted once too often. The owner can ask for another try. */}
         return later(id,1000)
       }
       try{pause(id,'changed')}catch{live.delete(id)}
@@ -526,7 +559,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       if(state.state==='stopped')pause(id,'owner')
       else if(state.error!=='stopped'){
         const failed=state.state==='failed'
-        for(const issue of failed?[{id:state.current,reason:state.error}]:state.issues)
+        for(const issue of failed?[{id:state.current,reason:state.error},...job.lines?.length>1?state.issues:[]]:state.issues)
           note(id,{kind:'failed',...(issue.id?{task:issue.id}:{}),reason:issue.reason})
         save(id,data=>{data.streak=failed||state.issues.length?(data.streak??0)+1:0})
         if(load(id).streak>=3)pause(id,'failures')

@@ -14,13 +14,13 @@ export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:stri
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
 type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
 type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
-  send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;step?:{round:number;act:string}}
+  send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;step?:{round:number;act:string}}[]}
 
 const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven','remarks']
 const coders=['frontend-developer','backend-developer','mobile-developer']
 const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?id.slice(6):id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
-export function Mandate({value,items,project,data,t,busy,occupied,send,open,page,pictures,like,step}:Props){
+export function Mandate({value,items,project,data,t,busy,occupied,send,open,page,pictures,like,now=[]}:Props){
   const [requests,limit]=useState(value.offer.requests)
   const [antigravity,google]=useState(true)
   const [opus,strong]=useState(true)
@@ -215,7 +215,10 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       {state==='active'&&<button disabled={busy} data-testid="mandate-stop" onClick={()=>send({action:'stop'})}>{t('وقّف المنسق','Stop the orchestrator')}</button>}
     </div>
     <label className="mandate-meter">{t('الطلبات','Requests')} <bdi>{used} / {cap}</bdi><progress max={cap||1} value={used}/></label>
-    {step&&state==='active'&&<p className="mandate-step" role="status" data-testid="mandate-step">{step.act==='look'?t('المكتب بيفتح الصفحة ويصوّرها.','The Office is opening the page and taking pictures.'):step.round===1?t('الموظف بيكتب الملفات في الورشة. ده بياخد دقايق.','The employee is writing files in the workshop. This takes minutes.'):t('الموظف شاف النتيجة وبيحسّنها. جولة ','The employee saw the result and is improving it. Round ')+step.round+'.'}</p>}
+    {now.length>0&&state==='active'&&<ul className="mandate-now" aria-live="polite" data-testid="mandate-now">{now.map((row,i)=><li key={i}>
+      <b>{name(row.owner)}</b>{vendor(row.provider)&&<> · <bdi>{vendor(row.provider)}</bdi></>} · <bdi>{row.title}</bdi>
+      {row.step&&<small>{row.step.act==='look'?t('المكتب بيفتح الصفحة ويصوّرها.','The Office is opening the page and taking pictures.'):row.step.round===1?t('بيكتب الملفات في الورشة. ده بياخد دقايق.','Writing files in the workshop. This takes minutes.'):t('شاف النتيجة وبيحسّنها. جولة ','Saw the result and is improving it. Round ')+row.step.round+'.'}</small>}
+    </li>)}</ul>}
     {state==='paused'&&<div className="mandate-pause"><p>{paused[value.reason??'']??value.reason}</p>
       {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={requests} onChange={e=>limit(Number(e.target.value))}>{amounts}</select>
         <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests})}>{t('زوّد الطلبات','Add requests')}</button></div>:

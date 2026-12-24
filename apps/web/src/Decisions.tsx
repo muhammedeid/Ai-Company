@@ -49,7 +49,7 @@ function ReportView({id,data,service,t,visit,busy}:Props&{id:string}){
   for(const row of report?.issues??[])issues.set(row.id,row.reason)
   if(report?.error&&report.current)issues.set(report.current,report.error)
   for(const row of report?.recovery??[]){
-    if(!live||report?.current!==row.id)issues.set(row.id,row.reason)
+    if(!live||!report?.queue.some(x=>x.live&&x.id===row.id))issues.set(row.id,row.reason)
   }
   for(const item of report?.items??[]){
     if(item.ci&&item.ci!=='passed'&&!issues.has(item.id))issues.set(item.id,item.ciCode??('CI · '+item.ci))
@@ -90,7 +90,7 @@ function ReportView({id,data,service,t,visit,busy}:Props&{id:string}){
         })}
       </section>}
       {live&&report.queue.map((row,i)=><article key={i}>
-        <strong>{i===0&&row.id===report.current?t('قيد التنفيذ','In progress'):t('في الانتظار','Queued')}</strong>
+        <strong>{row.over?t('فشلت','Failed'):row.live?t('قيد التنفيذ','In progress'):t('في الانتظار','Queued')}</strong>
         {link(row.id)}<bdi>{row.owner} · {row.provider}</bdi>
         <RouteReason t={t} policy={row.policy}/>
       </article>)}

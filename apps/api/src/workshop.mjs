@@ -37,11 +37,13 @@ export function readPictures(id,entry){
   return list(id,entry).map(p=>({...p,data:'data:image/jpeg;base64,'+readFileSync(join(directory(gallery(id,entry.folder)),p.name)).toString('base64')}))
 }
 
+// Folders in use. Two tasks of one mandate may work at the same time.
+const inUse=new Set()
 export function openBench(id,task,sensitive,material='',examples=[]){
   ensure(projectId(id)&&/^T\d+$/.test(task),'path')
   const parent=directory(['projects',id,'workshop'],true)
-  // One job runs at a time. Anything here was left behind by an Office that stopped.
-  for(const name of readdirSync(parent))rmSync(join(parent,name),{recursive:true,force:true,maxRetries:5,retryDelay:100})
+  // Anything else here was left behind by an Office that stopped.
+  for(const name of readdirSync(parent))if(!inUse.has(name))rmSync(join(parent,name),{recursive:true,force:true,maxRetries:5,retryDelay:100})
   const base=['projects',id,'workshop',task+'-'+randomUUID()],folder=directory(base,true)
   const taken=new Set(),shared=[]
   const put=(prefix,files)=>{
@@ -68,6 +70,7 @@ export function openBench(id,task,sensitive,material='',examples=[]){
     for(const {name,bytes} of e.pictures)writeFileSync(join(to,name),bytes,{flag:'wx',mode:0o600})
     return {place,name:e.name,note:e.note,pictures:e.pictures.map(p=>p.name)}
   })
+  inUse.add(base.at(-1))
   return {folder,parts:base,material:!!material,examples:shown,
     start:files=>put([],files),
     show:entry=>pictures([],entry),
@@ -105,7 +108,10 @@ export function openBench(id,task,sensitive,material='',examples=[]){
       if(!files.length&&!problems.length)problems.push('No file was written. Write the delivery into the working folder.')
       return {files:files.sort((a,b)=>a.path.localeCompare(b.path)),problems}
     },
-    close(){rmSync(folder,{recursive:true,force:true,maxRetries:8,retryDelay:150})}
+    close(){
+      inUse.delete(base.at(-1))
+      rmSync(folder,{recursive:true,force:true,maxRetries:8,retryDelay:150})
+    }
   }
 }
 
