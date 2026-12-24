@@ -122,7 +122,8 @@ export function openBench(id,task,sensitive,material='',examples=[]){
 
 export const unfinished='The session that wrote these files ended before it was finished. Compare them with the task, complete what is missing or broken, then write the handoff.'
 // Pages that belong to a program with its own server, or that load modules of another task, are not opened from disk.
-export const standsAlone=(files,shared)=>!files.some(f=>f.path==='package.json')&&!shared.some(f=>f.path==='package.json'||/\.m?js$/i.test(f.path))
+const program=/(^|\/)package\.json$|\.(csproj|py|php|rb|go|java)$/i
+export const standsAlone=(files,shared)=>!files.some(f=>program.test(f.path))&&!shared.some(f=>program.test(f.path)||/\.m?js$/i.test(f.path))
 // Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request.
 // A correction is finished when its findings are solved, so it gets no extra round to improve the rest.
 // `known` holds what was already found on the delivery that is being corrected.
@@ -152,14 +153,16 @@ export async function craft({bench,first,ask,shoot,more,fix=false,known,wishes='
     view={...view,findings:[...(cut?[unfinished]:[]),...view.findings]}
     // The maker hears about a fault of this kind once. It may have a reason, and a reviewer reads what is left.
     // A small correction of a page that nobody tried before is not the moment to repair the rest of it.
-    const faults=view.faults??[],news=fix&&!known?[]:faults.filter(text=>!told.has(alike(text)))
-    if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:[...view.findings,...faults],tried:view.tried,rounds:round}
+    // A check of the tester that fails is told again while its answer still changes.
+    const {faults=[],failing=[]}=view,fresh=fix&&!known?[]:faults.filter(text=>!told.has(alike(text))),news=[...fresh,...failing.filter(text=>!told.has(text))]
+    if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:[...view.findings,...faults],tried:view.tried,ran:view.ran,rounds:round}
     const see=view.pictures.length>0&&!looked&&!fix
     if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!news.length&&!see)break
     looked||=see
     for(const text of faults)told.add(alike(text))
+    for(const text of failing)told.add(text)
     // Every session starts without a memory. One that finishes the first build needs the whole task again.
-    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],faults:fix?news:faults,pictures:view.pictures,polish:view.polish,fix})+wishes
+    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],faults:fix?fresh:faults,failing,pictures:view.pictures,polish:view.polish,fix})+wishes
   }
   ensure(best,'files')
   return best

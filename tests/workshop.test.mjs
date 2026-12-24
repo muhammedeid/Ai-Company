@@ -10,12 +10,13 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
 import {findBrowser,photograph} from '../apps/api/src/camera.mjs'
 import {clean} from '../apps/api/src/artifacts.mjs'
+import {checkId} from '../apps/api/src/checks.mjs'
 import {proveWorkshop,workshopArgs} from '../apps/api/src/claude.mjs'
 import {planPrompt,understandPrompt,inspect,requests,ownerTasks} from '../apps/api/src/plan-rules.mjs'
 import {firstPrompt,revisePrompt,again} from '../apps/api/src/workshop-rules.mjs'
 
 const png=Buffer.from('ffd8ffd9','hex')
-async function fixture(t,rows,{shots=()=>[],used=()=>({}),browser='/browser',brief='Studio portfolio site',material=''}={}){
+async function fixture(t,rows,{shots=()=>[],used=()=>({}),trial=()=>({}),browser='/browser',brief='Studio portfolio site',material=''}={}){
   const root=mkdtempSync(path('workshop-')),env={...process.env}
   let api
   t.after(async()=>{process.env=env;try{await api?.close();await delay(30)}finally{rmSync(root,{recursive:true,force:true})}})
@@ -43,14 +44,14 @@ async function fixture(t,rows,{shots=()=>[],used=()=>({}),browser='/browser',bri
     }else result=await (tools?behavior.read:x=>behavior.text(x.role))(call)
     return {type:'result',subtype:'success',is_error:false,result,num_turns:7,usage:{output_tokens:500}}
   }
-  const camera=async({files,pages,out,use,disk})=>{
-    looks.push({files:files.map(f=>f.path),pages,...(use?{use,disk,left:readdirSync(out)}:{})})
+  const camera=async({files,pages,out,use,disk,checks=[]})=>{
+    looks.push({files:files.map(f=>f.path),pages,...(use?{use,disk,left:readdirSync(out)}:{}),...(checks.length?{checks:checks.map(c=>c.about)}:{})})
     writeFileSync(join(out,'1-desktop-1.jpg'),png)
-    return {pictures:[{name:'1-desktop-1.jpg',page:pages[0],view:'desktop',about:'top'}],findings:shots(looks.length),polish:['index.html (desktop): the page has no a favicon'],...used(looks.length)}
+    return {pictures:[{name:'1-desktop-1.jpg',page:pages[0],view:'desktop',about:'top'}],findings:shots(looks.length),polish:['index.html (desktop): the page has no a favicon'],...(checks.length?{ran:trial({files,checks})}:{}),...used(looks.length)}
   }
   const {buildApi}=await load('apps/api/src/server.mjs')
   const state={proven:true}
-  api=buildApi({token,executeClaude,mandateOptions:{interval:10},workshop:{prove:async()=>state.proven,camera,browser:()=>browser}})
+  api=buildApi({token,executeClaude,mandateOptions:{interval:10},workshop:{prove:async()=>state.proven,camera,browser:()=>browser,trial:async input=>trial(input)}})
   const url='/v1/worker/studio',get=async()=>(await api.inject({method:'GET',url,headers})).json()
   const shelf=(name='',payload)=>api.inject({method:payload?'POST':'GET',url:'/v1/examples'+name,headers,...(payload?{payload}:{})})
   const post=(name,payload)=>api.inject({method:'POST',url:url+name,headers,payload}),act=payload=>post('/mandate',payload)
@@ -455,6 +456,32 @@ test('the maker and the reviewers hear what the Office did with the page and wha
   assert.equal((await act({action:'restore',task:'T001',folder:state.items[0].folder,version:item.folder})).statusCode,200)
   state=await rest()
   assert.deepEqual([state.items[0].folder,state.items[0].tried],[item.folder,tried])
+})
+
+test('the maker corrects its page until the tester\'s checks pass, and the next readers see the result',async t=>{
+  const steps=[{do:'shows',id:'sum',text:'4'}],check={task:'T001',page:'index.html',about:'Adds two and two',steps}
+  // The page shows the number in its own heading.
+  const trial=({files,checks})=>Object.fromEntries(checks.map(c=>{
+    const sum=files.find(f=>f.path==='index.html').content.match(/id="sum">(\d)/)[1]
+    return [checkId(c),sum==='4'?{}:{step:1,sees:'text',text:sum}]
+  }))
+  const {calls,looks,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Price page'],['qa-engineer',['T001'],'Check the page']],{trial})
+  // Two rounds of the first version, then the correction: one try that fails in the same way, and one that works.
+  const sums=[1,1,2,4]
+  behavior.make=()=>({'index.html':'<h1 id="sum">'+(sums.shift()??4)+'</h1>'})
+  behavior.read=({role,input})=>role!=='qa-engineer'||input.includes('First line exactly')?'APPROVE\nGood':
+    JSON.stringify({summary:'Checked',files:[{path:'docs/test.md',content:'# Test '+calls.length}],defects:[],checks:[check]})
+  await start()
+  const state=await rest(),made=calls.filter(c=>c.tools.includes('Write'))
+  assert.equal(made.length,4)
+  // Nobody had written a check when the page was made. The correction runs them after every round.
+  assert.deepEqual(looks.map(l=>l.checks),[undefined,undefined,['Adds two and two'],['Adds two and two']])
+  assert.match(made[2].input,/"from":"tester","finding":"1\. Measured by the Office in a browser: the page does not pass this check\. index\.html \(Adds two and two\)/)
+  assert.match(made[3].input,/ran the acceptance checks of the tester on this version[^]*- index\.html \(Adds two and two\): #sum must show "4", but it shows "2"/)
+  // The reviewers of the corrected page know that the check passes, and so does the owner.
+  const reviews=calls.slice(calls.indexOf(made[3])+1).filter(c=>c.role==='code-reviewer'&&c.input.includes('{"task":"T001","title"'))
+  assert.ok(reviews.length&&reviews.every(c=>/The Office ran 1 acceptance check of the tester on this version, with the same steps as the build\. All of them passed\./.test(c.input)))
+  assert.deepEqual(state.items[0].proof.map(c=>[c.about,c.ran]),[['Adds two and two',true]])
 })
 
 test('a page without open faults is reviewed for what a visitor cannot see, and an untried one says nothing',async()=>{

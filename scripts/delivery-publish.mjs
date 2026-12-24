@@ -16,7 +16,8 @@ export const refusals=['account','repo-name','repo-missing','repo-public','repo-
 export class Refusal extends Error{}
 const refuse=(ok,code)=>{if(!ok)throw new Refusal(code)}
 export const repoName=name=>typeof name==='string'&&/^[a-zA-Z0-9][\w.-]{0,99}$/.test(name)&&!/\.(git|wiki)$/i.test(name)
-const gate=()=>({'.github/workflows/delivery-check.yml':read('scripts/delivery-gate/delivery-check.yml'),'ci/verify.mjs':read('scripts/delivery-gate/verify.mjs')})
+const gate=()=>Object.fromEntries([['.github/workflows/delivery-check.yml','delivery-check.yml'],['ci/verify.mjs','verify.mjs'],['ci/steps.mjs','steps.mjs']]
+  .map(([name,source])=>[name,read('scripts/delivery-gate/'+source)]))
 
 // A plain site can be put online from the repository by the owner. The Office only adds the settings and never deploys.
 // The list names every file that visitors may load, so notes, tests and anything added later stay out of the site.

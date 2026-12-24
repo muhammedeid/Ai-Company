@@ -46,6 +46,7 @@ test('failed acceptance checks reach the Office as numbers only',()=>{
   assert.deepEqual([result.code,result.owner,result.checks],['acceptance','frontend-developer',[2,7]])
   assert.doesNotMatch(result.finding,/ignore/)
   assert.deepEqual(diagnose('OFFICE_CHECK page-error web/a.html\nOFFICE_CHECK acceptance 3').checks,[3])
+  assert.deepEqual(diagnose('OFFICE_CHECK page-error check 2 Error: late\nOFFICE_CHECK acceptance 3').checks,[2,3])
   assert.equal(diagnose('error CS1001\nOFFICE_CHECK acceptance 3').checks,undefined)
   assert.equal(diagnose('OFFICE_CHECK acceptance x').code,'ci-unknown')
 })

@@ -5,7 +5,7 @@ const rules = [
   [/OFFICE_CHECK acceptance \d/,'acceptance','frontend-developer','The page does not do what an acceptance check expects. Compare it with the acceptance criteria.'],
   [/OFFICE_CHECK page-syntax\b/,'page-syntax','frontend-developer','A JavaScript file does not parse. Complete the file and check its brackets and quotes.'],
   [/OFFICE_CHECK page-missing\b/,'page-missing','frontend-developer','The page asks for a style, script, image or font file that is not in the delivery. Correct the path or add the file.'],
-  [/OFFICE_CHECK page-error\b/,'page-error','frontend-developer','The page throws a JavaScript error while it loads. Handle missing data and failed requests.'],
+  [/OFFICE_CHECK page-error\b/,'page-error','frontend-developer','The page throws a JavaScript error while it loads or is used. Handle missing data and failed requests.'],
   [/OFFICE_CHECK page-empty\b/,'page-empty','frontend-developer','The page opens without visible content. Render a first state before any data arrives.'],
   [/OFFICE_CHECK not-covered\b/,'not-covered','backend-developer','No build or check reaches one of the code files. Add a package.json with a build script, or a project file, that compiles it, and keep source outside build output folders.'],
   [/OFFICE_CHECK page-overflow\b/,'page-overflow','frontend-developer','The page scrolls sideways at 390px or 1280px. Keep every element inside the page width, and hide text with clip instead of a large left offset.'],
@@ -43,8 +43,8 @@ export function diagnose(log) {
         result = {code,owner,finding}
       }
     }
-    // Numbers only. The Office looks up the matching checks in its own record.
-    const failed=[...new Set([...text.matchAll(/OFFICE_CHECK acceptance (\d{1,2})\b/g)].map(m=>Number(m[1])))].slice(0,12)
+    // Numbers only. The Office looks up the matching checks in its own record. An error during a check counts for that check.
+    const failed=[...new Set([...text.matchAll(/OFFICE_CHECK (?:acceptance|page-\w+ check) (\d{1,2})\b/g)].map(m=>Number(m[1])))].slice(0,12)
     if (failed.length&&/^(acceptance|page-\w+)$/.test(result?.code)) result.checks=failed
     if (result) return result
     if (/SqlLocalDB|LocalDB instance/i.test(text))

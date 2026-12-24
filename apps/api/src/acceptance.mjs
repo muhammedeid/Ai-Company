@@ -51,7 +51,7 @@ export function checkList(value,sources,sensitive){
 export const dropped=(before,after,sources)=>[...new Set((before??[]).map(c=>c.task))]
   .filter(id=>!after.some(c=>c.task===id)&&sources.some(s=>s.task===id&&s.files.some(f=>page.test(f.path))))
 
-const describe=({steps})=>steps.map(s=>s.do==='type'?'type '+JSON.stringify(s.text)+' into #'+s.id:s.do==='click'?'click #'+s.id:
+export const describe=({steps})=>steps.map(s=>s.do==='type'?'type '+JSON.stringify(s.text)+' into #'+s.id:s.do==='click'?'click #'+s.id:
   '#'+s.id+(s.do==='shows'?' must show ':' must not show ')+JSON.stringify(s.text)).join(', then ')
 
 // The checks that apply to one delivery now: current, independently approved, with no open defect.

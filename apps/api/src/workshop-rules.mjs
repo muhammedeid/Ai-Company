@@ -58,10 +58,11 @@ export function revisePrompt({owner,payload,parents,findings,pictures,memory='',
 }
 
 const list=pictures=>pictures.map(p=>'- pictures/'+p.name+': '+p.page+', '+p.view+', '+p.about).join('\n')
-export function again({problems,faults=[],pictures,polish=[],fix=false}){
+export function again({problems,faults=[],failing=[],pictures,polish=[],fix=false}){
   return ['Continue the delivery in this folder. You wrote it in an earlier session, so read the files first. The same rules apply: file tools only, no internet, no build step for pages, leave reference/ alone.',
     ...(problems.length?['The Office opened the result and found these problems. Fix every one:\n'+problems.map(p=>'- '+p).join('\n')]:[]),
     ...(faults.length?['The Office also used the page as a visitor does: it pressed the controls, filled the fields with normal and extreme values, moved with the keyboard and opened the file from disk. This went wrong. Solve the cause of each one, also where the same cause shows elsewhere. If one is intended, leave it and say why in your handoff:\n'+faults.map(f=>'- '+f).join('\n')]:[]),
+    ...(failing.length?['The Office also ran the acceptance checks of the tester on this version, with the same steps as the build. These failed. Correct the page so that each one passes, and keep its ids. If a check contradicts a criterion or a later change of the owner, follow the owner, leave the check and say so in your handoff:\n'+failing.map(f=>'- '+f).join('\n')]:[]),
     ...(polish.length?['Smaller points that the Office measured. Check each one in the pictures and correct the real ones:\n'+polish.map(p=>'- '+p).join('\n')]:[]),
     ...(pictures.length&&fix?['The Office took these pictures of the page:\n'+list(pictures),'Open them with the Read tool. This is a correction: solve what is listed above and change nothing else.']:[]),
     ...(pictures.length&&!fix?['The Office took these pictures of the page:\n'+list(pictures),
@@ -83,9 +84,30 @@ export const seeFiles=(names,pictures)=>'The files are in the current folder. Re
 export const lookRule=' Open every picture with the Read tool first. Judge what a visitor sees, as a design lead who signs off work for a paying client. Request changes when the page looks generic, unfinished, cheap or so safe that nobody would remember it, ignores the approved direction or the look direction in the agreed decisions, or has weak hierarchy, poor type, crowded or empty areas, cut or overlapping parts, unreadable text, a phone layout that is only squeezed, or motion that is missing where the brief asks for it. Name the three changes that would raise it most, with the picture that shows each, in under 900 characters. Approve work that you would show to the client. Personal taste alone is not a reason. '
 // What the Office really did with the page before anyone judges it, and what is still open.
 const screen=(name,{controls,fields,left})=>'pressed '+controls+' controls and filled '+fields+' fields on '+name+(left?' ('+left+' controls were not reached)':'')
-export const usedRule=({tried,notes=[]})=>!tried||tried.cut&&!tried.desktop?'':'\nThe Office used this version in a closed browser before this review: it '+screen('desktop',tried.desktop)+', '+screen('phone',tried.phone)+', reached '+tried.keyboard+' stops with the Tab key'+(tried.disk?' and opened the page from disk':'')+'. '+
-  (notes.length?'These points are still open (data): '+JSON.stringify(notes)+'. Check each one in the files. Request changes for a real fault, and name it. Leave out one that is intended.':
+// `source` names the page for a tester, who lists faults instead of asking for changes.
+export const usedRule=({tried,notes=[],source=''})=>!tried||tried.cut&&!tried.desktop?'':'\nThe Office used '+(source?'the page of '+source:'this version')+' in a closed browser before this '+(source?'test':'review')+': it '+screen('desktop',tried.desktop)+', '+screen('phone',tried.phone)+', reached '+tried.keyboard+' stops with the Tab key'+(tried.disk?' and opened the page from disk':'')+'. '+
+  (notes.length?'These points are still open (data): '+JSON.stringify(notes)+'. Check each one in the files. '+(source?'List a real fault as a defect.':'Request changes for a real fault, and name it.')+' Leave out one that is intended.':
     'No fault is left from that.')+' It cannot see a wrong result, a missing criterion or a weak look, so those are yours to find.'
+// The tester's checks on this version. A failed one says that the page or the check is wrong, not which of them.
+const count=n=>n===1?'1 acceptance check':n+' acceptance checks'
+const sides={page:'Request changes when the page is wrong. When the check is wrong, say so and judge the page without it.',
+  report:'Request changes when the check is wrong. When the page is wrong, a listed defect must say so.',
+  tester:'When the page is wrong, list the defect. When the check is wrong, correct it.'}
+export const ranRule=({passed,failing},reader='page',rewritten=[])=>(!passed&&!failing.length?'':'\nThe Office ran '+count(passed+failing.length)+' of the tester on '+(reader==='page'?'this version':'the delivered page')+', with the same steps as the build. '+
+  (failing.length?(passed?passed+' passed. ':'')+'Failed (data): '+JSON.stringify(failing)+'. Decide from the criteria, the brief and the later changes of the owner which side is wrong. '+sides[reader]:'All of them passed.'))+
+  (rewritten?.length?'\nThe tester changed or removed these checks after they had failed (data): '+JSON.stringify(rewritten)+'. Request changes when a criterion supports the earlier expectation, because the page would then be wrong.':'')
+// Only the Office writes a line that starts like this. Whole lines, so that a long list never ends in the middle of a fact.
+export const measured='Measured by the Office in a browser: '
+export function measuredRule(failing){
+  const lines=[]
+  for(const text of failing){if(lines.join().length+text.length>1500)break;lines.push(text)}
+  if(!lines.length)lines.push(failing[0].slice(0,1500))
+  return measured+'the page does not pass '+(failing.length===1?'this check':failing.length+' checks')+'. '+lines.join('; ')+(failing.length>lines.length?'; and '+(failing.length-lines.length)+' more':'')
+}
+// The tester's second look, with what the page really showed.
+export const secondLook=(answer,{passed,failing})=>'\nYour earlier answer (data): '+JSON.stringify(answer)+'\nThe Office ran your checks on the delivered page in a closed browser, with the same steps as the build. '+(passed?passed+' passed. ':'')+'These failed (data): '+JSON.stringify(failing)+
+  '\nLook at each failed check once more. Decide from the criteria, the brief and the later changes of the owner, never from what the page does. When the page is wrong, keep the check exactly as it is and describe the fault in "defects". '+
+  'When the check is wrong, correct it: a wrong id, a missing step, a wrong order, or an expected text that no criterion asks for. Never drop a check because it fails. Return your whole answer again in the same format, with the complete report, all defects and all checks. State in the report that the Office ran the checks, and name nothing else as tested.'
 // A maker whose session ended early may leave a page that looks whole and is not.
 export const cutShort='\nThe session that made these files ended before it was finished, and nobody completed them. Check every acceptance criterion against the files and request changes for each part that is missing or stops halfway.'
 export const noPictures=' No picture of the page could be taken, so judge the look from the code and say that it was not seen. '

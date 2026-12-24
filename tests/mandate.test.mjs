@@ -10,6 +10,7 @@ import {syncBuiltinESMExports} from 'node:module'
 import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
 import {checksKey,dropped} from '../apps/api/src/acceptance.mjs'
+import {checkId} from '../apps/api/src/checks.mjs'
 import {parseFiles} from '../apps/api/src/artifacts.mjs'
 import {askedOf,wished} from '../apps/api/src/reviews.mjs'
 import {apart,assess,reserved,underway} from '../apps/api/src/mandate.mjs'
@@ -46,6 +47,8 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,gith
   const calls=[]
   const behavior={
     review:()=>'APPROVE\nMeets the criterion',
+    // Without a browser on this computer nothing is known about a check.
+    trial:()=>({}),
     draft:role=>doc(role),
     fix:(input,role)=>({summary:'Revised',files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nRevised'}]})
   }
@@ -58,7 +61,7 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,gith
     return {type:'result',subtype:'success',is_error:false,result:typeof value==='string'?value:JSON.stringify(value)}
   }
   const {buildApi}=await load('apps/api/src/server.mjs')
-  const open=()=>buildApi({token,executeClaude,readBuild,githubTools,mandateOptions:{interval:10,...options}})
+  const open=()=>buildApi({token,executeClaude,readBuild,githubTools,mandateOptions:{interval:10,...options},workshop:{browser:()=>'/browser',trial:async input=>behavior.trial(input)}})
   api=open()
   const url='/v1/worker/lunch'
   const get=async(id='lunch')=>(await api.inject({method:'GET',url:'/v1/worker/'+id,headers})).json()
@@ -711,7 +714,7 @@ test('automatic upload builds each code revision, returns a failed build and acc
   assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
   assert.equal(uploads.length,2)
   assert.equal(uploads[0].slug,'example/team-lunch')
-  assert.deepEqual(Object.keys(uploads[0].files).sort(),['.github/workflows/delivery-check.yml','ci/acceptance.json','ci/verify.mjs','web/page.html'])
+  assert.deepEqual(Object.keys(uploads[0].files).sort(),['.github/workflows/delivery-check.yml','ci/acceptance.json','ci/steps.mjs','ci/verify.mjs','web/page.html'])
   assert.match(uploads[1].files['web/page.html'],/Lunch 2/)
   assert.match(calls.find(c=>c.kind==='fix'&&c.role==='frontend-developer').input,/Scrolls sideways/)
   assert.equal(flow.board().projects[0].repo,'https://github.com/example/team-lunch')
@@ -1284,6 +1287,79 @@ test('the approved acceptance checks run on the page, and a failed one goes back
   assert.equal(task('T001').ci.resolvedCode,'acceptance')
   const last=end.mandate.log.filter(e=>e.kind==='built').at(-1)
   assert.deepEqual([last.reason,last.tests],['passed',1])
+})
+
+// Stands in for the browser. The page of these tests shows the sum that its own comment names.
+const shown=text=>({files,checks})=>Object.fromEntries(checks.map(c=>{
+  const sum=text(files.find(f=>f.path===c.page).content),at=c.steps.findIndex(s=>s.do==='shows'&&s.text!==sum)
+  return [checkId(c),at<0?{}:{step:at+1,sees:'text',text:sum}]
+}))
+const right=content=>content.includes('<!-- 1 -->')?'5':'4'
+
+test('a check that fails on this computer is looked at again, then sent to the developer with what the page showed',async t=>{
+  const {start,until,behavior,calls}=await fixture(t,flowRows)
+  let version=1
+  behavior.trial=shown(right)
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check('4')]):report([])
+  behavior.fix=(_,role)=>role==='frontend-developer'?form(++version):role==='qa-engineer'?checked([check('4')],++version):report([],++version)
+  await start()
+  const tester=calls=>calls.filter(c=>c.role==='qa-engineer'&&c.kind!=='review'&&!c.input.includes('First line exactly'))
+  let state=await until(()=>calls.some(c=>c.kind==='review'&&c.input.includes('Recorded browser checks')))
+  // The same tester answers twice, and the second time with the value that the page really showed.
+  const [first,again]=tester(calls)
+  assert.doesNotMatch(first.input,/The Office ran your checks/)
+  assert.ok(again.input.startsWith(first.input))
+  assert.match(again.input,/Your earlier answer \(data\): \{"summary":"Report"/)
+  assert.match(again.input,/These failed \(data\): \["web\/page\.html \(Adds the lunch prices\): type \\"2\\" into #n, then #sum must show \\"4\\", but it shows \\"5\\""\]/)
+  assert.match(again.input,/never from what the page does/)
+  // The reviewer of the report starts from the same fact.
+  assert.match(calls.find(c=>c.kind==='review'&&c.input.includes('Recorded browser checks')).input,/The Office ran 1 acceptance check of the tester on the delivered page.*Failed \(data\).*Request changes when the check is wrong/)
+  state=await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active')
+  const fix=calls.find(c=>c.kind==='fix'&&c.role==='frontend-developer')
+  assert.match(fix.input,/Measured by the Office in a browser: the page does not pass this check\. web\/page\.html \(Adds the lunch prices\).*but it shows/)
+  // The corrected page is tested again. This time every check passes, so one request is enough.
+  assert.equal(tester(calls).length,3)
+  const page=state.items.find(e=>e.id==='T001'),qa=state.items.find(e=>e.id==='T002')
+  assert.deepEqual([page.proof,qa.checks,qa.defects],[[{page:'web/page.html',about:'Adds the lunch prices',steps:check('4').steps,ran:true}],[{...check('4'),ran:true}],[]])
+  assert.equal(page.ran,undefined)
+  assert.equal(state.mandate.used,calls.length)
+})
+
+test('a wrong check is corrected before anyone acts on it, and the reviewer learns that it changed',async t=>{
+  const {start,until,behavior,calls}=await fixture(t,flowRows)
+  behavior.trial=shown(()=>'4')
+  behavior.draft=role=>role==='frontend-developer'?form(1):role==='qa-engineer'?checked([check(calls.at(-1).input.includes('The Office ran your checks')?'4':'5')]):report([])
+  await start()
+  const state=await until(s=>s.mandate.phase==='owner'||s.mandate.state!=='active')
+  assert.equal(calls.filter(c=>c.kind==='fix').length,0)
+  assert.equal(calls.filter(c=>c.role==='qa-engineer'&&c.kind==='draft').length,2)
+  assert.deepEqual(state.items.find(e=>e.id==='T002').checks,[{...check('4'),ran:true}])
+  const read=calls.find(c=>c.kind==='review'&&c.input.includes('Recorded browser checks')).input
+  assert.match(read,/The Office ran 1 acceptance check of the tester on the delivered page, with the same steps as the build\. All of them passed\./)
+  assert.match(read,/changed or removed these checks after they had failed \(data\): \["web\/page\.html.*must show \\"5\\", but it shows \\"4\\""\]/)
+})
+
+test('a second answer that is broken or drops its checks never replaces the first, and the limit is kept',async t=>{
+  for(const second of ['No answer',{...report([],2),checks:[]}]){
+    const {start,until,behavior,calls}=await fixture(t,flowRows)
+    behavior.trial=shown(()=>'5')
+    behavior.draft=role=>role==='frontend-developer'?form(1):role!=='qa-engineer'?report([]):calls.at(-1).input.includes('The Office ran your checks')?second:checked([check('4')])
+    behavior.fix=()=>new Promise(()=>{})
+    await start()
+    const state=await until(()=>calls.some(c=>c.kind==='fix'))
+    const qa=state.items.find(e=>e.id==='T002')
+    assert.deepEqual([qa.checks.map(c=>[c.steps[1].text,c.ran,c.step,c.sees,c.text]),qa.defects.length],[[['4',false,2,'text','5']],1])
+    assert.equal(calls.filter(c=>c.role==='qa-engineer'&&c.kind==='draft').length,2)
+  }
+  // Page, its review and the test use up the limit, so the tester is not asked again. The defect is still recorded.
+  const {start,until,behavior,calls}=await fixture(t,flowRows)
+  behavior.trial=shown(()=>'5')
+  behavior.draft=role=>role==='frontend-developer'?form(1):checked([check('4')])
+  await start({requests:3})
+  const state=await until(s=>!s.occupied&&s.mandate.state!=='active'||s.mandate.phase==='owner')
+  assert.deepEqual(calls.map(c=>[c.kind,c.role]).filter(([kind])=>kind==='draft'),[['draft','frontend-developer'],['draft','qa-engineer']])
+  assert.equal(state.mandate.used,3)
+  assert.match(state.items.find(e=>e.id==='T002').defects[0].text,/^Measured by the Office/)
 })
 
 test('a check that is wrong itself is corrected by the tester when the owner says so',async t=>{
