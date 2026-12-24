@@ -67,7 +67,7 @@ const measure=`(()=>{
 // Small points that a visitor feels and a busy maker forgets. They are hints for the next round, not failures.
 const inspect=`(()=>{
   const name=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:e.classList[0]?'.'+e.classList[0]:'')
-  const has=q=>!!document.head.querySelector(q),out={missing:[],tiny:[],tight:[],pale:[]}
+  const has=q=>!!document.head.querySelector(q),out={missing:[],tiny:[],tight:[],pale:[],cut:[]}
   if(!document.title.trim())out.missing.push('a title')
   if(!has('meta[name=description][content]:not([content=""])'))out.missing.push('a description')
   if(!has('link[rel~=icon]'))out.missing.push('a favicon')
@@ -79,6 +79,22 @@ const inspect=`(()=>{
   // Only a plain ground is measured. A picture, a gradient or a see-through layer needs an eye.
   const ground=e=>{for(;e;e=e.parentElement){const s=getComputedStyle(e);if(s.backgroundImage!=='none'||s.position==='absolute'||s.position==='fixed'||+s.opacity<1)return;const c=rgba(s.backgroundColor);if(c[3]===255)return c;if(c[3])return}return [255,255,255]}
   const seen=(list,e)=>{const n=name(e);if(list.length<4&&!list.some(x=>x.startsWith(n+' ')))list.push(n+' ');return list.at(-1)?.startsWith(n+' ')}
+  // A mask for a line reveal often cuts the tails of letters such as g and y. Only text on one line is measured.
+  const sliced=(e,s)=>{
+    let box=e
+    for(let i=0;box&&i<3&&!/hidden|clip/.test(getComputedStyle(box).overflowY);i++)box=box.parentElement
+    if(!box||box===document.body||!/hidden|clip/.test(getComputedStyle(box).overflowY))return false
+    const edge=box.getBoundingClientRect().bottom
+    board.font=[s.fontStyle,s.fontWeight,s.fontSize,s.fontFamily].join(' ')
+    return [...e.childNodes].some(n=>{
+      if(n.nodeType!==3||!n.data.trim())return false
+      const range=document.createRange();range.selectNodeContents(n)
+      const rows=[...range.getClientRects()].filter(r=>r.width>1)
+      if(rows.length!==1||rows[0].top>=edge)return false
+      const m=board.measureText(s.textTransform==='uppercase'?n.data.trim().toUpperCase():n.data.trim())
+      return rows[0].bottom-m.fontBoundingBoxDescent+m.actualBoundingBoxDescent>edge+Math.max(1.5,parseFloat(s.fontSize)*.03)
+    })
+  }
   let left=4000
   for(const e of document.body?.querySelectorAll('*')??[]){
     if(!left--)break
@@ -89,6 +105,7 @@ const inspect=`(()=>{
     const scale=e instanceof SVGGraphicsElement?Math.abs(e.getScreenCTM()?.a??1):1,size=parseFloat(s.fontSize)*scale
     if(size<11&&seen(out.tiny,e))out.tiny[out.tiny.length-1]+=size.toFixed(1)+'px'
     if(e instanceof SVGElement)continue
+    if(size>=24&&sliced(e,s))seen(out.cut,e)
     const back=ground(e),ink=rgba(s.color)
     if(!back||ink[3]<255)continue
     const [a,b]=[light(back),light(ink)].sort((x,y)=>y-x),ratio=(a+.05)/(b+.05),big=size>=24||size>=18.6&&+s.fontWeight>=700
@@ -186,9 +203,10 @@ export async function photograph({files,pages,out,browser=findBrowser(),signal,l
       if(over>1)report(page,view.name,'the page is '+over+'px wider than the screen because of '+(wide.join(', ')||'its content'))
       for(const name of broken)report(page,view.name,'picture does not load: '+name)
       // The page may break this measurement. Its pictures matter more.
-      const {missing=[],tiny=[],tight=[],pale=[]}=await value(inspect).catch(()=>undefined)??{}
+      const {missing=[],tiny=[],tight=[],pale=[],cut=[]}=await value(inspect).catch(()=>undefined)??{}
       const hint=(rows,text)=>{if(rows.length&&polish.length<12)polish.push((page+' ('+view.name+'): '+text+rows.join(', ')).replace(/\s+/gu,' ').slice(0,240))}
       if(at===0&&!view.mobile)hint(missing,'the page has no ')
+      hint(cut.map(n=>n.trim()),'letters whose lower part is cut off by a hidden overflow: ')
       hint(tiny,'text smaller than 11 pixels: ')
       hint(tight,'controls that are hard to touch: ')
       hint(pale,'text that may be too pale on its ground: ')

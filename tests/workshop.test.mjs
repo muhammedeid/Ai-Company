@@ -294,6 +294,64 @@ test('a later round that fails keeps the complete earlier version',async t=>{
   assert.equal(state.items[0].votes.length,3)
 })
 
+test('files of a session that ended too early are finished in the next round, not thrown away',async t=>{
+  const {calls,behavior,start,rest,post,act}=await fixture(t,[['frontend-developer',[],'Portfolio site']])
+  let round=0
+  behavior.make=async(_,{cwd})=>{
+    if(++round>1)return {'index.html':'<h1 id="title">whole</h1>'}
+    writeFileSync(join(cwd,'index.html'),'<h1 id="title">half</h1>')
+    throw Error('time limit')
+  }
+  await start()
+  let state=await rest()
+  assert.equal(state.items[0].workshop,2)
+  assert.match(calls[1].input,/ended before it was finished/)
+  // The next session has no memory of the first, so it gets the task again.
+  assert.match(calls[1].input,/Portfolio site.*Shows the work/s)
+  assert.ok(!calls.slice(2).some(c=>c.input.includes('nobody completed them')))
+  // A revision that fails must not pass the old files off as corrected.
+  round=0
+  behavior.make=()=>{throw Error('offline')}
+  const {folder}=state.items[0]
+  await act({action:'revise',task:'T001',folder,note:'Larger title'})
+  state=await rest()
+  assert.equal(state.items[0].folder,folder)
+})
+
+test('reviewers are told when nobody finished the files',async t=>{
+  const {calls,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Portfolio site']])
+  let round=0
+  behavior.make=(_,{cwd})=>{if(!round++)writeFileSync(join(cwd,'index.html'),'<h1 id="title">half</h1>');throw Error('time limit')}
+  await start()
+  const state=await rest(),reviews=calls.filter(c=>c.tools&&!c.tools.includes('Write'))
+  assert.equal(state.items[0].workshop,1)
+  assert.ok(reviews.length&&reviews.every(c=>c.input.includes('nobody completed them')))
+})
+
+test('a page that needs a server to run its scripts is sent back, except where that is right',async()=>{
+  const {craft}=await import('../apps/api/src/workshop.mjs')
+  const run=async(html,{fix=false,extra=[],shared=[]}={})=>(await craft({bench:{collect:()=>({files:[{path:'index.html',content:html},...extra],problems:[]}),shared:()=>shared},
+    first:'x',fix,more:()=>false,shoot:async()=>({pictures:[],findings:[]}),ask:async()=>'Done'})).findings
+  const page='<script src="a.js" type="module"></script>',code=[{path:'a.js',content:'1'}]
+  assert.match((await run(page)).join(),/^index\.html: a script uses type="module"/)
+  assert.equal((await run('<script type=module>\nimport "./a.js"</script>')).length,1)
+  for(const quiet of [['<script defer src="a.js"></script>'],['<!-- '+page+' -->'],['<script data-type="module" src="a.js"></script>'],['<script type="module">const x="import"</script>'],[page,{fix:true}],[page,{shared:code}],[page,{extra:[{path:'package.json',content:'{}'}]}]])
+    assert.deepEqual(await run(...quiet),[])
+})
+
+test('an unfinished delivery without a second round says so',async()=>{
+  const {craft}=await import('../apps/api/src/workshop.mjs')
+  let files=[]
+  const bench={collect:()=>({files,problems:files.length?[]:['none']}),shared:()=>[]}
+  const run=more=>craft({bench,first:'x',more:()=>more,shoot:async()=>({pictures:[],findings:[]}),ask:async()=>{files=[{path:'index.html',content:'<h1>half</h1>'}];throw Error('provider')}})
+  const made=await run(false)
+  assert.match(made.findings[0],/ended before it was finished/)
+  assert.match(made.summary,/ended before its handoff/)
+  // Nothing written means that nothing can be kept.
+  files=[]
+  await assert.rejects(craft({bench,first:'x',more:()=>true,shoot:async()=>({}),ask:async()=>{throw Error('provider')}}),/provider/)
+})
+
 test('stop ends a running session and the last request is not exceeded',async t=>{
   const {calls,behavior,start,until,act}=await fixture(t,[['frontend-developer',[],'Portfolio site']])
   let aborted=false
@@ -376,6 +434,10 @@ test('the camera sees the page as a visitor does and reports what is broken',{sk
   const hints=small.polish.join('\n')
   for(const part of ['p#note 9.0px','text#stage 4.8px','button#dot 16x16','p#pale 1.9:1'])assert.ok(hints.includes(part),part+' in '+hints)
   for(const part of ['fine','onpicture','span','has no'])assert.ok(!hints.includes(part),part+' in '+hints)
+  // A mask that is too short cuts the tails of large letters. Enough room, or letters without tails, stay quiet.
+  const line=(id,text,room)=>'<h2 style="font:700 80px/1 serif;margin:20px"><span id="'+id+'" style="display:block;overflow:hidden;height:'+room+'px;white-space:nowrap">'+text+'</span></h2>'
+  const masked=(await photograph({files:[{path:'index.html',content:'<!doctype html><title>x</title>'+line('sliced','Every page',66)+line('roomy','Every page',110)+line('flat','Home',66)+line('capital','<span style="text-transform:uppercase">page</span>',66)}],pages:['index.html'],out})).polish.join('\n')
+  assert.match(masked,/cut off by a hidden overflow: span#sliced(?!.*(roomy|flat|capital))/)
   // A name that cannot be decoded once ended the whole Office.
   files.push({path:'odd.html',content:'<h1>Odd</h1><img src="100%.png"><script>window.open("/index.html");top.location="https://example.org/"</script>'})
   // A picture that belongs to the site is really shown, and a missing one is reported.

@@ -21,11 +21,11 @@ import {pagePreviews} from './page-preview.mjs'
 import {photograph,findBrowser} from './camera.mjs'
 import {proveWorkshop} from './claude.mjs'
 import {keepVersion,useVersion,versionsOf} from './versions.mjs'
-import {makers,openBench,craft,savePictures,readPictures,isPage} from './workshop.mjs'
+import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage} from './workshop.mjs'
 import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
-import {firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule} from './workshop-rules.mjs'
+import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule} from './workshop-rules.mjs'
 import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -422,7 +422,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       prompt=row.workshop==='write'?revisePrompt({owner:row.owner,parents:parts,pictures:pictures.length>0,memory:notes,approach:row.approach,
         payload:JSON.stringify({brief:ctx.brief,decisions:ctx.decisions,task:row.id,title:ctx.task.title,acceptance:ctx.acceptance}),
         findings:findings.map(v=>({from:v.role,finding:v.finding}))}):
-        reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!/^fonts\//.test(name)),pictures),parts,findings,testing,checks)+decided+notes
+        reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!/^fonts\//.test(name)),pictures),parts,findings,testing,checks)+(entry.notes?.includes(unfinished)?cutShort:'')+decided+notes
     }else{
       prompt=reviewPrompt({...row,grow},ctx.task,entry,body,refs,findings,testing,checks)+decided+notes
       ensure(prompt.length<=48000,'limit')

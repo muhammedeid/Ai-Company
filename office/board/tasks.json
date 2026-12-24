@@ -839,6 +839,15 @@
       "after": [],
       "status": "done",
       "result": "Shipped in f97b98d. 469 tests passed; independent review findings fixed and the cache test proven to fail on a size-only check. Speed on Windows not measured yet."
+    },
+    {
+      "id": "T051",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Keep workshop files when a session ends before its handoff",
+      "after": [],
+      "status": "done",
+      "result": "Files of a cut first session are finished in the next round and reviewers are warned if not. Cut letters and disk-blocked module scripts are reported; rules ask for classic scripts. 473 tests pass, independent review approved."
     }
   ]
 }

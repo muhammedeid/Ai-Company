@@ -109,16 +109,31 @@ export function openBench(id,task,sensitive,material='',examples=[]){
   }
 }
 
+export const unfinished='The session that wrote these files ended before it was finished. Compare them with the task, complete what is missing or broken, then write the handoff.'
+// The camera serves the files, but the owner opens them from a folder, where Chrome refuses modules.
+const modular=/<script\b(?=[^<>]*\stype\s*=\s*["']?module\b)(?:[^<>]*\ssrc\s*=|[^<>]*>\s*import\b)/i
+function fromDisk(files,shared){
+  if(files.some(f=>f.path==='package.json')||shared.some(f=>f.path==='package.json'||/\.m?js$/i.test(f.path)))return []
+  return files.filter(f=>isPage(f.path)&&modular.test(f.content.replace(/<!--[^]*?(?:-->|$)/g,''))).slice(0,3).map(f=>f.path+': a script uses type="module", so it does not run when the page is opened from disk. Load classic scripts with defer, in the order they need.')
+}
 // Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request.
 // A correction is finished when its findings are solved, so it gets no extra round to improve the rest.
 export async function craft({bench,first,ask,shoot,more,fix=false,step=()=>{}}){
+  // Files that were here before belong to an earlier delivery, so they never count as new work.
+  const blank=!bench.collect().files.length
   let prompt=first,looked=false,best
   for(let round=1;;round++){
     step({round,act:'build'})
-    let text
+    let text,cut=false
     try{text=await ask(prompt)}
-    // A later round that fails never loses a version that was already complete.
-    catch(error){if(best&&['provider','program'].includes(error.message))break;throw error}
+    catch(error){
+      // A later round that fails never loses a version that was already complete.
+      if(best&&['provider','program','cooldown'].includes(error.message))break
+      // A first session can reach its time limit after most files are written. The next round finishes them.
+      cut=round===1&&blank&&error.message==='provider'&&bench.collect().files.length>0
+      if(!cut)throw error
+      text='The session ended before its handoff. The files that it wrote were kept.'
+    }
     const {files,problems}=bench.collect(),pages=pagesOf(files)
     const added=wantedFonts(files).filter(name=>!bench.shared().some(f=>f.path===name)).map(path=>({path,content:readFont(path)}))
     let view={pictures:[],findings:[]}
@@ -126,11 +141,14 @@ export async function craft({bench,first,ask,shoot,more,fix=false,step=()=>{}}){
       step({round,act:'look'})
       view=await shoot([...bench.shared(),...files,...added],pages)
     }
+    // A small correction of an older page is not the moment to change how its scripts load.
+    view={...view,findings:[...(cut?[unfinished]:[]),...(fix||problems.length?[]:fromDisk(files,bench.shared())),...view.findings]}
     if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:view.findings,rounds:round}
     const see=view.pictures.length>0&&!looked&&!fix
     if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!see)break
     looked||=see
-    prompt=again({problems:[...problems,...view.findings],pictures:view.pictures,polish:view.polish,fix})
+    // Every session starts without a memory. One that finishes the first build needs the whole task again.
+    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],pictures:view.pictures,polish:view.polish,fix})
   }
   ensure(best,'files')
   return best

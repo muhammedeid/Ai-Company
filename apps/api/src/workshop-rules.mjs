@@ -9,7 +9,7 @@ const common=[
   'Meet every acceptance criterion exactly. The criteria are the minimum, not the goal.'
 ]
 const page=[
-  'Pages must open directly from these files in a browser: plain HTML, CSS and JavaScript modules with relative paths, no build step, no packages, no CDN and nothing from the internet.',
+  'Pages must open directly from these files in a browser: plain HTML, CSS and classic JavaScript files with relative paths, loaded with <script src defer> and never with type="module", because Chrome refuses modules in a page opened from disk; no build step, no packages, no CDN and nothing from the internet.',
   'Give every input, button, result and message its own id, and keep existing ids in later revisions. Acceptance checks use them, and a check expects a result within three seconds.',
   'Fonts: link the ones you want by these paths. The Office adds the files, so do not create them. Any other font falls back to the system.\n'+fontList
 ]
@@ -80,4 +80,6 @@ export const exampleRule=examples=>examples.map(e=>'- reference/'+e.place+'/ ('+
 export const seeFiles=(names,pictures)=>'The files are in the current folder. Read all of them before you answer: '+names.join(', ')+'. The Office adds the files under fonts/ itself, so a missing font file is not a finding.'+
   (pictures.length?'\nPictures of the page as a visitor sees it:\n'+list(pictures):'')
 export const lookRule=' Open every picture with the Read tool first. Judge what a visitor sees, as a design lead who signs off work for a paying client. Request changes when the page looks generic, unfinished, cheap or so safe that nobody would remember it, ignores the approved direction, or has weak hierarchy, poor type, crowded or empty areas, cut or overlapping parts, unreadable text, a phone layout that is only squeezed, or motion that is missing where the brief asks for it. Name the three changes that would raise it most, with the picture that shows each, in under 900 characters. Approve work that you would show to the client. Personal taste alone is not a reason. '
+// A maker whose session ended early may leave a page that looks whole and is not.
+export const cutShort='\nThe session that made these files ended before it was finished, and nobody completed them. Check every acceptance criterion against the files and request changes for each part that is missing or stops halfway.'
 export const noPictures=' No picture of the page could be taken, so judge the look from the code and say that it was not seen. '
