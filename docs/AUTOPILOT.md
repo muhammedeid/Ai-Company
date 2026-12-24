@@ -168,7 +168,14 @@ least two faults were found later. It gets that work again when these results ar
   they accepted. Later work that the owner accepted on top of it blocks the change.
 - The owner can ask for a change to unaccepted work at any time, also while the team is paused
   or before a review. The project page lists that work under "Not accepted yet". The change comes
-  first when the team continues.
+  first when the team continues, also when the build of that version failed for any reason.
+- An answer of the owner waits only while a request of the same project is running. It is kept and
+  then used, even if the team is paused, another project is working or the Office was closed in
+  between. A change that arrives while a new version is being written applies to that version, and
+  nobody reviews it before the change is made. Two changes for one version are both kept. When the
+  Office cannot take an answer, the reason appears beside the button and the text stays.
+- An Office that stopped suddenly puts its own records right when the project is opened. Finished
+  work is kept and not paid for again. A request that was cut off is repeated only when the owner says so.
 - What the owner asks for in a change goes to every later review and correction of that task,
   and to the later tasks and testers that read it, up to the last four changes of each task. Where it
   conflicts with the older criteria or a colleague's finding, the owner's latest change wins.

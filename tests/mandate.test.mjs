@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
-import {cpSync,mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import fs,{cpSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
 import {hostname} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -17,7 +17,7 @@ import {apart,assess,reserved,underway} from '../apps/api/src/mandate.mjs'
 const doc=(role)=>({summary:'Draft from '+role,files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nVersion 1'}]})
 const plain=[['business-analyst',[]],['ui-ux-designer',['T001']],['technical-writer',['T002']]]
 
-async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,githubTools,options={},together=2}={}){
+async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,githubTools,options={},together=2,dinner=[]}={}){
   const root=mkdtempSync(path('mandate-'))
   const env={...process.env}
   let api
@@ -31,7 +31,9 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,gith
   mkdirSync(join(root,'office/board'))
   const tasks=rows.map(([owner,after,title,maker],i)=>({...(maker?{maker}:{}),id:'T00'+(i+1),project:'lunch',owner,title:title??'Lunch part '+(i+1),status:'todo',after,
     route:'claude-standard',modelId:'sonnet',acceptance:'Covers the lunch list',rationale:'Testing'}))
-  writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[{id:'lunch',brief,...(repo?{repo}:{})}],tasks}))
+  // A second project of the same Office.
+  dinner.forEach(([owner,after,title],i)=>tasks.push({id:'T05'+i,project:'dinner',owner,title,status:'todo',after,route:'claude-standard',modelId:'sonnet',acceptance:'Covers the dinner list',rationale:'Testing'}))
+  writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[{id:'lunch',brief,...(repo?{repo}:{})},...(dinner.length?[{id:'dinner',brief:'Team dinner list'}]:[])],tasks}))
   const load=file=>import(pathToFileURL(join(root,file)).href)
   const flow=await load('scripts/workflow.mjs')
   flow.initializeWorkspace()
@@ -59,8 +61,8 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,gith
   const open=()=>buildApi({token,executeClaude,readBuild,githubTools,mandateOptions:{interval:10,...options}})
   api=open()
   const url='/v1/worker/lunch'
-  const get=async()=>(await api.inject({method:'GET',url,headers})).json()
-  const post=(route,payload)=>api.inject({method:'POST',url:url+route,headers,payload})
+  const get=async(id='lunch')=>(await api.inject({method:'GET',url:'/v1/worker/'+id,headers})).json()
+  const post=(route,payload,id='lunch')=>api.inject({method:'POST',url:'/v1/worker/'+id+route,headers,payload})
   const act=payload=>post('/mandate',payload)
   const start=async(extra={})=>act({action:'start',requests:30,antigravity:false,opus:false,scope:(await get()).mandate.offer.scope,consent:true,...extra})
   const until=async(ok,label='state')=>{
@@ -72,7 +74,7 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,gith
   const connect=mode=>api.inject({method:'POST',url:'/v1/github',headers,payload:{mode}})
   return {connect,root,flow,calls,behavior,get,post,act,start,until,rest,url,headers,page:url=>api.page(url),
     task:id=>flow.board().tasks.find(t=>t.id===id),
-    reopen:async()=>{await api.close();api=open()}}
+    reopen:async between=>{await api.close();await between?.();api=open()}}
 }
 
 test('one approval carries ordinary documents from draft to independent review and acceptance',async t=>{
@@ -843,6 +845,73 @@ test('going back to a version that was uploaded before asks for the upload again
   assert.deepEqual(state.mandate.asks.map(a=>a.kind),['sensitive'])
 })
 
+test('going back to an earlier version is done completely or not at all',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,until,act,behavior,connect,get,root,task,reopen,calls}=await fixture(t,[['frontend-developer',[],'Lunch login permissions page']],tools)
+  let version=1
+  behavior.draft=()=>page(1)
+  behavior.fix=()=>page(++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  // Both versions were uploaded and built, each with its own approval.
+  const built=async n=>{
+    const {folder}=(await until(s=>s.mandate.phase==='owner'&&s.items[0].ci!=='passed')).items[0]
+    await act({action:'publish',task:'T001',folder,checks:''})
+    await until(s=>uploads.length===n&&s.mandate.phase==='owner'&&s.items[0].ci==='passed')
+    return folder
+  }
+  const first=await built(1)
+  await act({action:'revise',task:'T001',folder:first,note:'Make the title larger'})
+  const second=await built(2),sent=calls.length
+  await act({action:'stop'})
+  const journal=join(root,'office/memory/private/worker-lunch.json'),places=['office/board','office/memory/private']
+  const files=()=>places.flatMap(dir=>readdirSync(join(root,dir),{withFileTypes:true}).filter(e=>e.isFile()).map(e=>[dir+'/'+e.name,readFileSync(join(root,dir,e.name),'utf8')]))
+  const back=()=>act({action:'restore',task:'T001',folder:second,version:first})
+  const watch=use=>{
+    const replace=fs.renameSync
+    t.mock.method(fs,'renameSync',(from,to)=>{use(String(to));replace(from,to)})
+    syncBuiltinESMExports()
+  }
+  const calm=()=>{t.mock.restoreAll();syncBuiltinESMExports()}
+  t.after(calm)
+  // The board cannot be written. The owner reads a refusal, so a later look does not go back after all.
+  watch(to=>{if(/[\\/]board\.json$/.test(to))throw Error('disk')})
+  assert.equal((await back()).statusCode,500)
+  calm()
+  assert.deepEqual([(await get()).items[0].folder,task('T001').reason,'saving' in JSON.parse(readFileSync(journal,'utf8'))],[second,'Review '+second,false])
+  // A stop between two saves: afterwards the board and the record name the same version, whichever one it is.
+  const moments=[]
+  watch(to=>{if(to.startsWith(root))moments.push(files())})
+  assert.equal((await back()).statusCode,200)
+  calm()
+  const found=new Set()
+  for(const moment of moments){
+    await reopen(()=>{for(const [name,content] of moment)writeFileSync(join(root,name),content)})
+    const {items:[{folder}],mandate}=await get()
+    found.add(folder)
+    assert.equal(task('T001').reason,'Review '+folder)
+    await act({action:'resume',scope:mandate.offer.scope})
+    const {asks}=(await until(s=>s.mandate.phase==='owner')).mandate
+    // The old approval and the old build never count for the version that came back.
+    assert.deepEqual([asks.map(a=>a.kind),uploads.length,calls.length],[[folder===first?'publish':'sensitive'],2,sent])
+    await act({action:'stop'})
+  }
+  assert.deepEqual([moments.length>=4,[...found].sort()],[true,[first,second].sort()])
+})
+
+test('work that was saved before a stop never replaces a version that came after it',async t=>{
+  const {start,until,behavior,get,root,task,reopen,act}=await fixture(t,[['technical-writer',[],'Lunch guide']])
+  behavior.draft=()=>doc('writer')
+  await start({requests:1})
+  await until(s=>s.mandate.state==='paused'&&!s.occupied)
+  const journal=join(root,'office/memory/private/worker-lunch.json'),record=JSON.parse(readFileSync(journal,'utf8')),[entry]=record.items
+  // The leftover names a version that the board no longer knows.
+  await reopen(()=>writeFileSync(journal,JSON.stringify({...record,saving:{from:'projects/lunch/generated/T001-older',entry:{...entry,folder:'projects/lunch/generated/T001-old'}}})))
+  assert.deepEqual([(await get()).items[0].folder,task('T001').reason,'saving' in JSON.parse(readFileSync(journal,'utf8'))],[entry.folder,'Review '+entry.folder,false])
+  await act({action:'extend',requests:1})
+  assert.equal((await until(s=>s.mandate.state==='finished')).items[0].folder,entry.folder)
+})
+
 test('the owner change stays above the older criteria in every later review and correction',async t=>{
   const {start,rest,act,calls,behavior,get}=await fixture(t,[['security-engineer',[],'Publishing guide']])
   await start()
@@ -899,10 +968,196 @@ test('a change that the owner asks for while the team is paused comes before any
   // Nothing is sent before the owner adds requests, and the request is on record.
   assert.deepEqual([state.mandate.state,calls.length],['paused',1])
   assert.deepEqual(state.items[0].votes.map(v=>[v.role,v.verdict,v.finding]),[['owner','changes','Describe Cloudflare']])
+  // A second change for the same version adds to the first one. The same words are not written twice.
+  for(const note of ['Name the branch','Describe Cloudflare'])assert.equal((await act({action:'revise',task:'T001',folder,note})).statusCode,200)
+  assert.deepEqual((await rest()).items[0].votes.map(v=>v.finding),['Describe Cloudflare\nName the branch'])
   await act({action:'extend',requests:2})
   await until(s=>s.items[0].folder!==folder&&s.items[0].votes.some(v=>v.verdict==='approve'))
   assert.deepEqual(calls.map(c=>c.kind),['draft','fix','review'])
+  assert.match(calls[1].input,/"finding":"Describe Cloudflare\\nName the branch"/)
   for(const {input} of calls.slice(1))assert.match(input,/Changes that the owner asked for[^\n]*Describe Cloudflare/)
+})
+
+test('a change that the owner asks for is carried out after a build that used all its attempts, or that failed for another reason',async t=>{
+  for(const [code,owner,builds,kind] of [['page-overflow','frontend-developer',3,'stuck'],['build-infrastructure','devops-engineer',1,'build']])await t.test(code,async t=>{
+    const {uploads,...tools}=hub(n=>n<=builds?{status:'failed',failure:{code,owner,finding:'Finding of the build'}}:{status:'passed',failure:null})
+    const {start,until,act,behavior,calls,connect,get}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+    let version=1
+    behavior.draft=()=>page(1)
+    behavior.fix=()=>page(++version)
+    await connect('auto')
+    await start({github:'auto',repo:'lunch'})
+    let state=await until(s=>s.mandate.phase==='owner')
+    // A fault outside the code also gets a task of its own, which waits for the owner too.
+    assert.deepEqual([state.mandate.asks.filter(a=>a.task==='T001').map(a=>a.kind),uploads.length],[[kind],builds])
+    const before=calls.length,{folder}=state.items[0]
+    assert.equal((await act({action:'revise',task:'T001',folder,note:'Use a table for the prices'})).statusCode,200)
+    state=await until(s=>s.items[0].folder!==folder&&s.mandate.phase!=='working'||s.mandate.state==='finished','the change')
+    // The change comes first. The new version is then built like any other.
+    assert.equal(calls[before].kind,'fix')
+    assert.match(calls[before].input,/Use a table for the prices/)
+    assert.equal(calls[before].input.includes('Finding of the build'),kind==='stuck')
+    await until(s=>s.items[0].ci==='passed','a passed build')
+    assert.equal(uploads.length,builds+1)
+    assert.ok(((await get()).items[0].ciAttempts??0)<=1)
+  })
+})
+
+test('a change that arrives while the same task is reviewed or corrected still reaches the next version',async t=>{
+  for(const during of ['review','fix'])await t.test(during,async t=>{
+    const {start,until,act,behavior,calls,get}=await fixture(t,[['technical-writer',[],'Lunch guide']])
+    let release,version=1
+    const gate=()=>new Promise(go=>{release=go})
+    behavior.draft=()=>doc('writer')
+    behavior.review=async()=>{if(during==='review'&&version===1)await gate();return version===1&&during==='fix'?'CHANGES_REQUESTED\nMissing prices':'APPROVE\nFine'}
+    behavior.fix=async()=>{if(during==='fix'&&version===1)await gate();return {summary:'Revised',files:[{path:'docs/writer.md',content:'# Guide\n\nVersion '+(++version)}]}}
+    await start()
+    let state=await until(s=>release&&s.queue.some(row=>row.live))
+    const {folder}=state.items[0]
+    assert.equal((await act({action:'revise',task:'T001',folder,note:'Name the kitchen'})).statusCode,200)
+    // A second one before the first is used joins it. Too much text for one correction is refused, and nothing is lost.
+    assert.equal((await act({action:'revise',task:'T001',folder,note:'Show the prices'})).statusCode,200)
+    for(const n of [1,2,3,4,5])await act({action:'revise',task:'T001',folder,note:n+'x'.repeat(498)})
+    assert.equal((await act({action:'revise',task:'T001',folder,note:'y'.repeat(100)})).statusCode,400)
+    release()
+    state=await until(s=>s.mandate.state==='finished')
+    // Nobody reviews the version that was finished meanwhile. It is changed once more first.
+    assert.deepEqual(calls.map(c=>c.kind),['draft','review',...(during==='fix'?['fix']:[]),'fix','review'])
+    assert.match(calls.filter(c=>c.kind==='fix').at(-1).input,/"finding":"Name the kitchen\\nShow the prices\\n1x+\\n2x+\\n3x+\\n4x+\\n5x+"/)
+    assert.equal((await get()).mandate.log.some(e=>e.kind==='dropped'),false)
+  })
+})
+
+test('a manual correction starts with the change that the owner wrote',async t=>{
+  const {start,until,act,behavior,calls,post}=await fixture(t,[['frontend-developer',[],'Lunch page']])
+  let version=1
+  behavior.draft=()=>page(1)
+  behavior.fix=()=>page(++version)
+  await start()
+  let state=await until(s=>s.mandate.phase==='owner')
+  const {folder}=state.items[0]
+  await act({action:'stop'})
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'Use a table for the prices'})).statusCode,200)
+  // The owner goes on without the orchestrator, with the controls below it.
+  calls.length=0
+  const {ticket,queue}=(await post('/preview',{model:'review',rework:true,focus:'T001',claudeLimit:3})).json()
+  assert.deepEqual(queue.map(row=>[row.owner,row.fix]),[['frontend-developer',true],['code-reviewer',false],['qa-engineer',false]])
+  assert.equal((await post('/start',{ticket,consent:true})).statusCode,202)
+  state=await until(s=>!s.occupied&&s.items[0].folder!==folder)
+  assert.deepEqual(calls.map(c=>c.kind),['fix','review','review'])
+  // The reviewers of the new version know what the owner asked for.
+  for(const {input} of calls)assert.match(input,/Use a table for the prices/)
+  assert.deepEqual([state.mandate.state,state.items[0].votes.map(v=>[v.role,v.verdict])],['paused',[['code-reviewer','approve'],['qa-engineer','approve']]])
+})
+
+test('a failed check that the tester still corrects is not sent along with the change of the owner',()=>{
+  const list=text=>[(({task,...c})=>c)(check(text))]
+  const lunch={id:'T001',owner:'frontend-developer',title:'Lunch page',acceptance:'x',after:[],status:'waiting',reason:'Review p',ci:{checks:checksKey(list('5')),action:'rework'}}
+  const qa={id:'T002',owner:'qa-engineer',title:'Test the page',acceptance:'x',after:['T001'],status:'waiting',reason:'Review q'}
+  const run=(checks,votes)=>assess({tasks:[lunch,qa],brief:'Lunch',tries:{},known:{},retries:2,hub:{mode:'auto',published:{p:'1'},approved:{}},items:[
+    {id:'T001',folder:'p',files:['web/page.html'],required:['code-reviewer'],ci:'failed',ciCode:'acceptance',ciAttempts:2,votes:[{role:'code-reviewer',verdict:'approve'},{role:'owner',verdict:'changes'}]},
+    {id:'T002',folder:'q',files:['docs/qa.md'],defects:[],required:['code-reviewer'],votes,checks}]}).moves.filter(m=>m.task==='T001')
+  assert.deepEqual(run([check('5')],[{role:'code-reviewer',verdict:'approve'}]).map(m=>[m.action,m.from,m.disputed]),[['revise',['owner'],undefined]])
+  // The tester corrects its list, or already did. Its old result says nothing about the page.
+  for(const votes of [[{role:'owner',verdict:'changes'}],[{role:'code-reviewer',verdict:'approve'}]])
+    assert.deepEqual(run([check('4')],votes).map(m=>[m.action,m.from,m.disputed]),[['revise',['owner'],true]])
+})
+
+test('an answer never waits for another project, and a paused team takes it without sending a request',async t=>{
+  const {start,until,act,behavior,calls,get,post,root,reopen}=await fixture(t,[['frontend-developer',[],'Lunch login page'],['technical-writer',[],'Lunch guide']],{together:1,dinner:[['technical-writer',[],'Dinner guide']]})
+  let release
+  const gate=()=>new Promise(go=>{release=go})
+  behavior.draft=async role=>{if(role==='technical-writer')await gate();return doc(role)}
+  // The page waits for the owner while the guide is written.
+  await start()
+  let state=await until(s=>s.mandate.asks.length===1&&s.queue.some(row=>row.live))
+  const {folder}=state.items.find(e=>e.id==='T001'),count=calls.length
+  assert.equal((await act({action:'stop'})).statusCode,200)
+  state=await get()
+  assert.deepEqual([state.mandate.state,state.mandate.closing],['paused',true])
+  // The last request is still closing. The answer is kept and says so.
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'Bigger buttons'})).statusCode,200)
+  assert.deepEqual((await get()).mandate.answers,[{task:'T001',action:'revise'}])
+  release()
+  state=await until(s=>!s.occupied&&!s.mandate.answers.length,'the answer')
+  const wish=s=>s.items.find(e=>e.id==='T001').votes.find(v=>v.role==='owner').finding.split('\n')
+  assert.deepEqual([state.mandate.state,state.mandate.closing,wish(state),calls.length],['paused',false,['Bigger buttons'],count])
+  // The Office closed before it could use an answer. Opening the project is enough, and still nothing is sent.
+  const file=join(root,'office/memory/private/mandate-lunch.json')
+  await reopen(()=>writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file,'utf8')),answers:[{action:'revise',task:'T001',folder,note:'Round corners'}]})))
+  state=await until(s=>!s.mandate.answers.length,'the kept answer')
+  assert.deepEqual([state.mandate.state,wish(state),calls.length],['paused',['Bigger buttons','Round corners'],count])
+  // Another project now holds the Office. This answer does not wait for it.
+  const scope=(await get('dinner')).mandate.offer.scope
+  assert.equal((await post('/mandate',{action:'start',requests:5,antigravity:false,opus:false,scope,consent:true},'dinner')).statusCode,200)
+  for(let i=0;i<200&&!(await get('dinner')).queue.some(row=>row.live);i++)await delay(10)
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'A table for the prices'})).statusCode,200)
+  state=await get()
+  assert.deepEqual([state.occupied,state.mandate.answers,wish(state)],[true,[],['Bigger buttons','Round corners','A table for the prices']])
+  // This team may continue as well. It says that it waits for its turn, and starts by itself.
+  assert.equal((await act({action:'resume',scope:state.mandate.offer.scope})).statusCode,200)
+  assert.equal((await get()).mandate.turn,true)
+  const sent=calls.length
+  release()
+  await until(s=>calls.length>sent&&s.items.find(e=>e.id==='T001').folder!==folder,'the change')
+  assert.match(calls.find(c=>c.kind==='fix').input,/Bigger buttons\\nRound corners\\nA table for the prices/)
+  assert.equal((await get()).mandate.turn,false)
+  release()
+})
+
+test('an Office that stops at any save continues without losing finished work or paying for it twice',async t=>{
+  for(const linked of [false,true])await t.test(linked?'code with uploads and builds':'a document',async t=>{
+    let version=1
+    const {uploads,...tools}=hub(()=>version===1?{status:'failed',failure:{code:'page-overflow',owner:'frontend-developer',finding:'Scrolls sideways'}}:{status:'passed',failure:null})
+    const {start,until,act,behavior,calls,get,root,reopen,connect}=await fixture(t,linked?[['frontend-developer',[],'Lunch page']]:[['technical-writer',[],'Lunch guide']],linked?tools:{})
+    behavior.review=()=>version===1&&!linked?'CHANGES_REQUESTED\nMissing prices':'APPROVE\nFine'
+    behavior.draft=()=>linked?page(1):doc('writer')
+    behavior.fix=()=>linked?page(++version):{summary:'Revised',files:[{path:'docs/writer.md',content:'# Guide\n\nVersion '+(++version)}]}
+    if(linked)await connect('auto')
+    const places=['office/board','office/memory/private','projects']
+    const walk=dir=>readdirSync(join(root,dir),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(dir+'/'+e.name):[[dir+'/'+e.name,readFileSync(join(root,dir,e.name),'utf8')]])
+    // Every file is replaced as a whole, so the Office can stop between two replacements. The disk is copied before each of them.
+    const moments=[],replace=fs.renameSync
+    const copy=()=>moments.push({files:places.filter(dir=>fs.existsSync(join(root,dir))).flatMap(walk),sent:calls.length,version,sites:uploads.length})
+    t.mock.method(fs,'renameSync',(from,to)=>{if(String(to).startsWith(root))copy();replace(from,to)})
+    syncBuiltinESMExports()
+    t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+    await start(linked?{github:'auto',repo:'lunch'}:{})
+    await until(s=>s.mandate.state==='finished')
+    copy()
+    const total=calls.length
+    assert.deepEqual(calls.map(c=>c.kind),linked?['draft','review','review','fix','review','review']:['draft','review','fix','review'])
+    t.mock.restoreAll();syncBuiltinESMExports()
+    let mended=0
+    for(const {files,sent,version:made,sites} of moments){
+      const record=JSON.parse(files.find(([name])=>/worker-lunch\.json$/.test(name))?.[1]??'{}')
+      await reopen(()=>{
+        for(const dir of places)rmSync(join(root,dir),{recursive:true,force:true})
+        for(const [name,content] of files){mkdirSync(join(root,name,'..'),{recursive:true});writeFileSync(join(root,name),content)}
+      })
+      version=made
+      uploads.length=sites
+      calls.length=0
+      let state=await get()
+      if(record.saving){
+        mended++
+        // Finished work is on the board and in the record at once, before anyone continues.
+        assert.deepEqual([state.items[0].folder,'saving' in state],[record.saving.entry.folder,false])
+      }
+      if(state.mandate.state==='none')continue
+      for(let i=0;state.mandate.state!=='finished';i++){
+        assert.ok(i<8,JSON.stringify(state.mandate))
+        // Only a request that was cut off is a question. A task that nobody can continue would be "held".
+        for(const ask of state.mandate.asks){assert.equal(ask.kind,'uncertain',JSON.stringify(ask));await act({action:'retry',task:ask.task})}
+        if((await get()).mandate.state==='paused')await act({action:'resume',scope:(await get()).mandate.offer.scope})
+        state=await until(s=>s.mandate.state==='finished'||s.mandate.phase==='owner'||s.mandate.state==='paused')
+      }
+      // Only requests whose answers never reached the disk are sent again. Two reviewers may answer at the same time.
+      const again=sent+calls.length-total
+      assert.ok(again>=0&&again<=(linked?2:1)&&(!record.saving||again===0),JSON.stringify([sent,calls.map(c=>c.kind),!!record.saving]))
+    }
+    assert.ok(moments.length>15&&mended>=4,JSON.stringify([moments.length,mended]))
+  })
 })
 
 test('later work hears what the owner changed in the work that it reads',async t=>{

@@ -811,7 +811,8 @@
       "owner": "software-architect",
       "title": "Repair a task whose board and delivery record disagree after a crash",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Board and record repair themselves after a stop. Tests copy the disk before every save and restart from each copy: a document, code with builds, a return to an old version. Also fixed: uploads refused after a sudden stop."
     },
     {
       "id": "T048",
@@ -909,7 +910,8 @@
       "owner": "backend-developer",
       "title": "Carry out the owner's change after a build that failed or used all its attempts",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Owner change runs first after any failed build, also with all attempts used. Test covers both build faults and fails without the fix. A second change joins the first. Suite 510 pass."
     },
     {
       "id": "T059",
@@ -917,7 +919,8 @@
       "owner": "frontend-developer",
       "title": "Keep or explain an answer given while another project runs, and clear the saved-answer note",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Answer waits only for its own project, also when paused or after a restart. Refusals show beside the button and keep the text. Seen in Arabic and English at 1366 and 390 wide, 10 states."
     },
     {
       "id": "T060",
@@ -925,7 +928,8 @@
       "owner": "qa-engineer",
       "title": "Cover manual corrections with a note, a note during a run, and an older site that gets the preview setting",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Added tests: manual correction with a note, note during a review or correction, two notes, older site gets the preview setting. Suite 510 pass, 0 fail. Separate review: 3 findings, all fixed."
     },
     {
       "id": "T061",

@@ -60,7 +60,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
         const next=await service.status(id)
         if(!alive)return
         update(next)
-        const working=next.mandate?.state==='active'&&next.mandate.phase!=='owner'
+        const working=next.mandate?.state==='active'&&next.mandate.phase!=='owner'||!!next.mandate?.answers?.length
         const key=[next.mandate?.log?.at(-1)?.at,next.mandate?.state,next.items.length,next.state,next.current,next.actor,next.calls,next.run].join('/')
         if(previous.current!==key){
           onActivity({project:id,task:next.occupied?next.current??'':'',actor:next.occupied?next.actor??'':'',count:next.items.reduce((n,e)=>n+e.files.length,0),key})
@@ -79,6 +79,17 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
     wait(true);fail('');notice('')
     try{await fn();return true}catch(e){fail(e instanceof Error?e.message:'error');edit({});return false}
     finally{wait(false)}
+  }
+  // The mandate explains a refusal beside the pressed button, so this returns the reason instead of showing it here.
+  async function decide(body:object){
+    if(busy)return 'locked'
+    wait(true);fail('');edit({})
+    let refused=''
+    try{update(await service.action(id,'mandate',body))}catch(e){refused=e instanceof Error?e.message:'error'}
+    // The decision is settled here. A board that cannot be read right now changes nothing about it.
+    try{await latest.current()}catch{/* The next look reads it again. */}
+    wait(false)
+    return refused
   }
   const status:Record<string,string>={
     partial:t('انتهت الدفعة وفي مهام محتاجة متابعة','Batch finished with issues'),idle:t('جاهز','Idle'),running:t('شغّال','Running'),stopping:t('جاري الإيقاف','Stopping'),stopped:t('متوقف','Stopped'),
@@ -218,7 +229,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
     {error&&<p className="alert" role="alert">{t('تعذّر تأكيد العملية. حدّث اللوحة وراجع الملفات قبل إعادة المحاولة.','Cannot confirm. Refresh the board and check files before retrying.')} {error}</p>}
     {state?.mandate&&<Mandate now={state.occupied?state.queue.filter(row=>row.live):[]} pictures={(task,folder)=>service.pictures(id,task,folder)} like={(task,folder,name,note)=>service.example(id,task,folder,name,note)} value={state.mandate} items={state.items} project={id} data={data} t={t} busy={busy} occupied={state.occupied} open={openFiles}
       page={(task,folder,index)=>service.page(id,task,folder,index)}
-      send={body=>run(async()=>{edit({});update(await service.action(id,'mandate',body));await latest.current()})}/>}
+      send={decide}/>}
     {expanded&&<>
       <p>{t('سيب سيرفر المكتب شغّال. تقدر تقفل التبويب. الملفات بتتحفظ في مجلد جديد لكل مهمة من غير نشر. الصفحات بتشتغل بس لما تفتح معاينتها، وفي إطار معزول.','Keep the office server running. You can close the tab. Each delivery creates a new folder. Files are never deployed. Pages run only when you open their preview, in an isolated frame.')}</p>
       <code dir="ltr">projects/{id}/generated/</code>

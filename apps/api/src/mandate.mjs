@@ -10,7 +10,8 @@ import {githubSettings,modes} from './github.mjs'
 // One owner approval lets the orchestrator work on one project within fixed limits.
 // It never deploys, merges or adds a provider the owner did not pick. It uploads code only
 // to the project's own private repository, and only when the owner chose that.
-export const bounds={requests:30,days:7,polls:40,log:200}
+// `wish` is what the prompt of a correction can show of the owner's own words.
+export const bounds={requests:30,days:7,polls:40,log:200,wish:2600}
 const file=id=>'office/memory/private/mandate-'+id+'.json'
 const hooks={before(){},after(){}}
 const order=['return','accept','publish','revise','review','retry','draft','build']
@@ -132,7 +133,9 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     }
     if(t.status!=='waiting'||t.reason!=='Review '+item.folder){ask('held',t.reason??t.status);continue}
     const rejected=item.votes.filter(v=>v.verdict==='changes')
-    if(item.ci==='failed'&&!item.stale){
+    // What the owner asked for replaces this version, so a failed build of it decides nothing any more.
+    const asked=rejected.some(v=>v.role==='owner')
+    if(item.ci==='failed'&&!item.stale&&!asked){
       if(!rejected.length&&proving(t,item,ask,move))continue
       // The owner sent the checks themselves back to the tester. The page waits for the corrected list.
       if(item.ciCode==='acceptance'&&disputed(t)&&rejected.length&&!correcting(t)){
@@ -147,7 +150,9 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     }
     if(item.stale||rejected.length){
       // New inputs come from upstream work that has its own limit, so they do not use up this one.
-      if(item.stale||(item.revisions??0)<retries)move('revise',{from:item.stale?['inputs']:rejected.map(v=>v.role)})
+      // A check that is being corrected says nothing about the page either.
+      const wrong=item.ci==='failed'&&item.ciCode==='acceptance'&&(correcting(t)||disputed(t))
+      if(item.stale||(item.revisions??0)<retries)move('revise',{from:item.stale?['inputs']:rejected.map(v=>v.role),...(wrong?{disputed:true}:{})})
       else ask('stuck','revisions')
       continue
     }
@@ -250,7 +255,9 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const record=load(id)
     const hub=githubSettings(),linked=board().projects.find(p=>p.id===id)?.repo??''
     const offer={github:{...hub,repo:linked,name:id},scope:scopeOf(id),requests:bounds.requests,days:bounds.days,workshop:host.workshop(),local:localProviders(),cloud:localModels().filter(m=>m.cloud).map(m=>'local:'+m.model)}
-    if(!record)return {state:'none',offer}
+    if(!record)return {state:'none',offer,closing:host.using(id)}
+    // An answer that was still waiting when the Office closed is used as soon as somebody opens its project.
+    if(record.answers?.length&&!timers.has(id))later(id)
     const {state,reason,limit,used,antigravity,local,opus,workshop=false,created,expires,log,github='off',repo=''}=record
     const open=running(record,id)
     const plan=measure(id,report,record)
@@ -259,6 +266,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       state:state!=='active'?state:open?'active':'paused',
       // A restart never continues by itself. The owner presses continue.
       reason:state==='active'&&!open?(record.expires>now()?'restart':'expired'):reason,
+      // Another project may hold the Office for a while. After a stop, the last request of this one may still be closing.
+      turn:open&&host.occupied()&&!host.using(id),closing:!open&&host.using(id),
       phase:!open?'':host.busy(id)?'working':plan.moves.some(m=>m.action!=='build')?'working':plan.moves.length?'building':plan.asks.length?'owner':'working',
       asks:plan.asks.filter(a=>!record.answers?.some(x=>x.task===a.task)&&!(host.busy(id)&&underway(a.task,report.queue))),answers:(record.answers??[]).map(a=>({task:a.task,action:a.action}))}
   }
@@ -302,9 +311,13 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const data=board(),current=data.tasks.find(x=>x.id===task)
     check(entry&&entry.folder===folder&&current.status==='waiting'&&current.reason==='Review '+folder,409)
     const {signature,votes}=reviewState(current,entry,tag,projectScope(data,id))
+    // Two wishes for one version are one longer wish. The second never replaces the first.
+    const said=vote.role==='owner'&&votes.find(v=>v.role==='owner')?.finding
+    const finding=said?[...new Set([said,vote.finding].flatMap(s=>s.split('\n')))].join('\n'):vote.finding
+    check(!said||finding.length<=bounds.wish)
     entry.signature=signature
-    entry.votes=[...votes.filter(v=>v.role!==vote.role),{...vote,verdict:'changes'}]
-    if(fresh)entry.revisions=0
+    entry.votes=[...votes.filter(v=>v.role!==vote.role),{...vote,finding,verdict:'changes'}]
+    if(fresh){entry.revisions=0;delete entry.ciAttempts}
     if(wish)entry.asked=[...(entry.asked??[]),{at:Date.now(),text:vote.finding}].slice(-4)
     host.persist(id,record)
   }
@@ -314,14 +327,11 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(t,409)
     const touched=[task]
     if(action==='accept')host.accept(id,task,folder,'Owner')
-    else if(action==='restore'){
-      host.restore(id,task,folder,version)
-      // The build on record belongs to the version that was replaced. An old upload or approval never covers this return.
-      save(id,data=>{
-        for(const key of ['approved','refused','published','known'])if(data[key])delete data[key][version]
-        forgetPolls(data,version)
-      })
-    }
+    // The build on record belongs to the version that was replaced. An old upload or approval never covers this return.
+    else if(action==='restore')host.restore(id,task,folder,version,()=>save(id,data=>{
+      for(const key of ['approved','refused','published','known'])if(data[key])delete data[key][version]
+      forgetPolls(data,version)
+    }))
     else if(action==='retry'){
       const record=host.record(id)
       check(t.status!=='done',409)
@@ -440,24 +450,37 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper,google:antigravity?google:'',opus:record.opus===true,workshop:record.workshop===true}}
   }
 
+  // An answer waits only for a request of its own project. Using it sends nothing, so a paused team takes it too.
+  function take(id){
+    const answers=load(id)?.answers??[]
+    if(!answers.length||host.using(id))return !answers.length
+    for(const kept of answers){
+      const {action,task,note:text}=kept,current=action==='revise'&&host.record(id).items.find(e=>e.id===task)?.folder
+      // A change that the owner asked for also holds for the version that was made meanwhile. Every other answer is about one exact version.
+      try{apply(id,current?{...kept,folder:current}:kept)}
+      catch(error){
+        if(locked(error))return false
+        save(id,data=>{data.answers=data.answers.filter(a=>a.task!==task)})
+        note(id,{kind:'dropped',task,...(text?{detail:text}:{})})
+      }
+    }
+    return true
+  }
+
   async function advance(id){
-    if(closed||!live.has(id))return
-    if(host.occupied()){later(id,1000);return}
+    if(closed)return
+    let taken
+    // Only a held lock is worth another try. Any other fault meets the checks below.
+    try{taken=take(id)}catch(error){taken=!locked(error)}
+    if(!taken||live.has(id)&&host.occupied()){later(id,1000);return}
+    if(!live.has(id))return
     const counted=[]
     const count=key=>{save(id,data=>{(data.tries??={})[key]=(data.tries[key]??0)+1});counted.push(key)}
     try{
-      let record=load(id)
+      const record=load(id)
       if(record.state!=='active')return
       if(record.expires<=now())return pause(id,'expired')
       if(scopeOf(id)!==record.scope)return pause(id,'scope')
-      for(const answer of record.answers??[]){
-        try{apply(id,answer)}
-        catch(error){
-          if(locked(error))throw error
-          save(id,data=>{data.answers=data.answers.filter(a=>a.task!==answer.task)});note(id,{kind:'dropped',task:answer.task})
-        }
-      }
-      record=load(id)
       const report=host.status(id)
       const plan=measure(id,report,record)
       for(const ask of plan.asks){
@@ -566,7 +589,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         save(id,data=>{data.streak=failed||state.issues.length?(data.streak??0)+1:0})
         if(load(id).streak>=3)pause(id,'failures')
       }
-    }}finally{for(const other of live)later(other)}
+    }}finally{for(const other of new Set([...live,id]))later(other)}
   }
 
   function act(id,body){
@@ -634,13 +657,15 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     if(action==='publish')check(typeof body.checks==='string'&&/^([a-f0-9]{32})?$/.test(body.checks))
     const finished=record.state==='finished'
     check(!finished||action==='revise'&&record.expires>now(),409)
-    const answer={action,task:body.task,folder:body.folder??'',note:body.note?.trim()??'',...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{})}
-    if(host.occupied()){
-      check(finished||running(record,id),409)
-      save(id,data=>{data.answers=[...(data.answers??[]).filter(a=>a.task!==answer.task),answer]})
-    }else apply(id,answer)
+    // A change that still waits for the same task is kept, together with the new one.
+    const waiting=action==='revise'&&record.answers?.find(a=>a.task===body.task&&a.action==='revise')
+    const text=[waiting?.note,body.note?.trim()].filter(Boolean).join('\n')
+    check(text.length<=bounds.wish)
+    const answer={action,task:body.task,folder:body.folder??'',note:text,...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{})}
+    if(host.using(id))save(id,data=>{data.answers=[...(data.answers??[]).filter(a=>a.task!==answer.task),answer]})
+    else apply(id,answer)
     if(finished)go(id)
-    else if(running(record,id))later(id)
+    else later(id)
   }
   // The upload terms are part of the owner's approval.
   function uploads({github='off',repo=''}){
@@ -654,6 +679,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     later(id)
   }
 
-  return {view,act,settled,strict,kick(id){if(live.has(id))later(id)},
+  const changing=(id,task)=>!!load(id)?.answers?.some(a=>a.task===task&&a.action==='revise')
+  return {view,act,settled,strict,changing,kick(id){if(live.has(id))later(id)},
     close(){closed=true;for(const timer of timers.values())clearTimeout(timer);live.clear()}}
 }

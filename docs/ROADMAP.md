@@ -48,7 +48,7 @@ A phase starts when the one before it is finished. Every item names its evidence
 
 ### Phase 1. Nothing the owner says or pays for is lost
 
-No AI requests. These are known faults.
+No AI requests. These are known faults. All but the last row are finished since 2026-12-24, each with a test. Tasks T047 and T058 to T060 on the board hold the evidence.
 
 | Item | Done when |
 | --- | --- |
@@ -57,7 +57,9 @@ No AI requests. These are known faults.
 | "Your answer is saved" goes away when the answer was used, and says what happens when the team is paused | Seen on the screen in each state |
 | A task whose board and delivery record disagree after a crash repairs itself (T047) | A test stops the save at each point and the task continues |
 | The paths that no test covers yet: a manual correction with a note, a note during a run, an older site that gets the preview setting | Tests exist and pass |
-| The whole test suite runs on Windows and Linux for this branch | A passing run on the current commit. The last one was 39 commits before this file, and the owner works on Windows. |
+| The whole test suite runs on Windows and Linux for this branch | A passing run on the current commit. The last one was 39 commits before this file, and the owner works on Windows. It waits for the owner's approval. |
+
+The tests also found three faults that nobody had reported. After a sudden stop, every upload and build check failed and the Office blamed GitHub. A second change for the same version replaced the first one. A return to an earlier version could be refused and still happen later.
 
 ### Phase 2. The Office tries the work before anyone judges it
 

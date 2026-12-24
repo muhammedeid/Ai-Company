@@ -199,6 +199,13 @@ test('a plain site gets hosting settings that show only the site, and the owner 
   upload(input('T002',{'package.json':'{}','js/server.js':'secret logic'}),grown.api)
   assert.match(grown.files()['.assetsignore'],/\/js\/\*\n/)
   assert.ok(!grown.files()['.assetsignore'].includes('server'))
+  // A site that an earlier Office uploaded has no block for previews yet. The next upload adds it.
+  const older=JSON.stringify({...JSON.parse(hub.files()['wrangler.jsonc']),previews:undefined},null,2)+'\n',manifest=JSON.parse(hub.files()['ci/delivery.json'])
+  hub.edit('wrangler.jsonc',older)
+  hub.edit('ci/delivery.json',JSON.stringify({...manifest,blobs:{...manifest.blobs,'wrangler.jsonc':blob(older)}}))
+  assert.equal('previews' in JSON.parse(hub.files()['wrangler.jsonc']),false)
+  upload(site('1'),hub.api)
+  assert.deepEqual(JSON.parse(hub.files()['wrangler.jsonc']).previews,{})
   hub.edit('wrangler.jsonc','{"name":"mine"}')
   upload(site('2'),hub.api)
   assert.deepEqual([hub.files()['wrangler.jsonc'],hub.files()['index.html']],['{"name":"mine"}','2'])

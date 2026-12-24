@@ -45,7 +45,7 @@ function localFile(file){
   const s=lstatSync(path(file))
   ensure(s.isFile() && !s.isSymbolicLink() && s.nlink===1,'path')
 }
-function load(id){
+function stored(id){
   directory(['office','memory','private'])
   localFile(base+'board.json')
   const file=journal(id)
@@ -97,7 +97,8 @@ const worded=file=>isFont(file.path)?null:/\.(css|svg)$/i.test(file.path)?'(Not 
 
 export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied,readBuild,mandateOptions,uploadDelivery,workshop:{prove=proveWorkshop,camera=photograph,browser=findBrowser}={},origin='http://127.0.0.1:4317'}){
   const {request:requestText,work,isPaused}=gatewayFor(app)
-  let active,probing=false,unproven=false
+  // `probing` is the project whose build is being read or whose code is being uploaded.
+  let active,probing='',unproven=false
   const tickets=new Map()
   const safe=value=>clean(value,sensitive)
   const location='/v1/worker/:id'
@@ -110,7 +111,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   const mandates=registerMandates({check,tag,safe,...mandateOptions,host:{
     status:id=>status(id),record:id=>load(id),persist,plan:(id,options)=>plan(id,options),launch:(...args)=>launch(...args),
     accept:(...args)=>acceptDelivery(...args),restore:(...args)=>restoreDelivery(...args),checkBuild:(...args)=>checkBuild(...args),publish:(...args)=>publishDelivery(...args),isPaused,
-    busy:id=>active?.id===id,occupied:()=>!!active||probing||occupied(),
+    busy:id=>active?.id===id,using:id=>active?.id===id||probing===id,occupied:()=>!!active||!!probing||occupied(),
     cancel(id){
       if(active?.id!==id||!active.mandate)return
       halt(active)
@@ -143,20 +144,63 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return id
   }
 
+  const cut=state=>['running','stopping'].includes(state.state)
+  // After a sudden stop the record still says that work is running. The first look at the project puts it right.
+  // Looking (`only`) works even while another program holds the board or the disk is full.
+  const load=(id,only)=>{
+    const state=stored(id)
+    if(active?.id===id||!state.saving&&!cut(state))return state
+    try{return complete(id,state)}catch(error){if(only)return stored(id);throw error}
+  }
+  // The board and this record are two files. `saving` is written before both, so an Office that stops between them
+  // still knows which finished work was being delivered, and nobody pays for it again.
+  function deliver(id,state,entry,from=''){
+    state.saving={from,entry}
+    persist(id,state)
+  }
+  function delivered(state,entry){
+    const i=state.items.findIndex(e=>e.id===entry.id)
+    if(i<0)state.items.push(entry)
+    else state.items[i]=entry
+    state.recovery=(state.recovery??[]).filter(f=>f.id!==entry.id)
+    state.saving=undefined
+  }
+  function interrupted(state){
+    if(cut(state))state.state='interrupted'
+    for(const row of state.queue??[])if(row.live)row.live=false
+  }
+  function complete(id,state){
+    if(state.saving)recover(id,state)
+    interrupted(state)
+    persist(id,state)
+    return state
+  }
+  function recover(id,state){
+    const {from,entry}=state.saving,at=t=>t?.status==='waiting'?t.reason:t?.status
+    let taken=false
+    reviseTasks(data=>{
+      const t=data.tasks.find(t=>t.id===entry.id&&t.project===id)
+      // Either the board already has this work, or the task is as it was before. Anything else was changed since.
+      if(!['Review '+entry.folder,...from?['Review '+from]:['todo','doing']].includes(at(t)))return
+      try{for(const i of entry.files.keys())readOutput(id,entry,i)}catch{return}
+      Object.assign(t,{status:'waiting',reason:'Review '+entry.folder})
+      taken=true
+    },{before(){},after(){}})
+    if(taken)delivered(state,entry)
+    else state.saving=undefined
+  }
+
   // A mandate needs at least one independent review. Owner acceptance keeps the usual rule.
   const scopeFor=(data,id)=>({...projectScope(data,id),strict:mandates.strict(id)})
 
   function status(id){
-    const data=load(id)
-    if(['running','stopping'].includes(data.state)&&active?.id!==id){
-      data.state='interrupted'
-      for(const row of data.queue??[])row.live=false
-    }
+    const {saving,...data}=load(id,true)
+    if(active?.id!==id)interrupted(data)
     const {tasks,projects}=board()
     const reviewScope=scopeFor({tasks,projects},id)
     const repo=projects.find(p=>p.id===id)?.repo
     const inputs=dependencies(tasks,data.items)
-    const report={...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active||probing,items:data.items.map(item=>{
+    const report={...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active||!!probing,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
       const {signature,files,votes,inputVersion,tests,earlier,...entry}=item
       const stale=inputs.stale(task)
@@ -191,28 +235,41 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   }
 
   // The current delivery, or an earlier version of it, that belongs to this folder.
-  function delivered(id,task,folder){
+  function versionIn(id,task,folder){
     const entry=load(id).items.find(e=>e.id===task)
     if(!entry||entry.folder===folder)return entry
     const version=versionsOf(id,entry).find(v=>v.folder===folder)
     return version&&{...entry,...version}
   }
 
-  function restoreDelivery(id,task,folder,version){
-    const record=load(id),entry=record.items.find(e=>e.id===task)
+  // `begin` runs when the return is allowed and nothing has changed yet.
+  function restoreDelivery(id,task,folder,version,begin=()=>{}){
+    const record=load(id),entry=structuredClone(record.items.find(e=>e.id===task))
     check(entry?.folder===folder,409)
-    reviseTasks(data=>{
-      const t=data.tasks.find(t=>t.id===task&&t.project===id)
-      check(t?.status==='waiting'&&t.reason==='Review '+folder,409)
-      const chosen=choices(id,t,entry,dependencies(data.tasks,record.items),scopeFor(data,id)).find(v=>v.folder===version)
-      check(chosen,409)
-      for(const [i] of chosen.files.entries())try{ensure(safe(readOutput(id,{...entry,...chosen},i)),'unsafe')}catch{check(false,409)}
-      const {ready,...saved}=chosen
-      useVersion(entry,saved)
-      // If its new review asks for changes, the owner decides. The version they picked is not changed for them.
-      entry.revisions=ready?0:json('office/company.json').maxRetries
-      t.reason='Review '+version
-    },{before(){},after(){}})
+    try{
+      reviseTasks(data=>{
+        const t=data.tasks.find(t=>t.id===task&&t.project===id)
+        check(t?.status==='waiting'&&t.reason==='Review '+folder,409)
+        const chosen=choices(id,t,entry,dependencies(data.tasks,record.items),scopeFor(data,id)).find(v=>v.folder===version)
+        check(chosen,409)
+        for(const [i] of chosen.files.entries())try{ensure(safe(readOutput(id,{...entry,...chosen},i)),'unsafe')}catch{check(false,409)}
+        const {ready,...saved}=chosen
+        useVersion(entry,saved)
+        // If its new review asks for changes, the owner decides. The version they picked is not changed for them.
+        entry.revisions=ready?0:json('office/company.json').maxRetries
+        t.reason='Review '+version
+        begin()
+        deliver(id,record,entry,folder)
+      },{before(){},after(){}})
+    }catch(error){
+      // The owner reads that nothing was done, so a later look must not carry it out after all.
+      if(record.saving&&board().tasks.find(t=>t.id===task)?.reason==='Review '+folder)try{
+        record.saving=undefined
+        persist(id,record)
+      }catch{/* The disk refuses this too. The next look then finishes what the owner asked for. */}
+      throw error
+    }
+    delivered(record,entry)
     persist(id,record)
   }
 
@@ -275,10 +332,14 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       // A mandate may set aside a result whose acceptance checks are no longer on record.
       const failed=ciState(t,entry,repo)==='failed'&&options.mandate?.disputed!==t.id
       if(options.externalReview&&!failed){blocked.push({id:t.id,reason:'changed',provider:'',tier:'sensitive'});continue}
-      if(failed&&(!options.rework||t.ci.action!=='rework')){
+      // Nobody reviews a version that the owner already asked to change. The change comes first, then every review.
+      const wanted=!!options.rework&&told(votes)
+      // The result of a build belongs to the version that it checked. It never holds back a change of the owner or new inputs.
+      const replaced=wanted||stale&&!!options.rework,mend=failed&&t.ci.action==='rework'
+      if(failed&&!replaced&&(!options.rework||!mend)){
         blocked.push({id:t.id,reason:'ci-'+t.ci.action});continue
       }
-      if(failed&&(entry.ciAttempts??0)>=json('office/company.json').maxRetries){
+      if(failed&&!replaced&&(entry.ciAttempts??0)>=json('office/company.json').maxRetries){
         blocked.push({id:t.id,reason:'ci-limit'});continue
       }
       if(stale&&!options.rework){blocked.push({id:t.id,reason:"stale-dependencies"});continue}
@@ -290,8 +351,6 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         }
       }
       if(!failed&&!stale&&(!required.length||(!pending.length&&!changes)))continue
-      // Nobody reviews a version that the owner already asked to change. The change comes first, then every review.
-      const wanted=!!options.rework&&told(votes)
       const roles=extend?[t.owner]:stale||failed||wanted?[]:[...pending]
       // Changed inputs are not a failed attempt. A mandate keeps the limit for rejected work.
       if(options.rework&&(failed||stale||changes||pending.length)&&(stale&&options.mandate||(entry.revisions??0)<json('office/company.json').maxRetries))roles.push(t.owner)
@@ -341,7 +400,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       for(const role of roles){
         if(queue.length>=options.claudeLimit){blocked.push({id:t.id,reason:'budget',provider:'sonnet',tier:'sensitive'});break}
         const fix=role===t.owner
-        queue.push({id:t.id,owner:role,extend,memory:selected(t,role,records),provider:provider(role),...(!fix&&chosen?.why&&provider(role)===chosen.provider?{why:chosen.why}:{}),...(fix&&again&&maker!==entry.provider?{why:'failed'}:{}),...(bench&&claude(provider(role))?{workshop:fix?bench:'read',...sourced}:{}),...(options.mandate?{strict:true}:{}),...(approach&&fix?{approach}:{}),tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
+        queue.push({id:t.id,owner:role,extend,memory:selected(t,role,records),provider:provider(role),...(!fix&&chosen?.why&&provider(role)===chosen.provider?{why:chosen.why}:{}),...(fix&&again&&maker!==entry.provider?{why:'failed'}:{}),...(bench&&claude(provider(role))?{workshop:fix?bench:'read',...sourced}:{}),...(options.mandate?{strict:true}:{}),...(approach&&fix?{approach}:{}),tier:'sensitive',review:true,fix,ciFix:mend&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
           title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,extend,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
           fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance,...agreed(ctx)])})
       }
@@ -545,20 +604,22 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const relisted=testing&&JSON.stringify([output.defects,listed])!==JSON.stringify([entry.defects,entry.checks])
     ensure(row.refresh||relisted||made&&entry.files.some(old=>!output.files.some(f=>f.path===old.path))||output.files.some(file=>entry.files.every((old,i)=>old.path!==file.path||readOutput(id,entry,i)!==file.content)),'unchanged')
     if(row.extend)ensure(prompt.length+output.files.slice(entry.files.length).reduce((n,f)=>n+f.content.length+f.path.length+3,0)<47000,'limit')
-    const saved=saveFiles(id,row.id,output.files)
+    const saved=saveFiles(id,row.id,output.files),next=structuredClone(entry)
+    // A reviewer who voted on this delivery also checks its revision.
+    if(votes.some(v=>!['owner','tester'].includes(v.role)&&!reviewers(ctx.task,scopeFor(board(),id),entry).includes(v.role)))next.extraReview=true
+    // A review revision replaces the original routing decision.
+    delete next.policy
+    if(row.extend)next.extended=true
+    next.earlier=keepVersion(entry)
+    Object.assign(next,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:row.provider,at:Date.now(),votes:[],signature:'',
+      ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:slot.effort}:{})})
     reviseTasks(data=>{
       const task=data.tasks.find(t=>t.id===row.id&&t.project===id)
       ensure(tag(task)===tag(ctx.task),'changed')
       task.reason='Review '+saved.folder
+      deliver(id,state,next,entry.folder)
     },{before(){},after(){}})
-    // A reviewer who voted on this delivery also checks its revision.
-    if(votes.some(v=>!['owner','tester'].includes(v.role)&&!reviewers(ctx.task,scopeFor(board(),id),entry).includes(v.role)))entry.extraReview=true
-    // A review revision replaces the original routing decision.
-    delete entry.policy
-    if(row.extend)entry.extended=true
-    entry.earlier=keepVersion(entry)
-    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:row.provider,at:Date.now(),votes:[],signature:'',
-      ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:slot.effort}:{})})
+    delivered(state,next)
     keep(job)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder+(output.summary.startsWith('Report only.')?'\n'+output.summary:''),row.owner)
     }finally{slot.step=undefined;bench&&bench.close()}
@@ -775,7 +836,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.post(location+'/pictures',req=>{
     const id=scope(req)
     const {task,folder}=req.body??{}
-    const entry=delivered(id,task,folder)
+    const entry=versionIn(id,task,folder)
     check(entry&&entry.folder===folder,404)
     return {pictures:readPictures(id,entry)}
   })
@@ -784,7 +845,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.post(location+'/example',(req,reply)=>{
     const id=scope(req)
     const {task,folder,name,note}=req.body??{}
-    const entry=delivered(id,task,folder)
+    const entry=versionIn(id,task,folder)
     check(entry&&entry.folder===folder,404)
     const pictures=settled(readPictures(id,entry)).map(({data,name,page,view,about})=>({name,page,view,about,bytes:Buffer.from(data.split(',')[1],'base64')}))
     try{return reply.code(201).send({id:keepExample({name,note,pictures,sensitive})})}
@@ -795,7 +856,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.post(location+'/page',req=>{
     const id=scope(req)
     const {task,folder,index}=req.body??{}
-    const entry=delivered(id,task,folder)
+    const entry=versionIn(id,task,folder)
     check(entry&&entry.folder===folder&&Number.isSafeInteger(index)&&index>=0&&index<entry.files.length,404)
     const url=pages.create(id,entry,index)
     check(url,400)
@@ -815,17 +876,17 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   })
 
   async function checkBuild(id,task,folder){
-    probing=true
+    probing=id
     try{
       const {checkTracked}=await import('../../../scripts/delivery-ci.mjs')
       const {readEvidence}=await import('../../../scripts/delivery-probe.mjs')
       return await checkTracked(id,task,folder,readBuild??readEvidence)
-    }finally{probing=false}
+    }finally{probing=''}
   }
 
   // Only a mandate calls this, after the owner chose automatic upload or approved this revision.
   async function publishDelivery(id,task,folder,name,verify,linked,tests=[]){
-    probing=true
+    probing=id
     try{
       const {mode,account}=githubSettings()
       if(mode==='off')return {refused:'account'}
@@ -853,7 +914,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       // The commit is on GitHub now, so it is reported even when the board could not be updated.
       try{link(id,task,{...input,...place},verify);linked()}catch{return {sha:result.sha,slug:place.slug,unlinked:true}}
       return {sha:result.sha,slug:place.slug}
-    }finally{probing=false}
+    }finally{probing=''}
   }
 
   // Local choice only. The review itself still needs a preview and consent.
@@ -916,6 +977,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   async function step(job,item,slot){
     const {id,state}=job
     if(item.review){
+      // The owner asked for a change of this version while the run was going on, so nobody spends a request on judging it.
+      if(!item.fix&&job.mandate&&mandates.changing(id,item.id))return
       try{
         await reviewStep(job,item,slot)
       }catch(error){
@@ -1040,11 +1103,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           room.events.push({actor:item.owner,kind:'delivery',text:summary+'\n'+saved.folder+'\n'+saved.files.map(x=>x.path).join('\n'),at:receipt.at})
           if(room.events.length>101)room.events.splice(1,room.events.length-101)
         },ctx.room)
+        deliver(id,state,receipt)
       }
     })
+    delivered(state,receipt)
     job.expected.set(item.id,tag(board().tasks.find(t=>t.id===item.id)))
-    state.items.push(receipt)
-    state.recovery=state.recovery.filter(f=>f.id!==item.id)
+    keep(job)
     }catch(error){
       // A stopped session is closed and its folder is discarded, so nothing about it is uncertain.
       if(reservation&&bench&&job.cancelled)state.recovery=state.recovery.filter(f=>f!==reservation)
@@ -1127,5 +1191,5 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       try{mandates.settled(job)}catch{console.error('Mandate state could not be saved')}
     }
   }
-  return ()=>!!active||probing
+  return ()=>!!active||!!probing
 }

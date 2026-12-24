@@ -232,7 +232,9 @@ test('a restored running journal never calls a provider', async t => {
   assert.equal(status.json().state, 'interrupted')
   await new Promise(done => setTimeout(done, 50))
   assert.equal(calls, 0)
-  assert.deepEqual(target.get('office/memory/private/worker-shop-api.json'), source.get('office/memory/private/worker-shop-api.json'))
+  // The first look records that nobody is running it any more. Everything else stays as it was saved.
+  const record = office => JSON.parse(office.get('office/memory/private/worker-shop-api.json'))
+  assert.deepEqual(record(target), { ...record(source), state:'interrupted' })
 })
 
 test('API requires the owner, enforces limits and returns counts only', async t => {

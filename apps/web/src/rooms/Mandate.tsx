@@ -11,16 +11,16 @@ export type Ask={task:string;owner:string;kind:string;folder:string;detail?:stri
 type Check={about:string;steps:{do:string;id:string;text?:string}[]}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;tests?:number;failed?:number;from?:string[];by?:{role:string;provider?:string}[]}
 export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
-  limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
+  limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[];turn?:boolean;closing?:boolean}
 type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
 type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
-  send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;step?:{round:number;act:string}}[]}
+  send:(body:object)=>Promise<string>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;step?:{round:number;act:string}}[]}
 
 const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven','remarks']
 const coders=['frontend-developer','backend-developer','mobile-developer']
 const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?id.slice(6):id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
-export function Mandate({value,items,project,data,t,busy,occupied,send,open,page,pictures,like,now=[]}:Props){
+export function Mandate({value,items,project,data,t,busy,occupied,send:post,open,page,pictures,like,now=[]}:Props){
   const [requests,limit]=useState(value.offer.requests)
   const [antigravity,google]=useState(true)
   const [opus,strong]=useState(true)
@@ -33,6 +33,14 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   const [writing,write]=useState('')
   const [note,say]=useState('')
   const [showing,display]=useState('')
+  // A refusal is explained beside the button that was pressed, and the words that the owner wrote stay there.
+  const [refusal,refuse]=useState<{at:string;code:string}>()
+  async function send(body:{action:string;task?:string;[key:string]:unknown}){
+    refuse(undefined)
+    const code=await post(body)
+    if(code)refuse({at:body.task??'',code})
+    return !code
+  }
   const tasks=data.tasks.filter(x=>x.project===project)
   const title=(id?:string)=>tasks.find(x=>x.id===id)?.title??id??''
   const name=(id:string)=>id==='owner'?t('إنت','You'):id==='ci'?t('البناء','The build'):id==='tester'?t('الاختبار','Testing'):id==='inputs'?t('مهمة سابقة اتغيرت','An earlier task changed'):data.employees.find(e=>e.id===id)?.role??id
@@ -119,7 +127,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
       answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='restore'?t('إنت رجعت لنسخة سابقة','You went back to an earlier version'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
-      dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.'),
+      dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.')+(e.detail?' “'+e.detail+'”':''),
       published:(e.tests?t('رفع اختبارات القبول (','Uploaded the acceptance tests (')+e.tests+t(') على ',') to '):t('رفع النسخة على ','Uploaded this revision to '))+(e.detail??''),refused:t('الرفع ماتمش: ','Not uploaded: ')+(refused[e.reason??'']??e.reason),
       github:t('غيّرت إعداد الرفع: ','You changed the upload setting: ')+(uploads[e.detail??'off']??e.detail),
       build:t('بيتابع البناء على GitHub Actions','Watching the build on GitHub Actions'),
@@ -137,6 +145,13 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       <label>{t('عايز إيه يتغيّر؟','What should change?')}<textarea dir="auto" maxLength={500} rows={3} value={note} data-testid={'ask-note-'+task} onChange={e=>say(e.target.value)}/></label>
       <button className="primary" disabled={busy||!note.trim()} data-testid={'ask-send-'+task}>{t('ابعت التعديل','Send the change')}</button>
     </form>
+  const reasons:Record<string,string>={
+    '400':t('الكلام فيه حاجة شكلها سر أو مفتاح، أو أطول من المسموح.','The text holds something that looks like a secret or key, or it is too long.'),
+    '401':t('جلستك خلصت. ادخل بكود جديد.','Your session ended. Sign in with a new code.'),
+    '409':t('الوضع اتغيّر من وقت ما فتحت الشاشة دي، فمفيش حاجة اتنفذت. الشاشة اتحدّثت، راجعها وجرّب تاني.','Something changed after you opened this screen, so nothing was done. The screen is up to date now. Check it, then try again.'),
+    locked:t('فيه حفظ تاني شغال. استنى ثانية وجرّب تاني.','Another save is in progress. Wait a second, then try again.')}
+  const trouble=(at='')=>refusal?.at===at&&<p className="alert" role="alert" data-testid="mandate-refused">{reasons[['403','412'].includes(refusal.code)?'409':refusal.code]??
+    (/^\d{3}$/.test(refusal.code)?t('المكتب ما قدرش ينفذ ده. مفيش حاجة اتبعتت. جرّب تاني.','The Office could not do this. Nothing was sent. Try again.'):t('المكتب ما ردّش. اتأكد إنه شغال وجرّب تاني.','The Office did not answer. Check that it is running, then try again.'))}</p>
   const by=(who:string)=>items.filter(item=>tasks.some(x=>x.id===item.id&&x.status==='done'&&x.result?.startsWith(who+' accepted '+item.folder+' ')))
   const accepted=by('Orchestrator'),mine=by('Owner')
   type Item=Props['items'][number]
@@ -187,6 +202,9 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   const effort=(item?:Item)=>item?.workshop&&item.effort&&<p className="mandate-build" data-testid={'effort-'+item.id}><b>{t('الورشة:','Workshop:')}</b> {t('طلبات آخر نسخة ','requests for this revision ')}<bdi>{item.effort.requests}</bdi>{t('، وخطوات ',', steps ')}<bdi>{item.effort.turns}</bdi>
     {!item.pictures?.length&&item.files.some(f=>/\.html?$/i.test(f))&&t('. الصفحة ما اتصورتش، فمحدش شاف شكلها.','. No picture was taken, so nobody saw how the page looks.')}</p>
   const left=tasks.some(x=>x.status!=='done')
+  // The card that was pressed may be gone after the update. The explanation is not.
+  const lost=!!refusal?.at&&![...asks.map(x=>x.task),...[...pending,...accepted,...mine].map(x=>x.id)].includes(refusal.at)
+  const elsewhere=t('المكتب شغال على حاجة تانية دلوقتي. المشروع ده هيبدأ لوحده لما تخلص أو تستنى قرارك.','The Office is working on something else now. This project starts by itself when that ends or waits for you.')
   const fresh=state==='none'||state==='paused'&&value.reason==='expired'||state==='finished'&&left
 
   if(fresh)return !left?null:<section className="mandate" data-testid="mandate" data-state="none">
@@ -209,27 +227,32 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         <option value="">{t('المزوّدين المتصلين','The connected providers')}</option>{value.offer.local.map(id=><option key={id} value={id}>{id.slice(6)}{value.offer.cloud.includes(id)?t(' (على سيرفرات برا جهازك)',' (runs outside this computer)'):''}</option>)}</select></label>}
       {hub.mode==='off'?<p>{t('الكود هيتراجع بالقراءة بس. عشان يتبني ويتجرّب تلقائي، اربط GitHub من الإعدادات الأول.','Code is only read by reviewers. To build and test it automatically, connect GitHub in Settings first.')}</p>:uploadFields}
     </div>
-    <button className="primary" data-testid="mandate-start" disabled={busy||occupied} onClick={()=>send({action:'start',requests,antigravity,opus,workshop:able&&bench,local:own,...terms,scope:value.offer.scope,consent:true})}>
+    {value.closing?<p role="status">{t('فيه طلب للمشروع ده لسه شغال. أول ما يخلص تقدر تبدأ.','A request of this project is still running. You can start when it ends.')}</p>:occupied&&<p role="status" data-testid="mandate-elsewhere">{elsewhere}</p>}
+    {trouble()}
+    <button className="primary" data-testid="mandate-start" disabled={busy||value.closing} onClick={()=>send({action:'start',requests,antigravity,opus,workshop:able&&bench,local:own,...terms,scope:value.offer.scope,consent:true})}>
       {t('موافق، ابدأ','Approve and start')}</button>
     <small>{t('الموافقة لمدة ','Valid for ')}{value.offer.days}{t(' أيام، للمشروع ده بمهامه الحالية بس. تقدر توقفه في أي وقت.',' days, for this project and its current tasks only. Stop it at any time.')}</small>
   </section>
 
   const phase=state==='finished'?t('المشروع خلص','The project is finished'):state==='paused'?t('المنسق متوقف','The orchestrator is paused'):
-    value.phase==='owner'?t('مستني قرارك','Waiting for your decision'):value.phase==='building'?t('مستني نتيجة البناء','Waiting for the build'):t('المنسق شغال','The orchestrator is working')
+    value.turn&&value.phase==='working'?t('مستني دوره','Waiting for its turn'):value.phase==='owner'?t('مستني قرارك','Waiting for your decision'):value.phase==='building'?t('مستني نتيجة البناء','Waiting for the build'):t('المنسق شغال','The orchestrator is working')
   return <section className="mandate" data-testid="mandate" data-state={state} data-phase={value.phase}>
     <div className="mandate-head">
       <h3 role="status">{phase}</h3>
       {state==='active'&&<button disabled={busy} data-testid="mandate-stop" onClick={()=>send({action:'stop'})}>{t('وقّف المنسق','Stop the orchestrator')}</button>}
     </div>
+    {trouble()}{lost&&trouble(refusal!.at)}
+    {value.turn&&value.phase==='working'&&<p data-testid="mandate-elsewhere">{elsewhere}</p>}
     <label className="mandate-meter">{t('الطلبات','Requests')} <bdi>{used} / {cap}</bdi><progress max={cap||1} value={used}/></label>
     {now.length>0&&state==='active'&&<ul className="mandate-now" aria-live="polite" data-testid="mandate-now">{now.map((row,i)=><li key={i}>
       <b>{name(row.owner)}</b>{vendor(row.provider)&&<> · <bdi>{vendor(row.provider)}</bdi></>} · <bdi>{row.title}</bdi>
       {row.step&&<small>{row.step.act==='look'?t('المكتب بيفتح الصفحة ويصوّرها.','The Office is opening the page and taking pictures.'):row.step.round===1?t('بيكتب الملفات في الورشة. ده بياخد دقايق.','Writing files in the workshop. This takes minutes.'):t('شاف النتيجة وبيحسّنها. جولة ','Saw the result and is improving it. Round ')+row.step.round+'.'}</small>}
     </li>)}</ul>}
-    {state==='paused'&&<div className="mandate-pause"><p>{paused[value.reason??'']??value.reason}</p>
+    {state==='paused'&&<div className="mandate-pause"><p>{value.closing&&value.reason==='owner'?t('إنت وقفته.','You stopped it.'):paused[value.reason??'']??value.reason}{value.closing&&<> {t('فيه شغل للمشروع ده لسه بيخلص، وبعده تقدر تكمّل.','Some work of this project is still ending. You can continue after it.')}</>}</p>
       {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={extra} data-testid="mandate-extra" onChange={e=>add(Number(e.target.value))}>{[2,4,6,10,20,30].map(n=><option key={n} value={n}>{n}</option>)}</select>
         <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests:extra})}>{t('زوّد الطلبات','Add requests')}</button></div>:
-        <button className="primary" disabled={busy||occupied} data-testid="mandate-resume" onClick={()=>send({action:'resume',scope:value.offer.scope})}>{t('موافق، كمّل','Approve and continue')}</button>}
+        <button className="primary" disabled={busy||value.closing} data-testid="mandate-resume" onClick={()=>send({action:'resume',scope:value.offer.scope})}>{t('موافق، كمّل','Approve and continue')}</button>}
+      {!value.closing&&occupied&&used<cap&&<p role="status" data-testid="mandate-elsewhere">{elsewhere}</p>}
     </div>}
     {hub.mode!=='off'&&<details className="mandate-hub" data-testid="mandate-hub"><summary>GitHub: {uploads[value.github??'off']}{hub.repo&&<> · <bdi>{shortName(hub.repo)}</bdi></>}</summary>
       <div className="mandate-form">{uploadFields}</div>
@@ -270,6 +293,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
           </div>
           {['design','look','code','publish','stuck','unproven','remarks'].includes(ask.kind)&&trial(item)}
           {correction(ask.task,ask.folder)}
+          {trouble(ask.task)}
           {older(item)}
         </article>
       })}
@@ -282,8 +306,11 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         <div className="mandate-row"><button disabled={busy} aria-expanded={writing===item.id} data-testid={'pending-revise-'+item.id} onClick={()=>mark(item.id)}>{t('اطلب تعديل','Ask for a change')}</button>
           <button data-testid={'pending-files-'+item.id} onClick={()=>open(item.id)}>{t('شوف الملفات','See the files')}</button></div>
         {correction(item.id,item.folder)}
+        {trouble(item.id)}
       </article>)}</div></details>}
-    {!!value.answers?.length&&<p role="status">{t('ردك اتسجل، وهيتطبق بعد الشغل الجاري.','Your answer is saved. It applies after the current work.')}</p>}
+    {!!value.answers?.length&&<p role="status" data-testid="mandate-saved">{state!=='paused'?t('ردك اتسجل، وهيتطبق بعد الشغل الجاري.','Your answer is saved. It applies after the current work.'):
+      value.closing?t('ردك اتسجل. هيتطبق أول ما الطلب الجاري يخلص، والفريق هيفضل واقف.','Your answer is saved. It applies when the current request ends, and the team stays paused.'):
+      t('ردك اتسجل، وهيتطبق خلال ثواني.','Your answer is saved. It applies in a few seconds.')}</p>}
     {([['mandate-accepted',t('اعتمدها المنسق من غيرك','Accepted without you'),accepted],['mandate-own',t('اعتمدتها إنت','Accepted by you'),mine]] as [string,string,Item[]][]).map(([key,heading,list])=>list.length>0&&<details key={key} data-testid={key}><summary>{heading} ({list.length})</summary>
       <div className="mandate-asks">{list.map(item=><article key={item.id} data-settled="true">
         <strong><bdi>{title(item.id)}</bdi></strong>
@@ -296,6 +323,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         {trial(item)}
         {writing===item.id&&<small>{t('المهام اللي اتبنت عليها هترجع تتراجع معاها، وده بيستهلك طلبات.','Tasks built on it are reviewed again too, which uses requests.')}</small>}
         {correction(item.id,item.folder)}
+        {trouble(item.id)}
       </article>)}</div></details>)}
     {latest.length>0&&<><ol className="mandate-log" data-testid="mandate-latest">{latest.slice(0,1).map(entry)}</ol>
       {latest.length>1&&<details><summary>{t('سجل قرارات المنسق','Decision log')} ({latest.length})</summary>
