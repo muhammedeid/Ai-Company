@@ -884,6 +884,15 @@
       "after": [],
       "status": "done",
       "result": "The owner's change requests now reach later reviews, corrections, dependent tasks and testers, latest first in rank; restore keeps the right list; extra requests start at 2. 495 tests pass, screens seen ar/en, independent review approved. Not yet tried in a live session."
+    },
+    {
+      "id": "T056",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Let the owner ask for a change while the team is paused",
+      "after": [],
+      "status": "done",
+      "result": "Unaccepted work can be changed at any time, also while paused, and the owner's change runs before any review of the old version. 496 tests pass, rehearsed ar/en on desktop and phone with stand-ins, independent review approved. Not yet tried in a live session."
     }
   ]
 }

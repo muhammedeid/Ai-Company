@@ -166,6 +166,9 @@ least two faults were found later. It gets that work again when these results ar
   `Owner accepted`. The project page lists it under "Accepted without you", and the
   owner can ask for a change while the mandate is valid. The owner can also reopen work
   they accepted. Later work that the owner accepted on top of it blocks the change.
+- The owner can ask for a change to unaccepted work at any time, also while the team is paused
+  or before a review. The project page lists that work under "Not accepted yet". The change comes
+  first when the team continues.
 - What the owner asks for in a change goes to every later review and correction of that task,
   and to the later tasks and testers that read it, up to the last four changes of each task. Where it
   conflicts with the older criteria or a colleague's finding, the owner's latest change wins.

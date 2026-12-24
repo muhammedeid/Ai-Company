@@ -88,6 +88,8 @@ function seat(t,tasks,items,on,material){
 const visual=['ui-ux-designer','frontend-developer','mobile-developer']
 const gather=row=>visual.includes(row.owner)?(row.examples??[]).flatMap(id=>exampleOf(id)?[{...exampleOf(id),pictures:examplePictures(id)}]:[]):[]
 const claude=provider=>['sonnet','haiku','opus'].includes(provider)
+// The owner asked to change this version.
+const told=votes=>votes.some(v=>v.role==='owner'&&v.verdict==='changes')
 // Google has no workshop, so it gets the files as text. That needs more room than an ordinary request.
 const room=provider=>provider.startsWith('agy:')?wideText:48000
 // Styles are most of a page and say nothing about how it works.
@@ -288,7 +290,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         }
       }
       if(!failed&&!stale&&(!required.length||(!pending.length&&!changes)))continue
-      const roles=extend?[t.owner]:stale||failed?[]:[...pending]
+      // Nobody reviews a version that the owner already asked to change. The change comes first, then every review.
+      const wanted=!!options.rework&&told(votes)
+      const roles=extend?[t.owner]:stale||failed||wanted?[]:[...pending]
       // Changed inputs are not a failed attempt. A mandate keeps the limit for rejected work.
       if(options.rework&&(failed||stale||changes||pending.length)&&(stale&&options.mandate||(entry.revisions??0)<json('office/company.json').maxRetries))roles.push(t.owner)
       if(!roles.length){blocked.push({id:t.id,reason:'rework'});continue}
@@ -299,7 +303,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       }
       // Later test tasks also need the code itself, not only the report before them.
       if(options.mandate)for(const source of tested(t,tasks))if(record.items.some(e=>e.id===source)&&!parents.some(p=>p?.id===source))parents.push(tasks.find(x=>x.id===source))
-      const follow=(failed||stale||!!options.focus&&changes&&!pending.length)&&roles.includes(t.owner)
+      const follow=(failed||stale||wanted||!!options.focus&&changes&&!pending.length)&&roles.includes(t.owner)
       if(follow)roles.push(...required)
       const reason=parents.some(p=>p?.status!=='done'&&!options.mandate?.open.includes(p?.id))?'dependencies':
         !ctx.info.providers.includes('sonnet')?'provider':
@@ -449,7 +453,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     }
     const {body,refs}=checkCurrent()
     const {votes,pending,changes,signature,required}=reviewState(ctx.task,entry,tag,scopeFor(board(),id))
-    if(row.fix&&!row.extend&&!row.ciFix&&!row.refresh&&(!changes||pending.length))return
+    if(row.fix&&!row.extend&&!row.ciFix&&!row.refresh&&(!changes||pending.length&&!told(votes)))return
     if(!row.fix)ensure(pending.includes(row.owner),'changed')
     const findings=row.refresh?[{role:"coordinator",finding:"Prerequisite files changed or were unversioned. Reconcile every file with the current prerequisites and summarize the compatibility checks."},
       // Defects and owner instructions still apply when the inputs changed too.

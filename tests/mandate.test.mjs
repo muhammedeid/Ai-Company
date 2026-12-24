@@ -887,6 +887,24 @@ test('the changes that the owner asked for are told in the order of time, whiche
   assert.equal(wished([]),'')
 })
 
+test('a change that the owner asks for while the team is paused comes before any review',async t=>{
+  const {start,rest,until,act,calls}=await fixture(t,[['technical-writer',[],'Publishing guide']])
+  // One request writes the guide, and then the agreed requests are used up.
+  await start({requests:1})
+  let state=await rest()
+  assert.deepEqual([state.mandate.state,state.mandate.reason,state.mandate.asks],['paused','requests',[]])
+  const {folder}=state.items[0]
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'Describe Cloudflare'})).statusCode,200)
+  state=await rest()
+  // Nothing is sent before the owner adds requests, and the request is on record.
+  assert.deepEqual([state.mandate.state,calls.length],['paused',1])
+  assert.deepEqual(state.items[0].votes.map(v=>[v.role,v.verdict,v.finding]),[['owner','changes','Describe Cloudflare']])
+  await act({action:'extend',requests:2})
+  await until(s=>s.items[0].folder!==folder&&s.items[0].votes.some(v=>v.verdict==='approve'))
+  assert.deepEqual(calls.map(c=>c.kind),['draft','fix','review'])
+  for(const {input} of calls.slice(1))assert.match(input,/Changes that the owner asked for[^\n]*Describe Cloudflare/)
+})
+
 test('later work hears what the owner changed in the work that it reads',async t=>{
   const {start,rest,until,act,calls,behavior}=await fixture(t,[['security-engineer',[],'Publishing guide'],['technical-writer',['T001'],'Release notes'],['project-manager',[],'Weekly plan']])
   behavior.fix=(input,role)=>({summary:'Revised',files:[{path:'deliverable.md',content:'# Guide 2'}]})

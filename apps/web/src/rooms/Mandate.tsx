@@ -140,6 +140,10 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   const by=(who:string)=>items.filter(item=>tasks.some(x=>x.id===item.id&&x.status==='done'&&x.result?.startsWith(who+' accepted '+item.folder+' ')))
   const accepted=by('Orchestrator'),mine=by('Owner')
   type Item=Props['items'][number]
+  // Written work that waits for a review or a correction. The owner may change it before more requests are spent on it.
+  // While its maker is writing a new version there is nothing to change yet.
+  const pending=items.filter(item=>tasks.some(x=>x.id===item.id&&x.status==='waiting'&&x.reason==='Review '+item.folder&&!now.some(row=>row.id===x.id&&row.owner===x.owner))&&
+    ![...asks,...value.answers??[]].some(x=>x.task===item.id))
   const linked=!!hub.repo
   // Say plainly whether anything was built, so a review is never mistaken for a build.
   const build=(item:Item)=>coders.includes(tasks.find(x=>x.id===item.id)?.owner??'')&&<p className="mandate-build" data-testid={'build-'+item.id}><b>{t('بناء GitHub Actions:','GitHub Actions build:')}</b> {
@@ -159,6 +163,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     return !!list?.length&&<details className="mandate-tests" data-testid={'tests-'+item.id} open={!!pending||!!item.ciFailed?.length}><summary>{t('اختبارات القبول','Acceptance tests')} ({list.length})</summary>
       <ol>{list.map((check,i)=><li key={i} data-failed={ran&&item.ciFailed?.includes(i+1)}><span dir="auto">{check.about}</span>{ran&&(item.ci==='passed'||item.ciFailed?.includes(i+1))&&<b> · {item.ci==='passed'?t('نجح','passed'):t('فشل','failed')}</b>}<small>{steps(check)}</small></li>)}</ol></details>
   }
+  const opinions=(votes:Vote[])=>votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)
   const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
   const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1
   const tryButton=(item?:Item,id='ask-preview-'+item?.id)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
@@ -241,7 +246,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         return <article key={ask.task} data-testid={'ask-'+ask.task} data-kind={ask.kind}>
           <strong><bdi>{title(ask.task)}</bdi></strong>
           <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??(item?.ci==='failed'?t('البناء فشل: ','The build failed: ')+(builds[ask.detail]??ask.detail):unreadable)})</>}{ask.kind==='publish'&&(ask.detail?refused[ask.detail]??refused.github:t('وافق على رفع النسخة دي عشان تتبني.','Approve this upload to build it.'))}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
-          {votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)}
+          {opinions(votes)}
           {settled&&!['code','unproven','remarks'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
           {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{text}</li>)}</ol>}
           {['design','look','code','publish','stuck','unproven','remarks','sensitive'].includes(ask.kind)&&<>{effort(item)}{seen(item)}</>}
@@ -269,7 +274,16 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
         </article>
       })}
     </div>}
-    {!!value.answers?.length&&<p role="status">{t('ردك اتسجل، وهيتطبق بعد الطلب الجاري.','Your answer is saved. It applies after the current request.')}</p>}
+    {pending.length>0&&<details open={state==='paused'} data-testid="mandate-pending"><summary>{t('لسه ما اتعتمدتش','Not accepted yet')} ({pending.length})</summary>
+      <div className="mandate-asks"><p>{state==='paused'?t('عايز تغيّر حاجة؟ اكتبها قبل ما تكمّل، والفريق هينفذها الأول.','Want something different? Write it before you continue, and the team does it first.'):t('عايز تغيّر حاجة؟ اكتبها دلوقتي، والفريق هينفذها بعد الشغل الجاري.','Want something different? Write it now, and the team does it after the current work.')}</p>
+      {pending.map(item=><article key={item.id} data-settled="true" data-testid={'pending-'+item.id}>
+        <strong><bdi>{title(item.id)}</bdi></strong>
+        {opinions(item.votes)}
+        <div className="mandate-row"><button disabled={busy} aria-expanded={writing===item.id} data-testid={'pending-revise-'+item.id} onClick={()=>mark(item.id)}>{t('اطلب تعديل','Ask for a change')}</button>
+          <button data-testid={'pending-files-'+item.id} onClick={()=>open(item.id)}>{t('شوف الملفات','See the files')}</button></div>
+        {correction(item.id,item.folder)}
+      </article>)}</div></details>}
+    {!!value.answers?.length&&<p role="status">{t('ردك اتسجل، وهيتطبق بعد الشغل الجاري.','Your answer is saved. It applies after the current work.')}</p>}
     {([['mandate-accepted',t('اعتمدها المنسق من غيرك','Accepted without you'),accepted],['mandate-own',t('اعتمدتها إنت','Accepted by you'),mine]] as [string,string,Item[]][]).map(([key,heading,list])=>list.length>0&&<details key={key} data-testid={key}><summary>{heading} ({list.length})</summary>
       <div className="mandate-asks">{list.map(item=><article key={item.id} data-settled="true">
         <strong><bdi>{title(item.id)}</bdi></strong>
