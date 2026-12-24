@@ -109,3 +109,9 @@ outage across two months. It took 27 of 30 requests against an estimate of 10. T
 listed the entry page in "after" without needing it, so each correction of the entry page also
 repeated the report and the tests. The planner is now told to leave such links out. The effect
 is not verified.
+
+## When a plan cannot be used
+
+The planner gets one repair, and the request names every fault of the plan at once. If the repair
+also fails, the screen shows the reason. Criteria may hold 600 characters, because one interface task
+carries every wish of the owner.

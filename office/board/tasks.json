@@ -786,6 +786,15 @@
       "after": [],
       "status": "done",
       "result": "Owner pastes up to 20,000 characters; planners get it as data and workshop staff open it as a file. It stays off the board and is sent only with the workshop on. 459 tests and web journey pass, four review findings fixed, review approved. Live run: not verified."
+    },
+    {
+      "id": "T045",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Stop losing a plan over one long line",
+      "after": [],
+      "status": "done",
+      "result": "Criteria hold 600 characters, the one repair names every fault, and a failed plan shows its reason. 460 tests, the web journey and check passed; failure screen and long field viewed in Arabic 1366 and English 390. Reviewer approved. The exact cause of the live failure was not recorded, so a live plan is not verified."
     }
   ]
 }

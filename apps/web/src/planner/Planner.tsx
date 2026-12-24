@@ -340,8 +340,10 @@ function TaskEditor({task,index,t,tasks,directory,locked,defaults,compact,edit,r
   const fields={title:t('المهمة','Task'),acceptance:t('معيار القبول','Acceptance criteria'),reason:t('سبب الاختيار','Assignment rationale')}
   function field(key:keyof typeof fields) {
     return <label>{fields[key]}
+      {key==='acceptance'?<textarea required rows={4} maxLength={600} data-testid={'planner-'+key+'-'+index} dir="auto"
+        value={task[key]} onChange={e=>edit({[key]:e.target.value.replace(/[\r\n]+/g,' ')})}/>:
       <input required maxLength={220} data-testid={'planner-'+key+'-'+index} dir="auto"
-        value={task[key]} onChange={e=>edit({[key]:e.target.value})}/>
+        value={task[key]} onChange={e=>edit({[key]:e.target.value})}/>}
     </label>
   }
   const form=<>

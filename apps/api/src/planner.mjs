@@ -1,7 +1,7 @@
 import { credentials } from './credentials.mjs'
 import { classify } from './routing.mjs'
 import { createHmac, randomBytes } from 'node:crypto'
-import { json } from '../../../scripts/common.mjs'
+import { criteriaLimit, json } from '../../../scripts/common.mjs'
 import { team, profile } from '../../../scripts/team.mjs'
 import { board, commitPlan, validate } from '../../../scripts/workflow.mjs'
 import { claudeModel } from './claude.mjs'
@@ -151,7 +151,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       check(state.staff.get(owner)?.active)
       check(Array.isArray(after) && new Set(after).size === after.length &&
         after.every(n => Number.isInteger(n) && n >= 0 && n < i))
-      const row = { owner,after,title:clean(t.title),acceptance:clean(t.acceptance),reason:clean(t.reason) }
+      const row = { owner,after,title:clean(t.title),acceptance:clean(t.acceptance,criteriaLimit),reason:clean(t.reason) }
       if (generated) {
         check(roles.includes(owner))
         return row
@@ -199,7 +199,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     if (!s) return { phase:'idle',limit:planLimit }
     const { ticket,id,brief,lang,strategy,mode,phase,used,models:chosen,summary,questions,answers,failure,resume } = s
     const base = { ticket,phase,used,limit:planLimit,models:chosen,request:{ id,brief,lang,strategy,mode,ai:true,consent:true },
-      summary,questions,answers,failure,again:Boolean(resume) && used < planLimit,material:s.material.length }
+      summary,questions,answers,failure,problem:failure === 'format' ? s.problem : '',again:Boolean(resume) && used < planLimit,material:s.material.length }
     if (phase !== 'ready') return base
     return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,later:s.plan.later,
       requests:requests(s.plan.tasks,brief,s.workshop),owner:ownerTasks(s.plan.tasks,brief,s.workshop),

@@ -76,7 +76,7 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
         return
       }
       if(s!==current)return
-      try{handlers[step](s,raw)}catch{return failed(s,'format')}
+      try{handlers[step](s,raw)}catch(error){s.problem=error.message;return failed(s,'format')}
     }
   }
   return {

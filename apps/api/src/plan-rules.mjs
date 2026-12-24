@@ -1,5 +1,6 @@
 import {ancestors,reviewers} from './reviews.mjs'
 import {reserved} from './mandate.mjs'
+import {criteriaLimit} from '../../../scripts/common.mjs'
 
 // What the planner is told, what it may answer, and what the Office checks by itself.
 const coders=['frontend-developer','backend-developer','mobile-developer']
@@ -49,7 +50,7 @@ const rules=(staff,workshop)=>[
   'Return raw JSON only: '+shape,
   'stack: the technology you choose, why it fits this idea, and one alternative with its cost. Up to 200 characters each. Respect a technology that the idea names. Otherwise prefer the smallest one that the build can check, without packages when the platform is enough. If a needed part cannot be checked by the build, say so in the reason.',
   'tasks: 3 to 12, only what this idea needs. Fewer is better. Order them so that "after" holds earlier zero-based indexes.',
-  'title: starts with the thing to deliver and is specific to this idea. acceptance: results that a reviewer can check, with a real example value and one failure case. reason: why this role and this size. One line each, under 200 characters.',
+  'title: starts with the thing to deliver and is specific to this idea. acceptance: results that a reviewer can check, with a real example value and one failure case. reason: why this role and this size. One line each. Title and reason stay under 200 characters, acceptance under 500.',
   'owner: one of '+staff.join(', ')+'. Give code to the developer roles. Scripts, tools, bots and services belong to backend-developer.',
   'Settle shared names, fields and rules in one early task when two or more tasks depend on them. Skip that for a single small deliverable. Give that task to business-analyst. Work of software-architect waits for the owner, so use it only for a service contract. Do not add a task that chooses technology, because you choose it here.',
   'End with qa-engineer. Its "after" lists every code task, screens included, so that the finished product is tested. For Node or .NET the code task also delivers its automatic tests and the project file that runs them.',
@@ -119,16 +120,19 @@ export function readPlan(raw,staff){
     later:list(value.later,120).slice(0,most.later),tasks:[]}
   if(!plan.stack.choice||!plan.stack.reason)throw Error('The technology or its reason is missing.')
   if(!Array.isArray(value.tasks)||value.tasks.length<2||value.tasks.length>most.tasks)throw Error('Use 3 to 12 tasks.')
+  // Every fault is named at once, because the plan is written again only one time.
+  const faults=[]
   plan.tasks=value.tasks.map((t,i)=>{
     const row={title:flat(t?.title),owner:t?.owner,acceptance:flat(t?.acceptance),reason:short(t?.reason,220),after:t?.after??[]}
     const at='Task '+(i+1)+': '
-    for(const key of ['title','acceptance'])if(!row[key]||row[key].length>220)throw Error(at+key+' must have 1 to 220 characters.')
-    if(!row.reason)throw Error(at+'the reason is missing.')
-    if(!staff.includes(row.owner))throw Error(at+'the owner is not one of the listed roles.')
+    for(const [key,limit] of [['title',220],['acceptance',criteriaLimit]])if(!row[key]||row[key].length>limit)faults.push(at+key+' must have 1 to '+limit+' characters, and it has '+row[key].length+'.')
+    if(!row.reason)faults.push(at+'the reason is missing.')
+    if(!staff.includes(row.owner))faults.push(at+'the owner is not one of the listed roles.')
     if(!Array.isArray(row.after)||new Set(row.after).size!==row.after.length||!row.after.every(n=>Number.isInteger(n)&&n>=0&&n<i))
-      throw Error(at+'"after" may only hold earlier zero-based indexes, each once.')
+      faults.push(at+'"after" may only hold earlier zero-based indexes, each once.')
     return row
   })
+  if(faults.length)throw Error(faults.join(' '))
   return plan
 }
 

@@ -113,11 +113,22 @@ test('an unusable plan is repaired once, and a second one stops with a choice fo
   o.replies.push('{"summary":"x","questions":[]}','no','no')
   await o.start()
   let v=await o.settled()
-  assert.deepEqual([v.phase,v.failure,v.used,v.again],['failed','format',3,true])
+  assert.deepEqual([v.phase,v.failure,v.used,v.again,v.problem],['failed','format',3,true,'It was not JSON.'])
   o.replies.push(plan(),approve)
   await o.act('again')
   v=await o.settled()
   assert.deepEqual([v.phase,v.review,v.used],['ready','approved',5])
+})
+
+test('detailed criteria are accepted, and every fault is named at once',async t=>{
+  const long={...task('frontend-developer','Site'),acceptance:'x'.repeat(600)}
+  const o=await office(t,['{"summary":"x","questions":[]}',plan([{...long,acceptance:'x'.repeat(601)},{...task('nobody','B'),reason:''}]),plan([long,task('qa-engineer','B',[0])]),approve])
+  await o.start()
+  const v=await o.settled()
+  assert.equal(v.phase,'ready')
+  for(const part of ['Task 1: acceptance must have 1 to 600 characters, and it has 601.','Task 2: the reason is missing.','Task 2: the owner'])assert.ok(o.sent[2].prompt.includes(part),part)
+  await o.commit(v)
+  assert.equal(o.board().tasks[0].acceptance.length,600)
 })
 
 test('a plan survives a check or an improvement that did not arrive',async t=>{

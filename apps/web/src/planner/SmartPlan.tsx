@@ -9,7 +9,7 @@ export type PlanSession={
   phase:'idle'|'understanding'|'questions'|'planning'|'repairing'|'checking'|'improving'|'ready'|'failed'
   limit:number; ticket:string; used:number; models:PlanModels; request:PlanRequest
   summary:string; questions:PlanQuestion[]; answers:{question:string;answer:string}[]
-  failure:''|'provider'|'format'|'limit'; again:boolean; material?:number
+  failure:''|'provider'|'format'|'limit'; again:boolean; problem?:string; material?:number
   review?:'approved'|'improved'|'open'|'missing'; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
   stack?:{choice:string;reason:string;alternative:string}; later?:string[]
   requests?:number; owner?:{index:number;kind:string;word?:string;from?:'task'|'idea'}[]; plan?:PlanPreview
@@ -79,6 +79,7 @@ export function PlanProgress({s,t,busy,again,stop,open}:{s:PlanSession;t:Transla
     <ol className="plan-steps">{rows.map((r,i)=><li key={i} data-state={i<at?'done':i===at?failed?'failed':'now':'next'} aria-current={i===at?'step':undefined}>
       <span><b>{r.text}</b><small>{modelName(r.by,t)}</small></span></li>)}</ol>
     <p role="status">{ready?t('الخطة وصلت وبتتفتح.','The plan arrived and is opening.'):failed?reasons[s.failure]:t('ممكن ياخد كام دقيقة. تقدر تسيب الشاشة وترجع.','This can take a few minutes. You can leave this screen and come back.')}</p>
+    {failed&&s.problem&&<p data-testid="planner-problem">{t('السبب:','Reason:')} <bdi dir="ltr">{s.problem}</bdi></p>}
     <div className="plan-actions">
       <small>{t('الطلبات','Requests')} <bdi>{s.used} / {s.limit}</bdi></small>
       {failed&&s.again&&<button type="button" className="primary" disabled={busy} data-testid="planner-again" onClick={again}>{t('جرّب الخطوة دي تاني','Try this step again')}</button>}

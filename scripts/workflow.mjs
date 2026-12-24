@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { change, company, json, line, path, read, requireThat, slug } from './common.mjs'
+import { change, company, criteriaLimit, json, line, path, read, requireThat, slug } from './common.mjs'
 import { team } from './team.mjs'
 
 const file = 'office/board/tasks.json'
@@ -47,7 +47,7 @@ export function validate(data, staff = team(), config = company()) {
       requireThat(typeof t.route === 'string' && Object.hasOwn(plannedRoutes ??= json('office/routing.json'),t.route),'Unknown planned route')
       requireThat(typeof t.modelId === 'string','Missing model selection')
       if (t.modelId) line(t.modelId,'Model',100)
-      line(t.acceptance,'Acceptance')
+      line(t.acceptance,'Acceptance',criteriaLimit)
       line(t.rationale,'Assignment rationale')
     }
     requireThat(/^[PT]\d+$/.test(t.id) && !seen.has(t.id) && projects.has(t.project), 'Invalid task ID or project ' + t.id)
@@ -152,7 +152,7 @@ export function commitPlan(project, brief, review, decisions = []) {
     const ids = []
     for (const { owner, title, after, route, modelId, acceptance, reason } of tasks) {
       const task = add(data,project,owner,title,after.map(i => ids[i]))
-      Object.assign(task,{ route, modelId, acceptance:line(acceptance,'Acceptance'), rationale:line(reason,'Rationale') })
+      Object.assign(task,{ route, modelId, acceptance:line(acceptance,'Acceptance',criteriaLimit), rationale:line(reason,'Rationale') })
       ids.push(task.id)
     }
     return { id:project }

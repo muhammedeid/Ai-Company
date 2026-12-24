@@ -16,6 +16,8 @@ export function line(value, label, limit = 220) {
     !/[\x00-\x1f\x7f\u2028\u2029]/u.test(value), label + ' must be one nonempty line up to ' + limit + ' characters.')
   return value.trim()
 }
+// One interface can carry every wish of the owner about it, so its criteria need more room than a title.
+export const criteriaLimit = 600
 // A delivery is accepted by the owner or, within a mandate, by the orchestrator.
 export const acceptedAs = (result, folder) => ['Owner','Orchestrator'].some(by =>
   result?.startsWith(by + ' accepted ' + (folder ? folder + ' ' : 'projects/')))
