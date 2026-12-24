@@ -999,6 +999,30 @@
       "after": [],
       "status": "done",
       "result": "The plan lists words such as deploy and the owner ticks once that the product only shows them. 555 of 555 tests pass on Linux. Seen on the screen in Arabic and English, desktop and phone. A separate reviewer read it twice and found 10 points. 9 are fixed, one is accepted because the screen shows it. The last three fixes were not read again."
+    },
+    {
+      "id": "T069",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Keep two developers of one project from replacing the same file without a word",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T070",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Run lint, type check and a package security check in the build of a delivery",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T071",
+      "project": "company",
+      "owner": "technical-writer",
+      "title": "Give every project repository a short AGENTS.md with the commands that passed",
+      "after": [],
+      "status": "todo"
     }
   ]
 }

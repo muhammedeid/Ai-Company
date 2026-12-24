@@ -108,6 +108,9 @@ One project is a signal, not proof. It is repeated on a different kind of projec
 | Item | Done when |
 | --- | --- |
 | Work in parts: each part can be used, and the checks of earlier parts run again | A project of three parts finishes without breaking an earlier one |
+| One file has one owner in a project (T069). Today a second developer who delivers the same file name replaces the first one without a word. A trial against a stand-in for GitHub showed this on 2026-12-24. | The second file goes back to its maker with both task names, before any upload |
+| The build also runs the project's own lint and type check, and reports packages with known holes (T070) | A delivery with each of the three faults returns to its maker with the exact lines, before a paid review |
+| Every project repository carries a short `AGENTS.md` with its rules and the commands that passed (T071) | Another tool or person builds the project with that file alone |
 | Interfaces with a build step, such as React with Vite, are tried in the workshop | Their pages are photographed and used like plain pages |
 | One service with a database, from the owner's field | It is built, tested and measured again with the rule of phase 3 |
 | A release kit in every delivery: pipeline, preview, run guide, health check and way back | The owner, who knows this field best, accepts it without rewriting it |
