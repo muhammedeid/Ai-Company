@@ -166,6 +166,11 @@ least two faults were found later. It gets that work again when these results ar
   `Owner accepted`. The project page lists it under "Accepted without you", and the
   owner can ask for a change while the mandate is valid. The owner can also reopen work
   they accepted. Later work that the owner accepted on top of it blocks the change.
+- What the owner asks for in a change goes to every later review and correction of that task,
+  and to the later tasks and testers that read it, up to the last four changes of each task. Where it
+  conflicts with the older criteria or a colleague's finding, the owner's latest change wins.
+  A reviewer still reports a change that exposes private data, weakens access or touches
+  payments. Each version keeps its own list, so going back to one brings the right list back.
 - A developer's delivery counts as code even when it contains only Markdown.
 
 ## Code on GitHub

@@ -112,6 +112,9 @@ test('the owner goes back to an earlier version without a request, and it keeps 
   await act({action:'revise',task:'T001',folder:first.folder,note:'Make it darker'})
   state=await rest()
   const second=state.items[0],used=state.mandate.used,requests=calls.length
+  // The maker and the reviewers in the folder know what the owner asked for.
+  const told=calls.filter(c=>c.input.includes('Changes that the owner asked for')&&c.input.includes('"text":"Make it darker"'))
+  assert.deepEqual([...new Set(told.map(c=>c.tools.includes('Write')))].sort(),[false,true])
   assert.notEqual(second.folder,first.folder)
   assert.deepEqual(second.versions.map(v=>[v.folder,v.ready,v.votes.map(x=>x.role)]),[[first.folder,true,['frontend-developer']]])
   assert.equal(second.earlier,undefined)

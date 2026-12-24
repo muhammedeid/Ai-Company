@@ -39,6 +39,8 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   const {state,used=0,asks=[],log=[]}=value
   const cap=value.limit??0
   const amounts=[10,20,30].map(n=><option key={n} value={n}>{n}</option>)
+  // The end of a project often needs only a few more.
+  const [extra,add]=useState(4)
   const why:Record<string,[string,string]>={
     design:[t('اتجاه التصميم','The design direction'),t('ده الشكل اللي الواجهة كلها هتتبني عليه. افتحه، واعتمده لو عاجبك أو اكتب إيه يتغير.','The whole interface is built on this look. Open it, then accept it or say what should change.')],
     look:[t('شكل الصفحة النهائي','How the finished page looks'),t('المراجعين وافقوا والبناء نجح، بس إنت لسه ما شفتهاش. افتحها على كمبيوتر وموبايل، واعتمدها أو اكتب إيه يتغير.','Reviewers approved it and the build passed, but you have not seen it yet. Open it on a computer and a phone, then accept it or say what should change.')],
@@ -220,8 +222,8 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       {row.step&&<small>{row.step.act==='look'?t('المكتب بيفتح الصفحة ويصوّرها.','The Office is opening the page and taking pictures.'):row.step.round===1?t('بيكتب الملفات في الورشة. ده بياخد دقايق.','Writing files in the workshop. This takes minutes.'):t('شاف النتيجة وبيحسّنها. جولة ','Saw the result and is improving it. Round ')+row.step.round+'.'}</small>}
     </li>)}</ul>}
     {state==='paused'&&<div className="mandate-pause"><p>{paused[value.reason??'']??value.reason}</p>
-      {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={requests} onChange={e=>limit(Number(e.target.value))}>{amounts}</select>
-        <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests})}>{t('زوّد الطلبات','Add requests')}</button></div>:
+      {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={extra} data-testid="mandate-extra" onChange={e=>add(Number(e.target.value))}>{[2,4,6,10,20,30].map(n=><option key={n} value={n}>{n}</option>)}</select>
+        <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests:extra})}>{t('زوّد الطلبات','Add requests')}</button></div>:
         <button className="primary" disabled={busy||occupied} data-testid="mandate-resume" onClick={()=>send({action:'resume',scope:value.offer.scope})}>{t('موافق، كمّل','Approve and continue')}</button>}
     </div>}
     {hub.mode!=='off'&&<details className="mandate-hub" data-testid="mandate-hub"><summary>GitHub: {uploads[value.github??'off']}{hub.repo&&<> · <bdi>{shortName(hub.repo)}</bdi></>}</summary>

@@ -875,6 +875,15 @@
       "after": [],
       "status": "done",
       "result": "Independent tasks and reviewers run together, two at most, inside one mandate limit. 491 tests pass, check, types and build pass, screens seen in Arabic and English, independent review APPROVE. Two real sessions at once: not verified"
+    },
+    {
+      "id": "T055",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Keep the owner's change request above older criteria in every later review",
+      "after": [],
+      "status": "done",
+      "result": "The owner's change requests now reach later reviews, corrections, dependent tasks and testers, latest first in rank; restore keeps the right list; extra requests start at 2. 495 tests pass, screens seen ar/en, independent review approved. Not yet tried in a live session."
     }
   ]
 }

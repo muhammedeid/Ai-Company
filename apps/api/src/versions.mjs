@@ -7,12 +7,14 @@ import {foundPictures} from './workshop.mjs'
 // Earlier deliveries stay on disk. The owner can go back to one without paying for the work again.
 // Rejected versions stay on record too, so they are never offered as if nobody had read them.
 const most=40
-const fields=['folder','files','inputVersion','summary','summaryDetail','defects','checks','provider','at','votes','signature','workshop','pictures','notes','effort']
+const fields=['folder','files','inputVersion','summary','summaryDetail','defects','checks','provider','at','votes','signature','workshop','pictures','notes','effort','asked']
 
 // Call this before a new delivery replaces the entry. The owner's own objection is about what came next, so it is not kept.
 export function keepVersion(entry,kept=entry.earlier??[]){
   const old=Object.fromEntries(fields.filter(k=>entry[k]!==undefined).map(k=>[k,entry[k]]))
   old.votes=(entry.votes??[]).filter(v=>v.role!=='owner')
+  // What the owner asked for after this version belongs to the next one. Going back brings the right list back.
+  if(entry.asked)old.asked=entry.asked.filter(x=>x.at<(entry.at??0))
   return [old,...kept.filter(v=>v.folder!==old.folder)].slice(0,most)
 }
 

@@ -264,6 +264,22 @@ test('smart preview blocks a shared route for private project context without sp
   assert.equal(calls.length,0)
 })
 
+test('a change that the owner asked for on earlier work counts in the private check of later work',async t=>{
+  const {root,flow,preview,calls}=await fixture(t)
+  process.env.AI_COMPANY_ENABLE_INSTINCT='1'
+  const {saveFiles}=await import(pathToFileURL(join(root,'apps/api/src/artifacts.mjs')).href)
+  const entry={id:'T001',...saveFiles('monitor','T001',[{path:'SRS.md',content:'# Requirements'}])}
+  flow.setTask('T001','done','Owner accepted '+entry.folder)
+  const plan=async text=>{
+    writeFileSync(join(root,'office/memory/private/worker-monitor.json'),JSON.stringify({state:'idle',items:[{...entry,asked:[{at:1,text}]}],queue:[],calls:0}))
+    const {queue,blocked}=await preview({...smart,shared:true,claudeLimit:0})
+    return [queue,blocked].map(rows=>rows.find(row=>row.id==='T002')).map((row,i)=>i?row?.reason:row?.provider)
+  }
+  assert.deepEqual(await plan('Name the branch'),['instinct',undefined])
+  assert.deepEqual(await plan('Confidential customer data'),[undefined,'privateContext'])
+  assert.equal(calls.length,0)
+})
+
 test('focused Smart recovery reserves attempts across restart and never repeats siblings',async t=>{
   const {preview,start,finish,behavior,calls,reopen,post}=await fixture(t)
   behavior.respond=async()=>({broken:true})

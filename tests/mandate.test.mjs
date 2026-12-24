@@ -11,6 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
 import {checksKey,dropped} from '../apps/api/src/acceptance.mjs'
 import {parseFiles} from '../apps/api/src/artifacts.mjs'
+import {askedOf,wished} from '../apps/api/src/reviews.mjs'
 import {apart,assess,reserved,underway} from '../apps/api/src/mandate.mjs'
 
 const doc=(role)=>({summary:'Draft from '+role,files:[{path:'docs/'+role+'.md',content:'# '+role+'\n\nVersion 1'}]})
@@ -840,6 +841,70 @@ test('going back to a version that was uploaded before asks for the upload again
   await publish(3)
   assert.match(uploads[2].files['web/page.html'],/Lunch 1/)
   assert.deepEqual(state.mandate.asks.map(a=>a.kind),['sensitive'])
+})
+
+test('the owner change stays above the older criteria in every later review and correction',async t=>{
+  const {start,rest,act,calls,behavior,get}=await fixture(t,[['security-engineer',[],'Publishing guide']])
+  await start()
+  let state=await rest()
+  const first=state.items[0].folder
+  assert.ok(!calls.some(c=>c.input.includes('Changes that the owner asked for')))
+  // A colleague still holds on to the old text once.
+  let objections=1,version=1
+  behavior.review=()=>objections-->0?'CHANGES_REQUESTED\nThe task says GitHub Pages':'APPROVE\nFine'
+  behavior.fix=(input,role)=>({summary:'Revised',files:[{path:'deliverable.md',content:'# Guide '+(++version)}]})
+  const from=calls.length
+  assert.equal((await act({action:'revise',task:'T001',folder:first,note:'Describe Cloudflare in place of GitHub Pages'})).statusCode,200)
+  state=await rest()
+  const later=calls.slice(from)
+  assert.deepEqual(later.map(c=>c.kind),['fix','review','fix','review'])
+  for(const {input} of later){
+    assert.match(input,/Changes that the owner asked for[^\n]*\[\{"task":"T001","text":"Describe Cloudflare in place of GitHub Pages"\}\]/)
+    assert.match(input,/the latest change of the owner wins/)
+  }
+  // The colleague's finding is there too, so the correction sees both and knows which one wins.
+  assert.match(later[2].input,/The task says GitHub Pages/)
+  // A second change joins the first, in order.
+  const next=calls.length
+  await act({action:'revise',task:'T001',folder:state.items[0].folder,note:'Name the branch'})
+  state=await rest()
+  assert.match(calls[next].input,/Describe Cloudflare in place of GitHub Pages"\},\{"task":"T001","text":"Name the branch"/)
+  // The owner returns to the version from before both changes, so they no longer apply.
+  assert.equal((await act({action:'restore',task:'T001',folder:state.items[0].folder,version:first})).statusCode,200)
+  assert.deepEqual((await get()).items[0].asked,[])
+  // The newer version still knows what it was made for.
+  assert.equal((await act({action:'restore',task:'T001',folder:first,version:state.items[0].folder})).statusCode,200)
+  assert.deepEqual((await get()).items[0].asked.map(x=>x.text),['Describe Cloudflare in place of GitHub Pages','Name the branch'])
+})
+
+test('the changes that the owner asked for are told in the order of time, whichever task they name',()=>{
+  const tasks=[['T001',[]],['T002',['T001']],['T003',['T002']],['T004',[]]].map(([id,after])=>({id,after,owner:'technical-writer'}))
+  const items=[{id:'T001',asked:[{at:1,text:'a'},{at:4,text:'Use Cloudflare'}]},{id:'T002',asked:[{at:2,text:'Name Netlify'}]},{id:'T003'},{id:'T004',asked:[{at:3,text:'elsewhere'}]}]
+  const told=id=>askedOf(tasks.find(t=>t.id===id),tasks,items).map(x=>x.task+' '+x.text)
+  assert.deepEqual(told('T002'),['T001 a','T002 Name Netlify','T001 Use Cloudflare'])
+  assert.deepEqual(told('T003'),told('T002'))
+  assert.deepEqual(told('T001'),['T001 a','T001 Use Cloudflare'])
+  assert.equal(wished([]),'')
+})
+
+test('later work hears what the owner changed in the work that it reads',async t=>{
+  const {start,rest,until,act,calls,behavior}=await fixture(t,[['security-engineer',[],'Publishing guide'],['technical-writer',['T001'],'Release notes'],['project-manager',[],'Weekly plan']])
+  behavior.fix=(input,role)=>({summary:'Revised',files:[{path:'deliverable.md',content:'# Guide 2'}]})
+  // The plan and the guide use up the first four requests.
+  await start({requests:4})
+  let state=await rest()
+  assert.ok(!state.items.some(e=>e.id==='T002'))
+  await act({action:'revise',task:'T001',folder:state.items.find(e=>e.id==='T001').folder,note:'Describe Cloudflare in place of GitHub Pages'})
+  const from=calls.length
+  await act({action:'extend',requests:10})
+  state=await rest()
+  await act({action:'accept',task:'T001',folder:state.items.find(e=>e.id==='T001').folder})
+  state=await until(s=>s.mandate.state==='finished')
+  const notes=calls.slice(from).filter(c=>c.input.includes('Release notes'))
+  assert.deepEqual([...new Set(notes.map(c=>c.kind))],['draft','review'])
+  for(const {input} of notes)assert.match(input,/\{"task":"T001","text":"Describe Cloudflare in place of GitHub Pages"\}/)
+  // Work that has nothing to do with it is not told.
+  assert.ok(!calls.some(c=>c.input.includes('Weekly plan')&&c.input.includes('Changes that the owner asked for')))
 })
 
 test('stopping during an upload pushes nothing, and continuing uploads it once',async t=>{

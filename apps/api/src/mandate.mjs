@@ -295,7 +295,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   }
 
   // Records why a delivery must change. The usual revision step then picks it up.
-  function object(id,task,folder,vote,fresh){
+  // `wish` marks the owner's own words. Every later review and correction of the task gets them too.
+  function object(id,task,folder,vote,fresh,wish=false){
     const record=host.record(id)
     const entry=record.items.find(e=>e.id===task)
     const data=board(),current=data.tasks.find(x=>x.id===task)
@@ -304,6 +305,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     entry.signature=signature
     entry.votes=[...votes.filter(v=>v.role!==vote.role),{...vote,verdict:'changes'}]
     if(fresh)entry.revisions=0
+    if(wish)entry.asked=[...(entry.asked??[]),{at:Date.now(),text:vote.finding}].slice(-4)
     host.persist(id,record)
   }
 
@@ -368,7 +370,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     }else{
       if(t.status==='done')reopen(id,task,folder)
       // An explicit owner instruction starts a fresh, still bounded set of revisions.
-      object(id,task,folder,{role:'owner',provider:'owner',finding:text},true)
+      object(id,task,folder,{role:'owner',provider:'owner',finding:text},true,true)
     }
     save(id,data=>{
       data.answers=(data.answers??[]).filter(a=>a.task!==task)

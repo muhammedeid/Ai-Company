@@ -124,7 +124,7 @@ function fromDisk(files,shared){
 }
 // Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request.
 // A correction is finished when its findings are solved, so it gets no extra round to improve the rest.
-export async function craft({bench,first,ask,shoot,more,fix=false,step=()=>{}}){
+export async function craft({bench,first,ask,shoot,more,fix=false,wishes='',step=()=>{}}){
   // Files that were here before belong to an earlier delivery, so they never count as new work.
   const blank=!bench.collect().files.length
   let prompt=first,looked=false,best
@@ -154,7 +154,7 @@ export async function craft({bench,first,ask,shoot,more,fix=false,step=()=>{}}){
     if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!see)break
     looked||=see
     // Every session starts without a memory. One that finishes the first build needs the whole task again.
-    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],pictures:view.pictures,polish:view.polish,fix})
+    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],pictures:view.pictures,polish:view.polish,fix})+wishes
   }
   ensure(best,'files')
   return best
