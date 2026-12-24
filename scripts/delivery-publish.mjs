@@ -18,6 +18,20 @@ const refuse=(ok,code)=>{if(!ok)throw new Refusal(code)}
 export const repoName=name=>typeof name==='string'&&/^[a-zA-Z0-9][\w.-]{0,99}$/.test(name)&&!/\.(git|wiki)$/i.test(name)
 const gate=()=>({'.github/workflows/delivery-check.yml':read('scripts/delivery-gate/delivery-check.yml'),'ci/verify.mjs':read('scripts/delivery-gate/verify.mjs')})
 
+// A plain site can be put online from the repository by the owner. The Office only adds the settings and never deploys.
+// The list names every file that visitors may load, so notes, tests and anything added later stay out of the site.
+const site=/\.(html?|css|m?js|json|svg|txt|xml|webmanifest)$/i
+const inner=/\.md$|(^|\/)(docs?|notes?|tests?|specs?)\/|\.(test|spec)\.m?js$|(?<!^robots)\.txt$/i
+const hosted=['wrangler.jsonc','.assetsignore'],owned=/^wrangler\.(json|toml)$/i
+export function hosting(paths,name){
+  const shown=paths.filter(p=>!inner.test(p)).sort()
+  if(!shown.includes('index.html')||!shown.every(p=>site.test(p))||shown.some(p=>/(^|\/)package\.json$/i.test(p)||owned.test(p)))return {}
+  const worker=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60).replace(/^-+|-+$/g,'')||'site'
+  const folders=[...new Set(shown.flatMap(p=>p.split('/').slice(0,-1).map((_,i,parts)=>parts.slice(0,i+1).join('/'))))].sort()
+  return {'wrangler.jsonc':JSON.stringify({$schema:'https://unpkg.com/wrangler/config-schema.json',name:worker,compatibility_date:'2026-12-01',assets:{directory:'./'}},null,2)+'\n',
+    '.assetsignore':'# Visitors can load only the files named here.\n/*\n'+folders.map(p=>'!/'+p+'/\n/'+p+'/*\n').join('')+shown.map(p=>'!/'+p+'\n').join('')}
+}
+
 export function prepare(id,task,folder,name,account,safe){
   const data=board()
   const linked=data.projects.find(p=>p.id===id)?.repo??''
@@ -70,11 +84,15 @@ export function upload({slug,account,linked,manifest,files},api=github,confirm=(
   }else refuse([...at.keys()].every(name=>starter.includes(name)),'repo-used')
   // GitHub writes a one-line README when the Office creates the repository. Anything else is someone's work.
   const untouched=sha=>Buffer.from(api('GET',base+'/git/blobs/'+sha).content,'base64').toString('utf8').trim()==='# '+repo.name
+  // Several deliveries can make one site, so the list covers all of them. Settings that the owner changed on GitHub stay.
+  const parts=[...new Set([...Object.keys(old.blobs??{}),...Object.keys(files)])].filter(p=>!/^(ci|\.github)\//.test(p)&&!hosted.includes(p))
+  files={...([...at.keys()].some(name=>owned.test(name))?{}:hosting(parts,slug.split('/')[1])),...files}
+  for(const name of hosted)if(at.has(name)&&name in files&&![blob(files[name]),old.blobs?.[name]].includes(at.get(name)))delete files[name]
   const blobs=Object.fromEntries(Object.entries(files).map(([name,text])=>[name,blob(text)]))
   // Someone may have edited these files on GitHub. Never overwrite that work.
   for(const [name,sha] of Object.entries(blobs))
     refuse(!at.has(name)||[sha,old.blobs?.[name]].includes(at.get(name))||name==='README.md'&&(fresh||untouched(at.get(name))),'remote-changed')
-  const content={...files,[marker]:JSON.stringify({...manifest,gate:mark,files:Object.keys(files).filter(name=>!/^(ci|\.github)\//.test(name)),blobs:{...old.blobs,...blobs}},null,2)+'\n'}
+  const content={...files,[marker]:JSON.stringify({...manifest,gate:mark,files:Object.keys(files).filter(name=>!/^(ci|\.github)\//.test(name)&&!hosted.includes(name)),blobs:{...old.blobs,...blobs}},null,2)+'\n'}
   const tree=api('POST',base+'/git/trees',{base_tree:parent.tree.sha,tree:Object.entries(content).map(([path,text])=>({path,mode:'100644',type:'blob',content:text}))})
   const place={slug:repo.full_name,repo:'https://github.com/'+repo.full_name}
   if(tree.sha===parent.tree.sha)return {sha:head,...place}

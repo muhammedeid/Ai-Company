@@ -821,6 +821,14 @@
       "after": [],
       "status": "done",
       "result": "Shelf of liked work, one-task small sites, polish checks and small corrections shipped in 604481e. 467 tests, the browser journey and a real camera run passed; the independent reviewer approved after two rounds. The effect on a real project is not verified yet."
+    },
+    {
+      "id": "T049",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Make an uploaded static site ready for Cloudflare Workers",
+      "after": [],
+      "status": "todo"
     }
   ]
 }

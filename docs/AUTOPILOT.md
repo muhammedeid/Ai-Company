@@ -193,3 +193,11 @@ It uses no requests.
 Each code delivery also says whether GitHub Actions built this exact revision and who
 reviewed it. A project without a linked repository has no build. The build check opens the
 same page by itself, so this preview is for the owner's own look.
+
+## Putting a site online
+
+When an upload is a plain site (an `index.html` at the top and no build step), the repository also gets `wrangler.jsonc` and `.assetsignore`. They make it ready for Cloudflare Workers. `.assetsignore` names every file that visitors may load. Markdown, text notes, folders for docs and tests, checks and workflow files are not on it and answer 404. A project that has its own `wrangler.json` or `wrangler.toml` gets neither file. The Office never deploys: the owner connects the repository in the Cloudflare dashboard, with no build command and `npx wrangler deploy` as the deploy command. The Worker name there must match `name` in `wrangler.jsonc`.
+
+Changes that the owner makes to these two files on GitHub are kept by later uploads. If the owner changes `.assetsignore`, new files must be added to it by hand.
+
+Verified on 2026-12-24 with Wrangler 4.177.0: a dry run and its local server. A real deployment is not verified.

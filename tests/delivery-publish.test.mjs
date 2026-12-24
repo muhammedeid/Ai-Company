@@ -6,7 +6,7 @@ import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {path} from '../scripts/common.mjs'
-import {account,repoName,upload} from '../scripts/delivery-publish.mjs'
+import {account,hosting,repoName,upload} from '../scripts/delivery-publish.mjs'
 import {blob,inspect} from '../scripts/delivery-ci.mjs'
 import {diagnose} from '../scripts/ci-diagnostics.mjs'
 
@@ -171,4 +171,35 @@ test('an upload asks again right before each change and keeps the owner\'s own R
   assert.equal(hub.files()['README.md'],'# Lunch')
   hub=github({full_name:'me/Lunch'})
   assert.equal(upload(input(),hub.api).slug,'me/Lunch')
+})
+
+test('a plain site gets hosting settings that show only the site, and the owner keeps their own',()=>{
+  const names=['README.md','docs/qa.txt','docs/data.json','tests/app.test.mjs','js/app.spec.js','notes.txt','robots.txt','index.html','css/a.css','js/lib/x.js','favicon.svg']
+  const made=hosting(names,'My.Portfolio_1'),worker=JSON.parse(made['wrangler.jsonc'])
+  assert.deepEqual([worker.name,worker.assets,'main' in worker],['my-portfolio-1',{directory:'./'},false])
+  assert.equal(made['.assetsignore'],'# Visitors can load only the files named here.\n/*\n!/css/\n/css/*\n!/js/\n/js/*\n!/js/lib/\n/js/lib/*\n!/css/a.css\n!/favicon.svg\n!/index.html\n!/js/lib/x.js\n!/robots.txt\n')
+  // A project with a build, a server or its own settings is left alone.
+  for(const other of [['web/index.html'],['index.html','package.json'],['index.html','api/app.py'],['index.html','wrangler.json'],['README.md']])assert.deepEqual(hosting(other,'x'),{})
+  for(const name of ['wrangler.toml','wrangler.json']){
+    const own=github({exists:false})
+    upload(input(),own.api)
+    own.edit(name,'mine')
+    upload(input('T002',{'index.html':'1'}),own.api)
+    assert.equal(own.files()['wrangler.jsonc'],undefined)
+  }
+  const hub=github({exists:false}),site=text=>input('T001',{'index.html':text})
+  upload(site('1'),hub.api)
+  // A part that comes with a later task joins the site.
+  upload(input('T002',{'js/app.js':'1'}),hub.api)
+  assert.match(hub.files()['.assetsignore'],/!\/index\.html\n!\/js\/app\.js\n/)
+  assert.deepEqual(JSON.parse(hub.files()['ci/delivery.json']).files,['js/app.js'])
+  // When the project stops being a plain site, a new server file is not opened by the earlier list.
+  const grown=github({exists:false})
+  upload(input('T001',{'index.html':'1','js/app.js':'1'}),grown.api)
+  upload(input('T002',{'package.json':'{}','js/server.js':'secret logic'}),grown.api)
+  assert.match(grown.files()['.assetsignore'],/\/js\/\*\n/)
+  assert.ok(!grown.files()['.assetsignore'].includes('server'))
+  hub.edit('wrangler.jsonc','{"name":"mine"}')
+  upload(site('2'),hub.api)
+  assert.deepEqual([hub.files()['wrangler.jsonc'],hub.files()['index.html']],['{"name":"mine"}','2'])
 })
