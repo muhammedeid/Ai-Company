@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sound page</title>
+<!-- Everything here works. Each part looks like a fault to a careless check. -->
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:80px}body{font:16px/1.5 system-ui;margin:0}p,li{overflow-wrap:anywhere}
+.skip{position:absolute;left:-9999px}.skip:focus{left:10px}
+header{position:sticky;top:0;background:#fff;z-index:10;display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid #ccc;flex-wrap:wrap}
+section{padding:40px 20px;min-height:60vh}nav{display:flex;gap:12px}#burger{display:none}
+@media(max-width:600px){#burger{display:block}nav{display:none;flex-direction:column;position:absolute;top:100%;left:0;right:0;background:#fff;padding:20px;min-height:300px}nav.open{display:flex}}
+.reveal{opacity:0;transform:translateY(20px);transition:.5s}.reveal.in{opacity:1;transform:none}@media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}}
+.slides{position:relative;height:160px;overflow:hidden}.slide{position:absolute;inset:0;opacity:0;transition:opacity .3s;background:#eef;padding:20px}.slide.on{opacity:1;z-index:2}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}.switch span{display:inline-block;width:48px;height:26px;border-radius:13px;background:#999}.switch input:checked+span{background:#070}.switch input:focus-visible+span{outline:3px solid #06f}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}dialog{padding:30px}td{padding:6px 12px}
+.flip{perspective:600px;width:220px;height:120px;position:relative}.face{position:absolute;inset:0;backface-visibility:hidden;transition:.4s;background:#efe;padding:12px}.back{transform:rotateY(180deg);background:#fee}.flip.on .front{transform:rotateY(180deg)}.flip.on .back{transform:none}
+.pulse{width:40px;height:10px;background:#7a7;animation:pulse 1s infinite alternate}@keyframes pulse{to{width:160px}}
+</style>
+<a class="skip" href="#parts">Skip to the parts</a>
+<header><strong>Depot</strong><button id="burger" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav"><a href="#parts">Parts</a><a href="#tool">Tool</a><a href="#more">More</a></nav><time id="clock">0</time><button id="theme">Dark</button></header>
+<section id="parts"><h1>Parts</h1><label>Search <input id="search" type="search"></label>
+<div><button class="f" aria-pressed="true" data-k="">All</button><button class="f" aria-pressed="false" data-k="bolt">Bolts</button><button class="f" aria-pressed="false" data-k="nut">Nuts</button> <button id="sort">Sort by name</button></div>
+<ul id="list"><li data-k="bolt">Bolt M4</li><li data-k="bolt">Bolt M6</li><li data-k="nut">Nut M4</li></ul><div class="pulse"></div>
+<button id="copy">Copy the list</button> <button id="print">Print</button> <button id="save">Download</button> <a href="data:text/plain,plan" download="office-visitor-plan.txt">Plan</a> <button id="off" disabled>Send</button><span class="sr" aria-live="polite" id="live"></span>
+<p>A script that reads a value before it exists gets <code>undefined</code>, and an empty answer is often written as null in the notes of the supplier.</p></section>
+<section id="tool"><h2>Error budget</h2><form id="form"><label>Target % <input id="t" type="number" min="1" max="100" step="0.1" required></label> <label>Name <input id="n" required></label> <label>Day <input id="d" type="date"></label> <label class="switch"><input type="checkbox" id="c"><span></span> Weekly</label> <button>Work out</button> <button type="button" id="clear">Clear</button></form><p id="res"></p><ol id="log"></ol>
+<form id="letter"><label>Email <input type="email" id="mail" required></label> <button>Subscribe</button></form></section>
+<section><div class="slides"><div class="slide on"><h3>One</h3><button class="s">Pick one</button></div><div class="slide"><h3>Two</h3><button class="s">Pick two</button></div></div><button id="prev">Previous</button> <button id="next">Next</button><p id="picked"></p>
+<div class="flip" id="flip"><div class="face front"><button id="turn">Turn</button></div><div class="face back"><button id="turnback">Back again</button></div></div>
+<button id="slow">Check the stock</button><p id="stock"></p><button id="keep">Keep</button> <button id="wipe">Delete everything</button><p id="wiped"></p></section>
+<section id="more"><h2 class="reveal">Questions</h2><details><summary>How long?</summary><p>Two days.</p></details>
+<div role="tablist"><button role="tab" id="t1" aria-selected="true" aria-controls="p1">Day</button><button role="tab" id="t2" aria-selected="false" tabindex="-1" aria-controls="p2">Night</button></div><div id="p1" role="tabpanel">Day shift</div><div id="p2" role="tabpanel" hidden>Night shift</div>
+<p><a href="#/open">Open</a> <a href="#/closed">Closed</a></p><p id="route">Open orders</p>
+<button id="ask" aria-haspopup="dialog">Ask us</button><dialog id="dialog"><p>Write to us.</p><button id="ok">Close</button></dialog>
+<canvas id="cv" width="200" height="60"></canvas><button id="run">Draw</button> <button id="away">Open the shop</button>
+<table><tr><td>Bolt M4</td><td><button class="del">Remove</button></td></tr><tr><td>Bolt M6</td><td><button class="del">Remove</button></td></tr><tr><td>Nut</td><td><button class="del">Remove</button></td></tr></table>
+<a href="https://example.com/">Source</a> <a href="mailto:a@example.com">Mail</a></section>
+<script>
+const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)]
+setInterval(()=>{$('clock').textContent=new Date().toISOString().slice(11,23)},100)
+$('burger').onclick=()=>{const o=$('nav').classList.toggle('open');$('burger').setAttribute('aria-expanded',o)}
+all('#nav a').forEach(a=>a.onclick=()=>{$('nav').classList.remove('open');$('burger').setAttribute('aria-expanded',false)})
+$('theme').onclick=()=>{const d=document.documentElement;d.style.background=d.style.background?'':'#dde';localStorage.setItem('theme',d.style.background)}
+let kind='';const show=()=>all('#list li').forEach(l=>l.hidden=!!kind&&l.dataset.k!==kind||!l.textContent.toLowerCase().includes($('search').value.toLowerCase()))
+all('.f').forEach(b=>b.onclick=()=>{kind=b.dataset.k;all('.f').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});$('search').oninput=show
+// The list already has this order, so the first press changes nothing that can be seen.
+let up=false;$('sort').onclick=()=>{up=!up;$('list').append(...all('#list li').sort((a,b)=>a.textContent.localeCompare(b.textContent)*(up?1:-1)))}
+$('copy').onclick=async()=>{await navigator.clipboard.writeText('x');$('live').textContent='Copied'}
+$('print').onclick=()=>print()
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['x']));a.download='office-visitor-list.txt';a.click()}
+$('form').onsubmit=e=>{e.preventDefault();const v=$('t').valueAsNumber;$('res').textContent='Budget '+((100-v)*432).toFixed(1)+' minutes for '+$('n').value;const li=document.createElement('li');li.textContent=$('n').value;$('log').append(li)}
+$('clear').onclick=()=>{$('form').reset();$('res').textContent='';$('log').innerHTML=''}
+$('letter').onsubmit=e=>{e.preventDefault();$('letter').outerHTML='<p>Thank you. The next letter is yours.</p>'}
+let at=0;const go=n=>{const s=all('.slide'),to=Math.min(Math.max(n,0),s.length-1);if(to===at)return;s[at].classList.remove('on');s[to].classList.add('on');at=to}
+$('prev').onclick=()=>go(at-1);$('next').onclick=()=>go(at+1);all('.s').forEach(b=>b.onclick=()=>{$('picked').textContent=b.textContent})
+$('turn').onclick=$('turnback').onclick=()=>$('flip').classList.toggle('on')
+$('slow').onclick=()=>setTimeout(()=>{$('stock').textContent='Twelve left'},700)
+$('keep').onclick=e=>{localStorage.setItem('kept','1');e.target.textContent='Kept'}
+$('wipe').onclick=()=>{if(confirm('Delete everything?'))$('wiped').textContent='Nothing is left'}
+const tabs=[$('t1'),$('t2')],pick=t=>{tabs.forEach(x=>{const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;$(x.getAttribute('aria-controls')).hidden=!on});t.focus()}
+tabs.forEach(t=>{t.onclick=()=>pick(t);t.onkeydown=e=>{if(/Arrow/.test(e.key))pick(tabs.find(x=>x!==t))}})
+addEventListener('hashchange',()=>{if(location.hash.startsWith('#/'))$('route').textContent=location.hash==='#/closed'?'Closed orders':'Open orders'})
+$('ask').onclick=()=>$('dialog').showModal();$('ok').onclick=()=>$('dialog').close()
+let drawn=0;$('run').onclick=()=>{const c=$('cv').getContext('2d');c.fillStyle=['#c00','#0a0'][drawn++%2];c.fillRect(10,10,120,30)}
+$('away').onclick=()=>{location.href='https://example.org/'}
+all('.del').forEach(b=>b.onclick=()=>b.closest('tr').remove())
+// New ids on every visit.
+$('run').id='run-'+Math.random().toString(36).slice(2)
+const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting&&e.target.classList.add('in')));all('.reveal').forEach(e=>io.observe(e))
+</script></html>

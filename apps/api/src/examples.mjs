@@ -40,7 +40,7 @@ export function examplePictures(id){
 const stored=()=>examples().flatMap(e=>e.pictures.map(p=>lstatSync(path(shelf+'/'+e.id+'/'+p.name),{throwIfNoEntry:false})?.size??0)).reduce((sum,n)=>sum+n,0)
 
 // The two early moments of an opening say nothing about the finished look.
-export const settled=pictures=>pictures.filter(p=>!/-0[ab]\.jpg$/.test(p.name)).slice(0,limits.pictures)
+export const settled=pictures=>pictures.filter(p=>!/-(0[ab]|u\d)\.jpg$/.test(p.name)).slice(0,limits.pictures)
 
 // pictures: [{name,page,view,about,bytes}]
 export function keepExample({name,note,pictures,sensitive}){

@@ -23,11 +23,11 @@ import {pagePreviews} from './page-preview.mjs'
 import {photograph,findBrowser} from './camera.mjs'
 import {proveWorkshop} from './claude.mjs'
 import {keepVersion,useVersion,versionsOf} from './versions.mjs'
-import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage} from './workshop.mjs'
+import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage,standsAlone} from './workshop.mjs'
 import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
-import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule} from './workshop-rules.mjs'
+import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule} from './workshop-rules.mjs'
 import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -473,13 +473,18 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       return reply.text
     }
   }
-  function make(job,row,bench,ask,first,slot,wishes){
-    return craft({bench,first,ask,wishes,fix:!!row.fix,more:()=>!job.cancelled&&another(job,slot),
+  // A page chooses its own words, and they go into the next prompt. One that looks like a credential would stop it there.
+  const sayable=list=>(list??[]).map(text=>text.replace(/(password|passwd|api[_-]?key|token|secret|authorization)(["']?)\s*[:=]/giu,'$1$2 ')).filter(safe)
+  function make(job,row,bench,ask,first,slot,wishes,known){
+    return craft({bench,first,ask,wishes,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
       step:step=>{slot.step=step;keep(job)},
       async shoot(files,pages){
+        const out=bench.album()
         // A browser that fails to start must not lose finished work. The reviewers are told that nobody saw the page.
-        for(let i=0;i<2&&!job.cancelled;i++)
-          try{return await camera({files,pages,out:directory([...bench.parts,'pictures'],true),signal:job.abort.signal})}catch{/* Try once more. */}
+        for(let i=0;i<2&&!job.cancelled;i++)try{
+          const seen=await camera({files,pages,out,signal:job.abort.signal,use:true,disk:standsAlone(files,bench.shared())})
+          return {...seen,findings:sayable(seen.findings),faults:sayable(seen.faults),polish:sayable(seen.polish),pictures:seen.pictures.map(p=>({...p,about:sayable([p.about])[0]??'after using it'}))}
+        }catch{/* Try once more. */}
         ensure(!job.cancelled,'stopped')
         return {pictures:[],findings:[]}
       }})
@@ -535,7 +540,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       prompt=row.workshop==='write'?revisePrompt({owner:row.owner,parents:parts,pictures:pictures.length>0,memory:notes,approach:row.approach,
         payload:JSON.stringify({brief:ctx.brief,decisions:ctx.decisions,task:row.id,title:ctx.task.title,acceptance:ctx.acceptance}),
         findings:findings.map(v=>({from:v.role,finding:v.finding}))})+wishes:
-        reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!/^fonts\//.test(name)),pictures),parts,findings,testing,checks)+(entry.notes?.includes(unfinished)?cutShort:'')+decided+notes
+        reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!/^fonts\//.test(name)),pictures),parts,findings,testing,checks)+(entry.notes?.includes(unfinished)?cutShort:'')+usedRule({tried:entry.tried,notes:entry.notes?.filter(text=>text!==unfinished)})+decided+notes
     }else{
       prompt=reviewPrompt({...row,grow,room:room(row.provider)},ctx.task,entry,body,refs,findings,testing,checks)+decided+notes
       ensure(prompt.length<=room(row.provider),'limit')
@@ -561,7 +566,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     keep(job)
     const ask=bench&&sitting(job,row,bench,checkCurrent,slot)
     let raw,made
-    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt,slot,wishes)
+    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt,slot,wishes,entry.tried&&(entry.notes??[]))
     else if(bench)raw=await ask(prompt)
     else try{raw=await requestText({artifactContext:true,provider:row.provider,harness:row.execution.id,consent:true,prompt,recheck:checkCurrent,executeClaude})}
     catch{checkCurrent();ensure(false,'provider')}
@@ -612,7 +617,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(row.extend)next.extended=true
     next.earlier=keepVersion(entry)
     Object.assign(next,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:row.provider,at:Date.now(),votes:[],signature:'',
-      ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:slot.effort}:{})})
+      ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,effort:slot.effort}:{})})
     reviseTasks(data=>{
       const task=data.tasks.find(t=>t.id===row.id&&t.project===id)
       ensure(tag(task)===tag(ctx.task),'changed')
@@ -1096,7 +1101,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         current()
         const saved=saveFiles(id,item.id,output.files)
         receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,...(output.defects?{defects:output.defects}:{}),...(listed?{checks:listed}:{}),at:Date.now(),
-          ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:slot.effort}:{})}
+          ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,effort:slot.effort}:{})}
         data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder
         change(ctx.file,room=>{
           for(const role of reviewers(ctx.task,projectScope(data,id)))if(!room.participants.includes(role))room.participants.push(role)

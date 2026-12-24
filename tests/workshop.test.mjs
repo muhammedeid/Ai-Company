@@ -15,7 +15,7 @@ import {planPrompt,understandPrompt,inspect,requests,ownerTasks} from '../apps/a
 import {firstPrompt,revisePrompt,again} from '../apps/api/src/workshop-rules.mjs'
 
 const png=Buffer.from('ffd8ffd9','hex')
-async function fixture(t,rows,{shots=()=>[],browser='/browser',brief='Studio portfolio site',material=''}={}){
+async function fixture(t,rows,{shots=()=>[],used=()=>({}),browser='/browser',brief='Studio portfolio site',material=''}={}){
   const root=mkdtempSync(path('workshop-')),env={...process.env}
   let api
   t.after(async()=>{process.env=env;try{await api?.close();await delay(30)}finally{rmSync(root,{recursive:true,force:true})}})
@@ -43,10 +43,10 @@ async function fixture(t,rows,{shots=()=>[],browser='/browser',brief='Studio por
     }else result=await (tools?behavior.read:x=>behavior.text(x.role))(call)
     return {type:'result',subtype:'success',is_error:false,result,num_turns:7,usage:{output_tokens:500}}
   }
-  const camera=async({files,pages,out})=>{
-    looks.push({files:files.map(f=>f.path),pages})
+  const camera=async({files,pages,out,use,disk})=>{
+    looks.push({files:files.map(f=>f.path),pages,...(use?{use,disk,left:readdirSync(out)}:{})})
     writeFileSync(join(out,'1-desktop-1.jpg'),png)
-    return {pictures:[{name:'1-desktop-1.jpg',page:pages[0],view:'desktop',about:'top'}],findings:shots(looks.length),polish:['index.html (desktop): the page has no a favicon']}
+    return {pictures:[{name:'1-desktop-1.jpg',page:pages[0],view:'desktop',about:'top'}],findings:shots(looks.length),polish:['index.html (desktop): the page has no a favicon'],...used(looks.length)}
   }
   const {buildApi}=await load('apps/api/src/server.mjs')
   const state={proven:true}
@@ -397,15 +397,72 @@ test('reviewers are told when nobody finished the files',async t=>{
   assert.ok(reviews.length&&reviews.every(c=>c.input.includes('nobody completed them')))
 })
 
-test('a page that needs a server to run its scripts is sent back, except where that is right',async()=>{
-  const {craft}=await import('../apps/api/src/workshop.mjs')
-  const run=async(html,{fix=false,extra=[],shared=[]}={})=>(await craft({bench:{collect:()=>({files:[{path:'index.html',content:html},...extra],problems:[]}),shared:()=>shared},
-    first:'x',fix,more:()=>false,shoot:async()=>({pictures:[],findings:[]}),ask:async()=>'Done'})).findings
-  const page='<script src="a.js" type="module"></script>',code=[{path:'a.js',content:'1'}]
-  assert.match((await run(page)).join(),/^index\.html: a script uses type="module"/)
-  assert.equal((await run('<script type=module>\nimport "./a.js"</script>')).length,1)
-  for(const quiet of [['<script defer src="a.js"></script>'],['<!-- '+page+' -->'],['<script data-type="module" src="a.js"></script>'],['<script type="module">const x="import"</script>'],[page,{fix:true}],[page,{shared:code}],[page,{extra:[{path:'package.json',content:'{}'}]}]])
-    assert.deepEqual(await run(...quiet),[])
+test('a fault that the visitor met is told once, and a small correction does not repair the rest of an old page',async()=>{
+  const {craft,standsAlone}=await import('../apps/api/src/workshop.mjs')
+  const run=async(seen,options={})=>{
+    const asked=[]
+    let round=0
+    const made=await craft({bench:{collect:()=>({files:[{path:'index.html',content:'<h1>x</h1>'}],problems:[]}),shared:()=>[]},first:'x',more:()=>true,
+      shoot:async()=>({pictures:[],findings:[],faults:seen[round++]??[],tried:{keyboard:round}}),ask:async prompt=>{asked.push(prompt);return 'Done'},...options})
+    return {asked,made}
+  }
+  const dead='index.html (phone): "Export" (button#export) does nothing when it is pressed',broken=line=>'index.html (desktop): pressing "Load" (button#load): script error: x at /app.js:'+line+':5'
+  let {asked,made}=await run([[broken(14)],[broken(20)]])
+  // The same fault on another line is not news. The maker may have a reason, so what is left stays on the record.
+  assert.equal(asked.length,2)
+  assert.match(asked[1],/used the page as a visitor does[^]*app\.js:14:5/)
+  assert.deepEqual([made.findings,made.tried],[[broken(20)],{keyboard:2}])
+  // A fault that the correction itself caused is news, within the three rounds.
+  assert.equal((await run([[dead],[dead,broken(3)],[dead]])).asked.length,3)
+  assert.equal((await run([[dead],[broken(3)],[dead],[]])).asked.length,3)
+  assert.equal((await run([[]])).asked.length,1)
+  // A correction hears only about faults that were not on the page before it.
+  assert.equal((await run([[dead]],{fix:true})).asked.length,1)
+  assert.deepEqual((await run([[dead]],{fix:true})).made.findings,[dead])
+  assert.equal((await run([[dead]],{fix:true,known:[dead]})).asked.length,1)
+  const later=await run([[dead,broken(3)],[dead]],{fix:true,known:[dead]})
+  assert.equal(later.asked.length,2)
+  assert.ok(later.asked[1].includes('app.js:3:5')&&!later.asked[1].includes('Export'))
+  // Some pages rightly need a server, so they are not judged from a folder.
+  const page={path:'index.html'},code={path:'a.js'}
+  assert.deepEqual([standsAlone([page,code],[]),standsAlone([page,{path:'package.json'}],[]),standsAlone([page],[code])],[true,false,false])
+})
+
+test('the maker and the reviewers hear what the Office did with the page and what is still open',async t=>{
+  const tried={desktop:{controls:9,fields:2,left:1},phone:{controls:8,fields:2,left:0},keyboard:12,disk:true}
+  // A label like this one looks like a credential to the filter in front of every prompt. It must not lose the work.
+  const fault='index.html (desktop): typing nothing in "Password:" (input#pw) shows "NaN" in p#out'
+  const {calls,looks,start,rest,act,post}=await fixture(t,[['frontend-developer',[],'Portfolio site']],{used:n=>({faults:[fault],tried,
+    pictures:[{name:'1-desktop-1.jpg',page:'index.html',view:'desktop',about:'after pressing "Token = new" (button#new)',by:'New'}]})})
+  await start()
+  let state=await rest()
+  assert.ok(looks.every(l=>l.use===true&&l.disk===true&&!l.left.length))
+  assert.equal(state.items[0].workshop,2)
+  assert.match(calls[1].input,/used the page as a visitor does[^]*"Password " \(input#pw\) shows/)
+  const reviews=calls.filter(c=>c.tools&&!c.tools.includes('Write'))
+  assert.deepEqual(reviews.map(c=>c.role),['code-reviewer','qa-engineer','ui-ux-designer'])
+  for(const {input} of reviews){
+    assert.match(input,/pressed 9 controls and filled 2 fields on desktop \(1 controls were not reached\), pressed 8 controls and filled 2 fields on phone, reached 12 stops with the Tab key and opened the page from disk/)
+    assert.match(input,/still open \(data\): \["index\.html \(desktop\): typing nothing/)
+  }
+  const [item]=state.items
+  assert.deepEqual([item.tried,item.notes.length,item.pictures[0].by],[tried,1,'New'])
+  // Going back to a version brings back what was tried on it.
+  await act({action:'revise',task:'T001',folder:item.folder,note:'Larger title'})
+  state=await rest()
+  // The fault was known before this correction, so it took one request.
+  assert.equal(state.items[0].workshop,1)
+  assert.equal((await act({action:'restore',task:'T001',folder:state.items[0].folder,version:item.folder})).statusCode,200)
+  state=await rest()
+  assert.deepEqual([state.items[0].folder,state.items[0].tried],[item.folder,tried])
+})
+
+test('a page without open faults is reviewed for what a visitor cannot see, and an untried one says nothing',async()=>{
+  const {usedRule}=await import('../apps/api/src/workshop-rules.mjs')
+  const tried={desktop:{controls:3,fields:0,left:0},phone:{controls:3,fields:0,left:0},keyboard:4}
+  assert.match(usedRule({tried,notes:[]}),/No fault is left from that\. It cannot see a wrong result/)
+  assert.ok(!usedRule({tried,notes:[]}).includes('from disk'))
+  assert.deepEqual([usedRule({}),usedRule({tried:{cut:true},notes:['x']})],['',''])
 })
 
 test('an unfinished delivery without a second round says so',async()=>{
@@ -490,35 +547,38 @@ test('a program that only claims success does not pass the folder check',{skip:p
 test('the camera sees the page as a visitor does and reports what is broken',{skip:!findBrowser()},async t=>{
   const out=mkdtempSync(path('workshop-shots-'))
   t.after(()=>rmSync(out,{recursive:true,force:true}))
-  const files=[{path:'index.html',content:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="gone.css"><img src="https://example.com/a.png"><main style="width:3000px;height:2000px">Hello</main><script>missing()</script>'}]
+  let folders=0
+  const shoot=(files,pages=['index.html'],to=join(out,String(++folders)))=>photograph({files,pages,out:to}),one=content=>[{path:'index.html',content}]
+  const files=[...one('<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="gone.css"><img src="https://example.com/a.png"><main style="width:3000px;height:2000px">Hello</main><script>missing()</script>'),
+    // A name that cannot be decoded once ended the whole Office.
+    {path:'odd.html',content:'<h1>Odd</h1><img src="100%.png"><script>window.open("/index.html");top.location="https://example.org/"</script>'}]
+  const line=(id,text,room)=>'<h2 style="font:700 80px/1 serif;margin:20px"><span id="'+id+'" style="display:block;overflow:hidden;height:'+room+'px;white-space:nowrap">'+text+'</span></h2>'
+  const sized=name=>'<!doctype html><title>x</title><img src="'+name+'" style="width:100%">'
+  const [clean,small,masked]=await Promise.all([
+    shoot(one('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Clean</title><h1>Clean page</h1>')),
+    shoot(one(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Small</title><meta name="description" content="x"><meta property="og:title" content="x"><meta property="og:description" content="x"><link rel="icon" href="data:,">
+    <p id="fine">Fine</p><p id="note" style="font-size:9px">Tiny</p><p id="pale" style="color:#bbb">Pale</p><button id="dot" style="width:16px;height:16px;padding:0">x</button><p id="onpicture" style="color:#fff;background-image:linear-gradient(#000,#111)">Ok</p>
+    <svg id="map" viewBox="0 0 1000 100" width="300"><text id="stage" y="50" font-size="16">01</text></svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;font-size:4px">Hidden</span>`)),
+    shoot(one('<!doctype html><title>x</title>'+line('sliced','Every page',66)+line('roomy','Every page',110)+line('flat','Home',66)+line('capital','<span style="text-transform:uppercase">page</span>',66)))])
   // A healthy page gives no finding. A false one would cost the owner another request.
-  const clean=await photograph({files:[{path:'index.html',content:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Clean</title><h1>Clean page</h1>'}],pages:['index.html'],out})
   assert.deepEqual(clean.findings,[])
   assert.deepEqual(clean.polish,['index.html (desktop): the page has no a description, a favicon, link-preview (Open Graph) tags'])
   // What a person noticed by eye before is measured now. Hidden text and sound text stay quiet.
-  const small=await photograph({files:[{path:'index.html',content:`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Small</title><meta name="description" content="x"><meta property="og:title" content="x"><meta property="og:description" content="x"><link rel="icon" href="data:,">
-    <p id="fine">Fine</p><p id="note" style="font-size:9px">Tiny</p><p id="pale" style="color:#bbb">Pale</p><button id="dot" style="width:16px;height:16px;padding:0">x</button><p id="onpicture" style="color:#fff;background-image:linear-gradient(#000,#111)">Ok</p>
-    <svg id="map" viewBox="0 0 1000 100" width="300"><text id="stage" y="50" font-size="16">01</text></svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;font-size:4px">Hidden</span>`}],pages:['index.html'],out})
   assert.deepEqual(small.findings,[])
   const hints=small.polish.join('\n')
   for(const part of ['p#note 9.0px','text#stage 4.8px','button#dot 16x16','p#pale 1.9:1'])assert.ok(hints.includes(part),part+' in '+hints)
   for(const part of ['fine','onpicture','span','has no'])assert.ok(!hints.includes(part),part+' in '+hints)
   // A mask that is too short cuts the tails of large letters. Enough room, or letters without tails, stay quiet.
-  const line=(id,text,room)=>'<h2 style="font:700 80px/1 serif;margin:20px"><span id="'+id+'" style="display:block;overflow:hidden;height:'+room+'px;white-space:nowrap">'+text+'</span></h2>'
-  const masked=(await photograph({files:[{path:'index.html',content:'<!doctype html><title>x</title>'+line('sliced','Every page',66)+line('roomy','Every page',110)+line('flat','Home',66)+line('capital','<span style="text-transform:uppercase">page</span>',66)}],pages:['index.html'],out})).polish.join('\n')
-  assert.match(masked,/cut off by a hidden overflow: span#sliced(?!.*(roomy|flat|capital))/)
-  // A name that cannot be decoded once ended the whole Office.
-  files.push({path:'odd.html',content:'<h1>Odd</h1><img src="100%.png"><script>window.open("/index.html");top.location="https://example.org/"</script>'})
+  assert.match(masked.polish.join('\n'),/cut off by a hidden overflow: span#sliced(?!.*(roomy|flat|capital))/)
+  const [site,odd,{pictures,findings}]=await Promise.all([
+    shoot([...one(sized('img/logo 1.png')),{path:'broken.html',content:sized('img/none.png')},
+      {path:'img/logo 1.png',content:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')}],['index.html','broken.html']),
+    shoot(files,['odd.html']),shoot(files,['index.html'],join(out,'last'))])
   // A picture that belongs to the site is really shown, and a missing one is reported.
-  const sized=name=>'<!doctype html><title>x</title><img src="'+name+'" style="width:100%">'
-  const site=await photograph({files:[{path:'index.html',content:sized('img/logo 1.png')},{path:'broken.html',content:sized('img/none.png')},
-    {path:'img/logo 1.png',content:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')}],pages:['index.html','broken.html'],out})
   assert.ok(site.findings.length&&site.findings.every(f=>f.startsWith('broken.html')&&f.includes('none.png')),site.findings.join())
-  const odd=await photograph({files,pages:['odd.html'],out})
   assert.ok(odd.pictures.length>=4&&odd.findings.some(f=>f.includes('100%.png')))
-  const {pictures,findings}=await photograph({files,pages:['index.html'],out})
   assert.ok(pictures.some(p=>p.view==='phone')&&pictures.some(p=>p.name==='1-desktop-0a.jpg'))
-  assert.ok(pictures.every(p=>existsSync(join(out,p.name))&&readFileSync(join(out,p.name)).length>1000))
+  assert.ok(pictures.every(p=>existsSync(join(out,'last',p.name))&&readFileSync(join(out,'last',p.name)).length>1000))
   const text=findings.join('\n')
   for(const part of ['missing file: gone.css','missing is not defined','wider than the screen because of main'])assert.ok(text.includes(part),part)
   assert.match(text,/example\.com/)

@@ -58,9 +58,10 @@ export function revisePrompt({owner,payload,parents,findings,pictures,memory='',
 }
 
 const list=pictures=>pictures.map(p=>'- pictures/'+p.name+': '+p.page+', '+p.view+', '+p.about).join('\n')
-export function again({problems,pictures,polish=[],fix=false}){
+export function again({problems,faults=[],pictures,polish=[],fix=false}){
   return ['Continue the delivery in this folder. You wrote it in an earlier session, so read the files first. The same rules apply: file tools only, no internet, no build step for pages, leave reference/ alone.',
     ...(problems.length?['The Office opened the result and found these problems. Fix every one:\n'+problems.map(p=>'- '+p).join('\n')]:[]),
+    ...(faults.length?['The Office also used the page as a visitor does: it pressed the controls, filled the fields with normal and extreme values, moved with the keyboard and opened the file from disk. This went wrong. Solve the cause of each one, also where the same cause shows elsewhere. If one is intended, leave it and say why in your handoff:\n'+faults.map(f=>'- '+f).join('\n')]:[]),
     ...(polish.length?['Smaller points that the Office measured. Check each one in the pictures and correct the real ones:\n'+polish.map(p=>'- '+p).join('\n')]:[]),
     ...(pictures.length&&fix?['The Office took these pictures of the page:\n'+list(pictures),'Open them with the Read tool. This is a correction: solve what is listed above and change nothing else.']:[]),
     ...(pictures.length&&!fix?['The Office took these pictures of the page:\n'+list(pictures),
@@ -80,6 +81,11 @@ export const exampleRule=examples=>examples.map(e=>'- reference/'+e.place+'/ ('+
 export const seeFiles=(names,pictures)=>'The files are in the current folder. Read all of them before you answer: '+names.join(', ')+'. The Office adds the files under fonts/ itself, so a missing font file is not a finding.'+
   (pictures.length?'\nPictures of the page as a visitor sees it:\n'+list(pictures):'')
 export const lookRule=' Open every picture with the Read tool first. Judge what a visitor sees, as a design lead who signs off work for a paying client. Request changes when the page looks generic, unfinished, cheap or so safe that nobody would remember it, ignores the approved direction or the look direction in the agreed decisions, or has weak hierarchy, poor type, crowded or empty areas, cut or overlapping parts, unreadable text, a phone layout that is only squeezed, or motion that is missing where the brief asks for it. Name the three changes that would raise it most, with the picture that shows each, in under 900 characters. Approve work that you would show to the client. Personal taste alone is not a reason. '
+// What the Office really did with the page before anyone judges it, and what is still open.
+const screen=(name,{controls,fields,left})=>'pressed '+controls+' controls and filled '+fields+' fields on '+name+(left?' ('+left+' controls were not reached)':'')
+export const usedRule=({tried,notes=[]})=>!tried||tried.cut&&!tried.desktop?'':'\nThe Office used this version in a closed browser before this review: it '+screen('desktop',tried.desktop)+', '+screen('phone',tried.phone)+', reached '+tried.keyboard+' stops with the Tab key'+(tried.disk?' and opened the page from disk':'')+'. '+
+  (notes.length?'These points are still open (data): '+JSON.stringify(notes)+'. Check each one in the files. Request changes for a real fault, and name it. Leave out one that is intended.':
+    'No fault is left from that.')+' It cannot see a wrong result, a missing criterion or a weak look, so those are yours to find.'
 // A maker whose session ended early may leave a page that looks whole and is not.
 export const cutShort='\nThe session that made these files ended before it was finished, and nobody completed them. Check every acceptance criterion against the files and request changes for each part that is missing or stops halfway.'
 export const noPictures=' No picture of the page could be taken, so judge the look from the code and say that it was not seen. '

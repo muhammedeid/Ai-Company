@@ -81,6 +81,11 @@ export function openBench(id,task,sensitive,material='',examples=[]){
       return {files:files.map(f=>f.path).filter(name=>!isFont(name)),fonts:files.some(f=>isFont(f.path)),pictures:pictures(['reference',entry.id],entry).length}
     },
     shared:()=>shared,
+    // An empty folder for the next pictures, so that none of the last round stays beside them.
+    album(){
+      rmSync(join(folder,'pictures'),{recursive:true,force:true,maxRetries:5,retryDelay:100})
+      return directory([...base,'pictures'],true)
+    },
     collect(){
       const files=[],problems=[]
       let total=0
@@ -116,17 +121,14 @@ export function openBench(id,task,sensitive,material='',examples=[]){
 }
 
 export const unfinished='The session that wrote these files ended before it was finished. Compare them with the task, complete what is missing or broken, then write the handoff.'
-// The camera serves the files, but the owner opens them from a folder, where Chrome refuses modules.
-const modular=/<script\b(?=[^<>]*\stype\s*=\s*["']?module\b)(?:[^<>]*\ssrc\s*=|[^<>]*>\s*import\b)/i
-function fromDisk(files,shared){
-  if(files.some(f=>f.path==='package.json')||shared.some(f=>f.path==='package.json'||/\.m?js$/i.test(f.path)))return []
-  return files.filter(f=>isPage(f.path)&&modular.test(f.content.replace(/<!--[^]*?(?:-->|$)/g,''))).slice(0,3).map(f=>f.path+': a script uses type="module", so it does not run when the page is opened from disk. Load classic scripts with defer, in the order they need.')
-}
+// Pages that belong to a program with its own server, or that load modules of another task, are not opened from disk.
+export const standsAlone=(files,shared)=>!files.some(f=>f.path==='package.json')&&!shared.some(f=>f.path==='package.json'||/\.m?js$/i.test(f.path))
 // Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request.
 // A correction is finished when its findings are solved, so it gets no extra round to improve the rest.
-export async function craft({bench,first,ask,shoot,more,fix=false,wishes='',step=()=>{}}){
+// `known` holds what was already found on the delivery that is being corrected.
+export async function craft({bench,first,ask,shoot,more,fix=false,known,wishes='',step=()=>{}}){
   // Files that were here before belong to an earlier delivery, so they never count as new work.
-  const blank=!bench.collect().files.length
+  const blank=!bench.collect().files.length,alike=text=>text.replace(/\d+/g,'0'),told=new Set((known??[]).map(alike))
   let prompt=first,looked=false,best
   for(let round=1;;round++){
     step({round,act:'build'})
@@ -147,14 +149,17 @@ export async function craft({bench,first,ask,shoot,more,fix=false,wishes='',step
       step({round,act:'look'})
       view=await shoot([...bench.shared(),...files,...added],pages)
     }
-    // A small correction of an older page is not the moment to change how its scripts load.
-    view={...view,findings:[...(cut?[unfinished]:[]),...(fix||problems.length?[]:fromDisk(files,bench.shared())),...view.findings]}
-    if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:view.findings,rounds:round}
+    view={...view,findings:[...(cut?[unfinished]:[]),...view.findings]}
+    // The maker hears about a fault of this kind once. It may have a reason, and a reviewer reads what is left.
+    // A small correction of a page that nobody tried before is not the moment to repair the rest of it.
+    const faults=view.faults??[],news=fix&&!known?[]:faults.filter(text=>!told.has(alike(text)))
+    if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:[...view.findings,...faults],tried:view.tried,rounds:round}
     const see=view.pictures.length>0&&!looked&&!fix
-    if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!see)break
+    if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!news.length&&!see)break
     looked||=see
+    for(const text of faults)told.add(alike(text))
     // Every session starts without a memory. One that finishes the first build needs the whole task again.
-    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],pictures:view.pictures,polish:view.polish,fix})+wishes
+    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],faults:fix?news:faults,pictures:view.pictures,polish:view.polish,fix})+wishes
   }
   ensure(best,'files')
   return best
