@@ -11,7 +11,8 @@ type Check={about:string;steps:{do:string;id:string;text?:string}[]}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;tests?:number;failed?:number;from?:string[];by?:{role:string;provider?:string}[]}
 export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
-type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
   send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;step?:{round:number;act:string}}
 
 const decisions=['design','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven']
@@ -53,7 +54,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     publish:[t('الكود لسه ما اترفعش على GitHub','The code is not on GitHub yet'),''],
     sql:[t('محتاجة اختبار قاعدة بيانات','Needs a database check'),t('القبول مقفول لحد ما الاختبار ينجح.','Accepting stays locked until the check passes.')],
     build:[t('البناء محتاجك','The build needs you'),t('ارفع النسخة الحالية أو راجع نتيجة GitHub Actions. المنسق مبيرفعش من غير إذنك.','Publish this revision or check the GitHub Actions result. The orchestrator never publishes without you.')],
-    stuck:[t('المنسق وقف هنا','The orchestrator is stuck here'),t('جرّب كذا مرة ومعدتش. اكتب توجيه محدد وهو يبدأ محاولات جديدة.','It tried within its limit and did not pass. Write one specific instruction to start fresh attempts.')],
+    stuck:[t('المنسق وقف هنا','The orchestrator is stuck here'),t('مش هيكمّل فيها لوحده. اكتب توجيه محدد وهو يبدأ محاولات جديدة.','It does not continue on its own. Write one specific instruction to start fresh attempts.')],
     uncertain:[t('طلب اتبعت ونتيجته مش معروفة','A request was sent and its outcome is unknown'),t('ممكن يكون اتحسب من حصتك. لو تعيده هيتحسب طلب جديد.','It may have counted against your quota. Trying again uses another request.')],
     held:[t('المهمة متوقفة لسبب تاني','The task is on hold'),t('افتحها وشوف السبب.','Open it to see the reason.')]
   }
@@ -111,7 +112,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       accept:t('اعتمدها بعد موافقة ','Accepted it after approval by ')+by+(e.detail==='build'?t(' وبناء ناجح',' and a passing build'):''),
       return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
-      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
+      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='restore'?t('إنت رجعت لنسخة سابقة','You went back to an earlier version'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
       dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.'),
       published:(e.tests?t('رفع اختبارات القبول (','Uploaded the acceptance tests (')+e.tests+t(') على ',') to '):t('رفع النسخة على ','Uploaded this revision to '))+(e.detail??''),refused:t('الرفع ماتمش: ','Not uploaded: ')+(refused[e.reason??'']??e.reason),
       github:t('غيّرت إعداد الرفع: ','You changed the upload setting: ')+(uploads[e.detail??'off']??e.detail),
@@ -154,10 +155,24 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   }
   const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
   const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1
-  const tryButton=(item?:Item)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={'ask-preview-'+item.id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
-  const trial=(item?:Item)=>item&&showing===item.folder&&<PagePreview key={item.folder} name={item.files[sheet(item)]!} t={t} load={()=>page(item.id,item.folder,sheet(item))}
-    onIssue={text=>{write(item.id);say(text)}}/>
+  const tryButton=(item?:Item,id='ask-preview-'+item?.id)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
+  const trial=(item?:Item,report=true)=>item&&showing===item.folder&&<PagePreview key={item.folder} name={item.files[sheet(item)]!} t={t} load={()=>page(item.id,item.folder,sheet(item))}
+    onIssue={report?text=>{write(item.id);say(text)}:undefined}/>
   const seen=(item?:Item)=>item&&!!item.pictures?.length&&<Pictures key={item.folder} list={item.pictures} load={()=>pictures(item.id,item.folder)} t={t} name={title(item.id)}/>
+  // Earlier versions stay on this computer. Going back swaps them, so nothing is lost.
+  const older=(item?:Item)=>item&&!!item.versions?.length&&<details className="mandate-versions" data-testid={'versions-'+item.id}><summary>{t('النسخ السابقة','Earlier versions')} ({item.versions.length})</summary>
+    <p>{t('لو نسخة قديمة عاجباك أكتر، ارجعلها. النسخة الحالية هتفضل محفوظة هنا.','If you prefer an earlier version, go back to it. The current one stays saved here.')}
+      {tasks.some(x=>x.after?.includes(item.id)&&items.some(e=>e.id===x.id))&&<> {t('المهام اللي اتبنت على النسخة الحالية هتتعدّل وتتراجع تاني، وده بيستهلك طلبات.','Tasks built on the current version are revised and reviewed again, which uses requests.')}</>}</p>
+    {item.versions.map((v,i)=>{
+      const past={...item,...v,versions:undefined},when=new Date(v.at).toLocaleString(t('ar-EG','en-GB'),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+      return <section key={v.folder} aria-label={t('نسخة ','Version from ')+when} data-testid={'version-'+item.id+'-'+i}>
+        <strong>{t('نسخة ','Version from ')}<time dateTime={new Date(v.at).toISOString()}>{when}</time></strong>
+        {reviewed(past)}
+        {!v.ready&&<p>{t('محتاجة مراجعة جديدة قبل ما تعتمدها، وده بيستهلك طلب أو أكتر.','It needs a new review before you can accept it, which uses at least one request.')}</p>}
+        {seen(past)}
+        <div className="mandate-row">{tryButton(past,'version-preview-'+item.id+'-'+i)}<button disabled={busy} data-testid={'version-use-'+item.id+'-'+i} onClick={()=>send({action:'restore',task:item.id,folder:item.folder,version:v.folder})}>{t('ارجع للنسخة دي','Go back to this version')}</button></div>
+        {trial(past,false)}
+      </section>})}</details>
   const effort=(item?:Item)=>item?.workshop&&item.effort&&<p className="mandate-build" data-testid={'effort-'+item.id}><b>{t('الورشة:','Workshop:')}</b> {t('طلبات آخر نسخة ','requests for this revision ')}<bdi>{item.effort.requests}</bdi>{t('، وخطوات ',', steps ')}<bdi>{item.effort.turns}</bdi>
     {!item.pictures?.length&&item.files.some(f=>/\.html?$/i.test(f))&&t('. الصفحة ما اتصورتش، فمحدش شاف شكلها.','. No picture was taken, so nobody saw how the page looks.')}</p>
   const left=tasks.some(x=>x.status!=='done')
@@ -241,6 +256,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
           </div>
           {['design','code','publish','stuck','unproven'].includes(ask.kind)&&trial(item)}
           {correction(ask.task,ask.folder)}
+          {older(item)}
         </article>
       })}
     </div>}

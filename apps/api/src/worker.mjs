@@ -20,6 +20,7 @@ import { gatewayFor } from './chat.mjs'
 import {pagePreviews} from './page-preview.mjs'
 import {photograph,findBrowser} from './camera.mjs'
 import {proveWorkshop} from './claude.mjs'
+import {keepVersion,useVersion,versionsOf} from './versions.mjs'
 import {makers,openBench,craft,savePictures,readPictures,isPage} from './workshop.mjs'
 import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
@@ -96,7 +97,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.decorate('page',pages.serve)
   const mandates=registerMandates({check,tag,safe,...mandateOptions,host:{
     status:id=>status(id),record:id=>load(id),persist,plan:(id,options)=>plan(id,options),launch:(...args)=>launch(...args),
-    accept:(...args)=>acceptDelivery(...args),checkBuild:(...args)=>checkBuild(...args),publish:(...args)=>publishDelivery(...args),isPaused,
+    accept:(...args)=>acceptDelivery(...args),restore:(...args)=>restoreDelivery(...args),checkBuild:(...args)=>checkBuild(...args),publish:(...args)=>publishDelivery(...args),isPaused,
     busy:id=>active?.id===id,occupied:()=>!!active||probing||occupied(),
     cancel(id){
       if(active?.id!==id||!active.mandate)return
@@ -142,7 +143,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const inputs=dependencies(tasks,data.items)
     const report={...data,retryLimit:json('office/company.json').maxRetries,occupied:!!active||probing,items:data.items.map(item=>{
       const task=tasks.find(t=>t.id===item.id&&t.project===id)
-      const {signature,files,votes,inputVersion,tests,...entry}=item
+      const {signature,files,votes,inputVersion,tests,earlier,...entry}=item
       const stale=inputs.stale(task)
       const review=task?reviewState(task,item,tag,reviewScope):null
       const usual=task?reviewers(task,reviewScope):[]
@@ -158,9 +159,46 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const ciRan=ciUpload&&proof.checks===ciUpload?ciUpload:undefined
       const ciFailed=ciRan&&ci==='failed'?proof.failure?.checks:undefined
       const ciCheck=!!ci&&!stale&&task.status==='waiting'&&repo==='https://github.com/'+proof.repo&&task.reason==='Review '+item.folder&&!gate(id,item,repo)
-      return {...entry,stale,ci,ciCode,ciCheck,ciLink,ciUpload,ciRan,ciFailed,tests:ciUpload?tests:undefined,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],optional:task?allReviewers(task).filter(role=>!usual.includes(role)):[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
+      const versions=task?.status==='waiting'&&task.reason==='Review '+item.folder?choices(id,task,item,inputs,reviewScope):[]
+      return {...entry,...(versions.length?{versions:versions.map(({folder,files,at,pictures,provider,votes,ready})=>({folder,files:files.map(f=>f.path),at,pictures,provider,votes,ready}))}:{}),stale,ci,ciCode,ciCheck,ciLink,ciUpload,ciRan,ciFailed,tests:ciUpload?tests:undefined,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],optional:task?allReviewers(task).filter(role=>!usual.includes(role)):[],votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
     })}
     return {...report,mandate:mandates.view(id,report)}
+  }
+
+  // Earlier versions the owner may return to: made from the same inputs, and not rejected by a reviewer.
+  function choices(id,task,entry,inputs,scope){
+    let now
+    try{now=inputs.version(task)}catch{return []}
+    return versionsOf(id,entry).filter(v=>v.inputVersion===undefined||v.inputVersion===now).flatMap(v=>{
+      const {votes,pending,changes}=reviewState(task,{...entry,...v},tag,scope)
+      return changes?[]:[{...v,inputVersion:now,votes,ready:!pending.length}]
+    }).slice(0,5)
+  }
+
+  // The current delivery, or an earlier version of it, that belongs to this folder.
+  function delivered(id,task,folder){
+    const entry=load(id).items.find(e=>e.id===task)
+    if(!entry||entry.folder===folder)return entry
+    const version=versionsOf(id,entry).find(v=>v.folder===folder)
+    return version&&{...entry,...version}
+  }
+
+  function restoreDelivery(id,task,folder,version){
+    const record=load(id),entry=record.items.find(e=>e.id===task)
+    check(entry?.folder===folder,409)
+    reviseTasks(data=>{
+      const t=data.tasks.find(t=>t.id===task&&t.project===id)
+      check(t?.status==='waiting'&&t.reason==='Review '+folder,409)
+      const chosen=choices(id,t,entry,dependencies(data.tasks,record.items),scopeFor(data,id)).find(v=>v.folder===version)
+      check(chosen,409)
+      for(const [i] of chosen.files.entries())try{ensure(safe(readOutput(id,{...entry,...chosen},i)),'unsafe')}catch{check(false,409)}
+      const {ready,...saved}=chosen
+      useVersion(entry,saved)
+      // If its new review asks for changes, the owner decides. The version they picked is not changed for them.
+      entry.revisions=ready?0:json('office/company.json').maxRetries
+      t.reason='Review '+version
+    },{before(){},after(){}})
+    persist(id,record)
   }
 
   function extension(options,entry,t,record){
@@ -454,6 +492,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     // A review revision replaces the original routing decision.
     delete entry.policy
     if(row.extend)entry.extended=true
+    entry.earlier=keepVersion(entry)
     Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:made?row.provider:'sonnet',at:Date.now(),votes:[],signature:'',
       ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:state.effort}:{})})
     persist(id,state)
@@ -662,7 +701,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.post(location+'/pictures',req=>{
     const id=scope(req)
     const {task,folder}=req.body??{}
-    const entry=load(id).items.find(e=>e.id===task)
+    const entry=delivered(id,task,folder)
     check(entry&&entry.folder===folder,404)
     return {pictures:readPictures(id,entry)}
   })
@@ -671,7 +710,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   app.post(location+'/page',req=>{
     const id=scope(req)
     const {task,folder,index}=req.body??{}
-    const entry=load(id).items.find(e=>e.id===task)
+    const entry=delivered(id,task,folder)
     check(entry&&entry.folder===folder&&Number.isSafeInteger(index)&&index>=0&&index<entry.files.length,404)
     const url=pages.create(id,entry,index)
     check(url,400)

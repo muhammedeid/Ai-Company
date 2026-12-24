@@ -97,6 +97,67 @@ test('the owner approves the look, then real files are built, seen, improved, re
   assert.equal(flow.board().tasks[0].status,'done')
 })
 
+test('the owner goes back to an earlier version without a request, and it keeps its approval',async t=>{
+  const {root,calls,start,rest,act,post,get,flow}=await fixture(t,site)
+  await start()
+  let state=await rest()
+  const first=state.items[0]
+  assert.equal(first.versions,undefined)
+  await act({action:'revise',task:'T001',folder:first.folder,note:'Make it darker'})
+  state=await rest()
+  const second=state.items[0],used=state.mandate.used,requests=calls.length
+  assert.notEqual(second.folder,first.folder)
+  assert.deepEqual(second.versions.map(v=>[v.folder,v.ready,v.votes.map(x=>x.role)]),[[first.folder,true,['frontend-developer']]])
+  assert.equal(second.earlier,undefined)
+  // The owner can look at it before going back.
+  assert.equal((await post('/pictures',{task:'T001',folder:first.folder})).json().pictures.length,1)
+  assert.equal((await post('/page',{task:'T001',folder:first.folder,index:second.versions[0].files.indexOf('index.html')})).statusCode,200)
+  for(const version of ['projects/studio/generated/T001-'+'0'.repeat(36),second.folder,7])
+    assert.notEqual((await act({action:'restore',task:'T001',folder:second.folder,version})).statusCode,200)
+  assert.equal((await act({action:'restore',task:'T001',folder:second.folder,version:first.folder})).statusCode,200)
+  state=await rest()
+  assert.deepEqual([state.items[0].folder,state.items[0].versions.map(v=>v.folder)],[first.folder,[second.folder]])
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind,a.folder]),[['T001','design',first.folder]])
+  assert.deepEqual([state.mandate.used,calls.length],[used,requests])
+  assert.equal(flow.board().tasks[0].reason,'Review '+first.folder)
+  assert.ok(state.mandate.log.some(l=>l.kind==='answer'&&l.action==='restore'))
+  await act({action:'accept',task:'T001',folder:first.folder})
+  state=await rest()
+  const build=calls[requests]
+  assert.equal(build.role,'frontend-developer')
+  assert.equal(readFileSync(join(root,first.folder,'index.html'),'utf8').includes('v2'),true)
+  // An accepted delivery is settled, so it offers no other version.
+  assert.equal((await get()).items[0].versions,undefined)
+})
+
+test('an earlier version that was changed on disk is refused, and one without a record is reviewed again',async t=>{
+  const {root,calls,behavior,start,rest,act}=await fixture(t,site)
+  await start()
+  let state=await rest()
+  const first=state.items[0].folder
+  await act({action:'revise',task:'T001',folder:first,note:'Make it darker'})
+  state=await rest()
+  const second=state.items[0].folder,file=join(root,first,'index.html'),text=readFileSync(file,'utf8')
+  writeFileSync(file,text+'<p>changed</p>')
+  assert.equal((await act({action:'restore',task:'T001',folder:second,version:first})).statusCode,409)
+  writeFileSync(file,text)
+  // An older Office did not record versions. Their files and pictures are still there.
+  const journal=join(root,'office/memory/private/worker-studio.json'),record=JSON.parse(readFileSync(journal,'utf8'))
+  delete record.items[0].earlier
+  writeFileSync(journal,JSON.stringify(record))
+  state=await rest()
+  const [old]=state.items[0].versions
+  assert.deepEqual([old.folder,old.ready,old.votes,old.pictures.map(p=>[p.name,p.page,p.view])],[first,false,[],[['1-desktop-1.jpg','index.html','desktop']]])
+  const requests=calls.length
+  behavior.read=()=>'CHANGES\nThe title is too small'
+  assert.equal((await act({action:'restore',task:'T001',folder:second,version:first})).statusCode,200)
+  state=await rest()
+  // One review runs. Its objection goes to the owner, and the version they picked is left as it is.
+  assert.deepEqual(calls.slice(requests).map(c=>c.role),['frontend-developer'])
+  assert.equal(state.items[0].folder,first)
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T001','stuck']])
+})
+
 test('the Office sends its own findings back, and a rejected look is corrected in the same folder',async t=>{
   const {calls,behavior,start,rest,until,act}=await fixture(t,[['frontend-developer',[],'Portfolio site']],{shots:n=>n===1?['index.html (phone): the page is 40px wider than the screen because of main']:[]})
   let looks=0

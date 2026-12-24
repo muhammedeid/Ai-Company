@@ -25,6 +25,13 @@ export function savePictures(id,folder,bench,pictures){
   for(const {name} of pictures)copyFileSync(join(bench.folder,'pictures',name),join(to,name))
   return pictures
 }
+// Pictures of a delivery whose record was not kept. Their names still say which page and screen they show.
+export function foundPictures(id,folder,files){
+  const pages=pagesOf(files)
+  if(!existsSync(join(directory(['projects',id]),'pictures',folder.slice(-36))))return []
+  return readdirSync(directory(gallery(id,folder))).filter(name=>picture.test(name)&&pages[name[0]-1]).sort()
+    .map(name=>({name,page:pages[name[0]-1],view:name.split('-')[1],about:'earlier picture'}))
+}
 export function readPictures(id,entry){
   if(!entry.pictures?.length)return []
   return list(id,entry).map(p=>({...p,data:'data:image/jpeg;base64,'+readFileSync(join(directory(gallery(id,entry.folder)),p.name)).toString('base64')}))

@@ -45,3 +45,6 @@
 .mandate-tests b{color:var(--accent);font-weight:600}
 .mandate-tests li[data-failed=true] b{color:var(--warn)}
 .mandate-tests small{display:block;color:var(--muted)}
+.mandate-versions section{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-block:12px;border-top:1px solid var(--line)}
+.mandate-versions>p{margin:6px 0 10px;color:var(--muted)}
+.mandate-versions section p{margin:0}

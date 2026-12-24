@@ -290,11 +290,19 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     host.persist(id,record)
   }
 
-  function apply(id,{action,task,folder,note:text,checks=''}){
+  function apply(id,{action,task,folder,note:text,checks='',version=''}){
     const t=board().tasks.find(t=>t.id===task&&t.project===id)
     check(t,409)
     const touched=[task]
     if(action==='accept')host.accept(id,task,folder,'Owner')
+    else if(action==='restore'){
+      host.restore(id,task,folder,version)
+      // The build on record belongs to the version that was replaced. An old upload or approval never covers this return.
+      save(id,data=>{
+        for(const key of ['approved','refused','published','known'])if(data[key])delete data[key][version]
+        forgetPolls(data,version)
+      })
+    }
     else if(action==='retry'){
       const record=host.record(id)
       check(t.status!=='done',409)
@@ -526,7 +534,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(id!=='company',409)
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
-      accept:['task','folder'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
+      accept:['task','folder'],restore:['task','folder','version'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
     const extra=(action==='start'?['local','github','repo','workshop']:[]).filter(k=>Object.hasOwn(body,k))
     check(keys&&Object.keys(body).sort().join()===['action',...keys,...extra].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
@@ -583,10 +591,11 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(typeof body.task==='string'&&/^T\d+$/.test(body.task))
     if(action!=='retry')check(typeof body.folder==='string'&&body.folder.length<300)
     if(action==='revise')check(typeof body.note==='string'&&body.note.trim()&&body.note.length<=500&&safe(body.note))
+    if(action==='restore')check(typeof body.version==='string'&&body.version.length<300&&body.version!==body.folder)
     if(action==='publish')check(typeof body.checks==='string'&&/^([a-f0-9]{32})?$/.test(body.checks))
     const finished=record.state==='finished'
     check(!finished||action==='revise'&&record.expires>now(),409)
-    const answer={action,task:body.task,folder:body.folder??'',note:body.note?.trim()??'',...(action==='publish'?{checks:body.checks}:{})}
+    const answer={action,task:body.task,folder:body.folder??'',note:body.note?.trim()??'',...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{})}
     if(host.occupied()){
       check(finished||running(record,id),409)
       save(id,data=>{data.answers=[...(data.answers??[]).filter(a=>a.task!==answer.task),answer]})

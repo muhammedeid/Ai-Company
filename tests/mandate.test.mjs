@@ -655,6 +655,36 @@ test('a new revision of sensitive code needs a new upload approval',async t=>{
   assert.deepEqual(state.mandate.asks.map(a=>a.kind),['sensitive'])
 })
 
+test('going back to a version that was uploaded before asks for the upload again',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,rest,until,act,behavior,connect}=await fixture(t,[['frontend-developer',[],'Lunch login permissions page']],tools)
+  let version=1
+  behavior.draft=()=>page(1)
+  behavior.fix=()=>page(++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await rest()
+  const publish=async n=>{
+    await act({action:'publish',task:'T001',folder:state.items[0].folder,checks:''})
+    state=await until(s=>uploads.length===n&&s.mandate.phase==='owner'&&s.items[0].ci==='passed')
+  }
+  const first=state.items[0].folder
+  await publish(1)
+  await act({action:'revise',task:'T001',folder:first,note:'Make the title larger'})
+  state=await until(s=>s.mandate.phase==='owner'&&s.items[0].folder!==first&&s.mandate.asks[0]?.kind==='publish')
+  await publish(2)
+  const {used}=state.mandate
+  assert.equal((await act({action:'restore',task:'T001',folder:state.items[0].folder,version:first})).statusCode,200)
+  state=await rest()
+  // The build of the replaced version does not count, and neither does the old upload approval.
+  assert.deepEqual([state.items[0].folder,state.items[0].ci,uploads.length,state.mandate.used],[first,'pending',2,used])
+  assert.deepEqual(state.mandate.asks.map(a=>a.kind),['publish'])
+  assert.equal((await act({action:'accept',task:'T001',folder:first})).statusCode,409)
+  await publish(3)
+  assert.match(uploads[2].files['web/page.html'],/Lunch 1/)
+  assert.deepEqual(state.mandate.asks.map(a=>a.kind),['sensitive'])
+})
+
 test('stopping during an upload pushes nothing, and continuing uploads it once',async t=>{
   const {uploads,...tools}=hub()
   let release,entered

@@ -22,6 +22,15 @@ When a later round fails, the last good version is kept.
 
 When people will look at the result, the designer first makes a visible page with the colours, type and motion. The owner sees it and accepts it or asks for a change. The interface is built only after that.
 
+## Earlier versions
+
+Every version of a delivery stays on this computer. While a delivery waits for the owner, its decision card lists up to five earlier versions with their pictures and a preview. The owner can go back to one. This uses no request, and the version that was current stays in the list.
+
+- A version that a reviewer rejected is not offered. The same applies when an earlier task has changed since it was made.
+- The reviews of a version come back with it. A version saved before this was recorded needs a new review, because the Office does not know who reviewed it or which inputs it used.
+- If that new review asks for changes, the Office asks the owner and does not change the version by itself.
+- An earlier upload or upload approval does not come back. The Office asks again.
+
 ## Safety
 
 - Claude writes only inside the task folder. It runs no commands and has no internet access.

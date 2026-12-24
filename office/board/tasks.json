@@ -795,6 +795,23 @@
       "after": [],
       "status": "done",
       "result": "Criteria hold 600 characters, the one repair names every fault, and a failed plan shows its reason. 460 tests, the web journey and check passed; failure screen and long field viewed in Arabic 1366 and English 390. Reviewer approved. The exact cause of the live failure was not recorded, so a live plan is not verified."
+    },
+    {
+      "id": "T046",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Let the owner go back to an earlier version of a delivery",
+      "after": [],
+      "status": "done",
+      "result": "Owner can return a waiting delivery to an earlier version with no request; old uploads and rejected versions do not come back. 463 tests, web journey and check pass; viewed in Arabic 1366 and English 390; two review rounds, approved. Live run on the owner's project: not verified."
+    },
+    {
+      "id": "T047",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Repair a task whose board and delivery record disagree after a crash",
+      "after": [],
+      "status": "todo"
     }
   ]
 }
