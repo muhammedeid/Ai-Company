@@ -28,7 +28,7 @@ export function allReviewers(task){
 // Wording about security, access, payments, private data, databases or releases
 // anywhere in the task or project keeps the full review.
 export function risky(task,brief){
-  return ['critical','sensitive'].includes(classify({title:[task.title,brief].join('\n'),acceptance:task.acceptance}))
+  return ['critical','sensitive'].includes(classify({title:[task.title,brief].join('\n'),acceptance:task.acceptance,topics:task.topics}))
 }
 
 export const developer=task=>['frontend-developer','backend-developer','mobile-developer'].includes(task.owner)

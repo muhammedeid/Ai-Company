@@ -85,7 +85,7 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     busy:()=>working(current),
     begin(input,models){
       current={ticket:randomUUID(),...input,models,phase:'understanding',at:now(),used:0,summary:'',questions:[],answers:[],plan:null,
-        notes:[],findings:[],open:[],review:'',verdict:'',left:[],problem:'',failure:'',resume:''}
+        notes:[],findings:[],open:[],topics:[],review:'',verdict:'',left:[],problem:'',failure:'',resume:''}
       void work(current)
       return current
     },
@@ -96,9 +96,11 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     },
     again(s){
       // A new ticket, so a window that still shows the earlier plan cannot save it with the new decisions.
-      settle(s,s.resume,{ticket:randomUUID(),failure:'',resume:'',review:'',open:[]})
+      settle(s,s.resume,{ticket:randomUUID(),failure:'',resume:'',review:'',open:[],topics:[]})
       void work(s)
     },
+    // The same reason for a new ticket: the other window did not see this decision.
+    decide(s,topics){Object.assign(s,{ticket:randomUUID(),topics})},
     drop(){current=undefined},
     decisions
   }

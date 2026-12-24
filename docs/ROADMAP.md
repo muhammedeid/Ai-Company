@@ -48,7 +48,7 @@ A phase starts when the one before it is finished. Every item names its evidence
 
 ### Phase 1. Nothing the owner says or pays for is lost
 
-No AI requests. These are known faults. All but the last row are finished since 2026-12-24, each with a test. Tasks T047 and T058 to T060 on the board hold the evidence.
+No AI requests. These are known faults. All rows are finished since 2026-12-24. Tasks T047 and T058 to T061 on the board hold the evidence.
 
 | Item | Done when |
 | --- | --- |
@@ -57,7 +57,7 @@ No AI requests. These are known faults. All but the last row are finished since 
 | "Your answer is saved" goes away when the answer was used, and says what happens when the team is paused | Seen on the screen in each state |
 | A task whose board and delivery record disagree after a crash repairs itself (T047) | A test stops the save at each point and the task continues |
 | The paths that no test covers yet: a manual correction with a note, a note during a run, an older site that gets the preview setting | Tests exist and pass |
-| The whole test suite runs on Windows and Linux for this branch | A passing run on the current commit. The last one was 39 commits before this file, and the owner works on Windows. It waits for the owner's approval. |
+| The whole test suite runs on Windows and Linux for this branch | A passing run on this branch. The first one found real faults on Windows. After the corrections it passed on both systems at commit `caba7e5`. |
 
 The tests also found three faults that nobody had reported. After a sudden stop, every upload and build check failed and the Office blamed GitHub. A second change for the same version replaced the first one. A return to an earlier version could be refused and still happen later.
 
@@ -80,6 +80,7 @@ The same idea is built twice from the same text: once by the Office, once by one
 
 `scripts/blind-pair.mjs` keeps it fair. It gives one session the same text and nothing else, tries both results as a visitor does, and shows them as version 1 and version 2 on a computer and a phone screen. The order is drawn once by chance. The names and the numbers appear after the choice is saved, and the first choice counts.
 
+- The word "deploy" in the idea used to send every task back to the owner and to keep the second provider out. The owner now answers that once with the plan (T068), so the measurement covers the team as it is meant to work.
 - Requests and working time cover the whole project: the plan, stopped runs and earlier mandates too. A session that broke off counts as a request, and its half result is not shown.
 - The number of faults favours the Office, because its makers already correct their work with the same trial. The window says so. The owner's choice decides.
 
@@ -140,7 +141,6 @@ More providers, more decoration, native phone apps, a link to design tools and v
 
 | When | Decision |
 | --- | --- |
-| Phase 1 | Whether the hosted Windows and Linux checks may run for this branch |
 | Phase 3 | The number of requests, then the blind choice |
 | Phase 4 | Whether small work takes the short path by default |
 | Phase 6 | Where the Office is hosted, and the merge |

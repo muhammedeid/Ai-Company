@@ -9,7 +9,7 @@ import type {ActivityService, Activity, Batch} from '../work/activity'
 import type {Chat, History, Profile, Directory, ProfileService} from '../employees/profiles'
 export const phases=['todo','doing','waiting','done'] as const
 export type Phase=typeof phases[number]
-export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string;route?:string;modelId?:string;acceptance?:string;rationale?:string}
+export type Task={id:string;title:string;project:string;owner:string;after:string[];status:Phase;reason?:string;result?:string;route?:string;modelId?:string;acceptance?:string;rationale?:string;topics?:string[]}
 export type Draft={project:string;brief:string;template:string}
 export type Staff={id:string;role:string;manager:string;skill:string}
 export type Snapshot={name:string;companyTag:string;boardTag:string;employees:Staff[];tasks:Task[];projects:Project[]}
@@ -150,6 +150,7 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
      async start(body){return (await request<PlanSession>('/v1/planner/session',token,'POST',body)).data},
      async answer(ticket,answers){return (await request<PlanSession>('/v1/planner/session/answer',token,'POST',{ticket,answers})).data},
      async again(ticket){return (await request<PlanSession>('/v1/planner/session/again',token,'POST',{ticket})).data},
+     async topics(ticket,on){return (await request<PlanSession>('/v1/planner/session/topics',token,'POST',{ticket,on})).data},
      async drop(ticket){return (await request<PlanSession>('/v1/planner/session/drop',token,'POST',{ticket})).data}
    }
  },

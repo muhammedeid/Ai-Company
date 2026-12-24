@@ -13,7 +13,7 @@ import { materialLimit,saveMaterial } from './material.mjs'
 import { chooseExamples,examples as shelf,limits as shelfLimits } from './examples.mjs'
 import { createPlanning, planLimit } from './plan-session.mjs'
 import { closed, makerOf, planned, records, routeOf } from './staffing.mjs'
-import { flat, unmarked, ownerTasks, requests, unsaid } from './plan-rules.mjs'
+import { flat, unmarked, ownerTasks, planTasks, planTopics, requests, unsaid } from './plan-rules.mjs'
 import { clean as usable,clean as acceptable } from './artifacts.mjs'
 
 const inputs = ['id','brief','lang','strategy','mode','ai','consent']
@@ -86,20 +86,20 @@ export function offline({ brief, lang }) {
   ] }
 }
 
-function assign({ maker, ...row }, input, staff, routes, material) {
-  const person = staff.get(row.owner)
+function assign({ maker, ...row }, input, staff, routes, material, topics) {
+  const person = staff.get(row.owner), task = topics.length ? { ...row,topics } : row
   const complex=/\b(?:rbac|oauth|authentication|migration[s]?|rollback|recovery|permissions?|authorization|idempotent)\b|صلاحيات|استرجاع|مصادقة/i.test(row.title+' '+row.acceptance)
-  const route = input.strategy === 'custom' ? person.route :
-    input.strategy === 'economy' ? (['routine','implementation'].includes(classify(row)) ? 'instinct' : 'claude-standard') :
+  const route = input.strategy === 'custom' ? (topics.length && person.route === 'instinct' ? 'claude-standard' : person.route) :
+    input.strategy === 'economy' ? (!topics.length && ['routine','implementation'].includes(classify(row)) ? 'instinct' : 'claude-standard') :
     input.strategy === 'quality' ? 'claude-opus' :
     // A smart plan names the maker of each task. The company's own limits come first.
-    input.ai ? routeOf(planned(maker,row,closed({ task:row,brief:input.brief,material }))) :
+    input.ai ? routeOf(planned(maker,task,closed({ task,brief:input.brief,material }))) :
     ['software-architect','security-engineer'].includes(row.owner) ? 'claude-opus' :
     complex ? 'claude-standard' :
     ['qa-engineer','technical-writer'].includes(row.owner) ? 'google-fast' :
     ['frontend-developer','backend-developer','mobile-developer'].includes(row.owner) ? 'instinct' :
     'claude-standard'
-  const preferred = input.strategy === 'custom' && person.modelId
+  const preferred = input.strategy === 'custom' && route === person.route && person.modelId
   return { ...row, owner:input.mode === 'manual' ? '' : row.owner,
     route, modelId:preferred || routes[route].model || 'instinct' }
 }
@@ -169,11 +169,11 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     })
   }
 
-  function preview(plan,input,state,material = false) {
+  function preview(plan,input,state,material = false,topics = []) {
     exact(plan,['questions','tasks'])
     check(Array.isArray(plan.questions) && plan.questions.length <= 6)
     const questions = plan.questions.map(q => clean(q))
-    const tasks = rows(plan.tasks,state,true).map(t => assign(t,input,state.staff,state.routes,material))
+    const tasks = rows(plan.tasks,state,true).map(t => assign(t,input,state.staff,state.routes,material,topics))
     for (const t of tasks) if (t.modelId) clean(t.modelId,100)
     return { questions,tasks,revision:state.revision(tasks) }
   }
@@ -210,8 +210,8 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     if (phase !== 'ready') return base
     return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,look:s.plan.look,idea:s.kept ? s.idea : '',later:s.plan.later,
       ...(s.workshop ? { examples:s.examples.filter(e => shelf().some(x => x.id === e.id)),chosen:(s.chosen ?? []).filter(id => shelf().some(e => e.id === id)) } : {}),
-      requests:requests(s.plan.tasks,brief,s.workshop),owner:ownerTasks(s.plan.tasks,brief,s.workshop),
-      plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request),!!s.material) }
+      topics:{ words:planTopics(s),on:s.topics.length > 0 },requests:requests(planTasks(s),brief,s.workshop),owner:ownerTasks(planTasks(s),brief,s.workshop),
+      plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request),!!s.material,s.topics) }
   }
   function held(body,...keys) {
     exact(body,['ticket',...keys])
@@ -253,6 +253,15 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     planning.again(s)
     return reply.code(202).send(view(s))
   })
+  // The owner says whether these words only name what the product shows. The Office picks the words, never the window.
+  app.post(place + '/topics',req => {
+    const s = held(req.body,'on')
+    check(typeof req.body.on === 'boolean')
+    const words = s.phase === 'ready' ? planTopics(s) : []
+    check(words.length,409)
+    planning.decide(s,req.body.on ? words : [])
+    return view(s)
+  })
   // Also stops a running request from having any effect. Its reply is ignored.
   app.post(place + '/drop',req => { held(req.body); planning.drop(); return view() })
 
@@ -279,7 +288,8 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       // One that was deleted since the plan was made is left out.
       chooseExamples(input.id,(liked ?? []).filter(id => shelf().some(e => e.id === id)))
       // The mandate follows the choice that the owner saw. A shared bot is never one of them.
-      return s && input.strategy !== 'economy' ? approvedRows.map(row => ({ ...row,maker:makerOf(row) })) : approvedRows
+      const topics = s?.topics.length ? { topics:s.topics } : {}
+      return approvedRows.map(row => ({ ...row,...topics,...(s && input.strategy !== 'economy' ? { maker:makerOf(row) } : {}) }))
     },s ? planning.decisions(s) : [])
     if (s) planning.drop()
     return reply.code(201).send(result)

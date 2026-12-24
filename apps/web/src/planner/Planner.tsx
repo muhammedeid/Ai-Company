@@ -15,7 +15,8 @@ type Props={
   taken:string[]; template:()=>void
 }
 type Draft=Omit<PlanRequest,'lang'>
-type Review=PlanPreview & {request:PlanRequest; directory:Directory; providers?:Provider[]; session?:PlanSession}
+// `origin` says which task of the plan each row came from, through every edit. A row that the owner added has -1.
+type Review=PlanPreview & {origin:number[]; request:PlanRequest; directory:Directory; providers?:Provider[]; session?:PlanSession}
 const initial:Draft={id:'',brief:'',strategy:'balanced',mode:'hybrid',ai:false,consent:false}
 const safeModel=(value:string)=>!value||(
   value.length<=100 && /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?: [A-Za-z0-9._:/-]+)*$/.test(value)
@@ -95,9 +96,9 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     fail('')
     write({...draft,consent:false,...patch})
   }
-  function revise(tasks:PlanTask[]){
+  function revise(tasks:PlanTask[],origin=review?.origin??[]){
     if(!review)return
-    show({...review,tasks})
+    show({...review,tasks,origin})
     edit(true)
     approve(false)
     fail('')
@@ -106,7 +107,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     if(!review||locked)return
     revise(review.tasks.filter((_,i)=>i!==index).map(task=>({
       ...task,after:task.after.filter(i=>i!==index).map(i=>i>index?i-1:i)
-    })))
+    })),review.origin.filter((_,i)=>i!==index))
   }
   async function receive(next:PlanSession){
     // A reply that was on its way when the owner stopped must not bring the session back.
@@ -117,15 +118,35 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     try{
       const directory=await client.profiles.list()
       const providers=await client.providers?.(false).then(result=>result.providers,()=>undefined)
-      // Move tasks to connected models at once. The owner still sees and can change each one.
-      const fixes=providers&&next.request.mode!=='auto'?missing(next.plan.tasks,providers):[]
-      const tasks=next.plan.tasks.map((task,index)=>({...task,...fixes.find(row=>row.index===index)?.fix}))
+      const tasks=ready(next,providers)
       if(next.ticket===stopped.current)return
       edit(false)
       like(next.chosen??[])
-      show({...next.plan,tasks,directory,request:next.request,providers,session:next})
+      show({...next.plan,tasks,origin:tasks.map((_,i)=>i),directory,request:next.request,providers,session:next})
       approve(false)
     }catch(e){fail(e instanceof Error?e.message:'network')}
+  }
+  // Move tasks to connected models at once. The owner still sees and can change each one.
+  function ready({plan,request}:PlanSession,providers?:Provider[]){
+    const fixes=providers&&request.mode!=='auto'?missing(plan!.tasks,providers):[]
+    return plan!.tasks.map((task,index)=>({...task,...fixes.find(row=>row.index===index)?.fix}))
+  }
+  // The decision can change who may do a task. A model that the owner picked by hand stays, and so do the other edits.
+  function decide(on:boolean){
+    const old=review
+    if(!old?.session||!service)return
+    void drive(async()=>{
+      const next=await service.topics(old.session!.ticket,on)
+      const before=ready(old.session!,old.providers),after=ready(next,old.providers)
+      follow(next)
+      approve(false)
+      const tasks=old.tasks.map((task,n)=>{
+        const i=old.origin[n]
+        return i>=0&&task.route===before[i].route&&task.modelId===before[i].modelId?{...task,route:after[i].route,modelId:after[i].modelId}:task
+      })
+      show({...old,revision:next.plan!.revision,session:next,tasks})
+      return undefined
+    })
   }
   async function drive(action:()=>Promise<PlanSession|undefined>|undefined){
     if(busy||working)return
@@ -178,7 +199,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
         const plan=await client.planner.preview(request)
         // A failed status read only hides the connection note.
         const providers=await client.providers?.(false).then(result=>result.providers,()=>undefined)
-        show({...plan,directory,request,providers})
+        show({...plan,origin:plan.tasks.map((_,i)=>i),directory,request,providers})
       }
     } catch(e) {
       const code=e instanceof Error?e.message:'network'
@@ -303,7 +324,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
             <button type="button" data-testid="planner-edit" onClick={()=>{if(review.session)leave();else{show(undefined);approve(false);fail('')}}}>
               {t('رجوع وحذف المعاينة','Discard preview and edit brief')}</button>
           </div>
-          {review.session&&<PlanSummary s={review.session} t={t} tasks={review.tasks} edited={edited} busy={busy||working} again={again} liked={liked} like={ids=>{like(ids);approve(false)}}/>}
+          {review.session&&<PlanSummary s={review.session} t={t} tasks={review.tasks} edited={edited} busy={busy||working} again={again} decide={decide} liked={liked} like={ids=>{like(ids);approve(false)}}/>}
           {review.questions.length>0&&<div className="plan-note">
             <h3>{t('أسئلة للمراجعة','Questions to consider')}</h3>
             {review.questions.map((q,i)=><p dir="auto" key={i}>{q}</p>)}
@@ -320,7 +341,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
             tasks={review.tasks} remove={()=>remove(index)}
             edit={patch=>revise(review.tasks.map((row,i)=>index===i?{...row,...patch}:row))}/>)}
           {!locked&&review.tasks.length<16&&<button data-testid="planner-add" type="button" onClick={()=>revise([...review.tasks,
-            {title:'',owner:'',route:'',modelId:'',reason:'',acceptance:'',after:[]}])}><Icon name="plus"/>{t('إضافة مهمة','Add task')}</button>}
+            {title:'',owner:'',route:'',modelId:'',reason:'',acceptance:'',after:[]}],[...review.origin,-1])}><Icon name="plus"/>{t('إضافة مهمة','Add task')}</button>}
           <article className="plan-form">
             <label className="plan-check"><input type="checkbox" checked={approved} disabled={!complete} data-testid="planner-approve" onChange={e=>approve(e.target.checked)}/>
               {t('راجعت الخطة وموافق على إضافة المهام للوحة من غير تنفيذ.','I approve adding these tasks to the board without running them.')}</label>

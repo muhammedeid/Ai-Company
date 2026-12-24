@@ -937,7 +937,8 @@
       "owner": "devops-engineer",
       "title": "Run the whole test suite on Windows and Linux for the work branch",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "The whole suite passes on hosted Windows (546 pass, 4 skipped) and Linux for caba7e5: run 51672264022. The first run 51665676225 failed 24 tests on Windows. Two faults of the Office and a test setup that named programs as Linux does were corrected."
     },
     {
       "id": "T062",
@@ -989,6 +990,15 @@
       "title": "Give small work a short path with the same checks",
       "after": [],
       "status": "todo"
+    },
+    {
+      "id": "T068",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Let the owner say that a word such as deploy only names what the product shows",
+      "after": [],
+      "status": "done",
+      "result": "The plan lists words such as deploy and the owner ticks once that the product only shows them. 555 of 555 tests pass on Linux. Seen on the screen in Arabic and English, desktop and phone. A separate reviewer read it twice and found 10 points. 9 are fixed, one is accepted because the screen shows it. The last three fixes were not read again."
     }
   ]
 }

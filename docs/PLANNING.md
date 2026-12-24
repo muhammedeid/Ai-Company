@@ -38,6 +38,9 @@ really deliver, and an independent reviewer checks the plan before the owner see
 - An improved plan is not read by the reviewer a second time. The screen says so.
 - The screen names the word that sends a task back to the owner. A word in the idea holds
   every task, even when it is only an example such as a service called payments.
+- Words about running systems, such as deploy, rollback or production, often name what the product
+  shows. One tick below the held tasks says that nobody here carries them out. See
+  [Words that only name a topic](#words-that-only-name-a-topic).
 
 ## Source material
 
@@ -63,6 +66,24 @@ Saving stores the technology, the look direction, the owner's answers and what w
 Every employee and reviewer of that project receives these lines. They are part of an
 approval: changing them pauses a mandate like a change of the brief does. The owner can
 edit or remove them in the project's edit form.
+
+## Words that only name a topic
+
+A page that lists the last deployment of each service does not deploy anything, yet the word "deploy" in
+its idea used to hold back every task and keep the second provider out. The owner knows the difference
+and the Office does not, so the plan asks once.
+
+- The tick covers the exact words that the screen lists. The Office collects them, and any other word is guarded as before.
+- It then stops counting these words in this project: for tasks that come back to the owner, for the number of
+  reviewers and for the makers that may work on a task. The estimate and the makers on the screen change at once.
+- Only these can be listed: deploy and its forms, rollback, infrastructure, CI/CD and production, in English. A word
+  with a second meaning stays out: recovery can be a password, an integration can be a payment gateway, and the Arabic
+  words also mean publishing and productivity. So do pairs such as "deploy key" and "production data". The rules for sign-in, permissions, privacy, personal data, secrets and money do not change.
+- Work of the DevOps, database and security roles still waits for the owner, and so do pipeline, SQL and shell files.
+- No automatic choice gives such a task to the shared Instinct bot, also when an employee prefers it. The owner can
+  still choose that bot by hand for one task.
+- The words are saved with each task of the plan, shown on the project page, and part of the approval of a mandate. A new round
+  of planning or a changed brief cancels the decision. A task that is added later does not have it.
 
 ## What the planner is told
 

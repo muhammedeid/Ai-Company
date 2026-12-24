@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decide } from '../apps/api/src/routing.mjs'
+import { classify,decide,topicsIn } from '../apps/api/src/routing.mjs'
 
 test('smart routing keeps explicitly private routine tasks off shared providers',()=>{
   const options={shared:true,antigravity:true,claudeLimit:1}
@@ -32,6 +32,39 @@ test('routing prioritizes risk over job title and never escalates without opt-in
     assert.equal(decide(task,['instinct'],policy,0).hold,'provider')
     assert.equal(decide(task,models,policy,2).hold,'budget')
   }
+})
+
+test('a word that the owner calls a topic stops counting, and protected words never do',()=>{
+  const task=(title,topics,owner='frontend-developer')=>({owner,title,acceptance:'Works',...(topics?{topics}:{})})
+  const page='Page with the last deploy, a rollback and production incidents'
+  assert.deepEqual(topicsIn(page+' and the next Deploy. CI/CD'),['deploy','rollback','production','ci/cd'])
+  assert.deepEqual(topicsIn('صفحة بتعرض آخر deploy والـrollback'),['deploy','rollback'])
+  assert.deepEqual(topicsIn('Private payments page with passwords, tokens, permissions, privacy, security and customer data. كلمة السر والدفع والصلاحيات والخصوصية'),[])
+  assert.equal(classify(task(page)),'critical')
+  assert.equal(classify(task(page,['production'])),'sensitive')
+  assert.equal(classify(task(page,topicsIn(page))),'implementation')
+  // One decision covers the exact words that the owner saw, and nothing that only looks like them.
+  assert.equal(classify(task('Show deployments',['deploy'])),'sensitive')
+  assert.equal(classify(task('الصفحة بتعرض آخر deploy',['deploy'])),'implementation')
+  // Whatever a board says, protected words and protected jobs stay protected.
+  for(const word of ['payments','passwords','permissions','tokens','privacy'])assert.equal(classify(task('Page for '+word,[word])),'sensitive',word)
+  for(const word of ['security','authentication','secrets','encryption'])assert.equal(classify(task('Page for '+word,[word])),'critical',word)
+  assert.equal(classify(task('Page with customer data',['customer','data'])),'sensitive')
+  assert.equal(classify(task('Page about a deploy',['deploy'],'devops-engineer')),'sensitive')
+  assert.equal(classify(task('Page about a deploy',['deploy'],'security-engineer')),'critical')
+  // A word with a second meaning, or a name that holds a protected word, is no topic. These all count as before.
+  for(const title of ['صفحة استرجاع الفلوس للعميل','صفحة استرجاع كلمة السر','Account recovery by email link','Integration with the bank','Migration of the accounts','Show the deploy_token of each service','Show deployPassword','Show the deploy key of each service']){
+    assert.deepEqual(topicsIn(title),[],title)
+    assert.equal(classify(task(title,['استرجاع','recovery','integration','migration','deploy','deploy_token','deploypassword'])),'sensitive',title)
+  }
+  assert.equal(classify(task('Show the deploy-token',['deploy'])),'sensitive')
+  for(const title of ['List of production data','Production access for the team','Production users','تصدير بيانات الإنتاج'])assert.equal(classify(task(title,['production','إنتاج'])),'critical',title)
+  assert.equal(classify(task('صفحة بتعرض مفتاح النشر',['نشر'])),'sensitive')
+  // No automatic choice opens the shared bot, because the owner answered for this company only.
+  const models=['sonnet','instinct','agy:demo'],options={shared:true,antigravity:true,claudeLimit:2}
+  assert.equal(decide(task('Lunch page'),models,options,0).provider,'instinct')
+  assert.equal(decide(task('Page about a deploy',['deploy']),models,options,0).provider,'sonnet')
+  assert.equal(decide(task('Test the last deploy',['deploy'],'qa-engineer'),models,options,0).provider,'agy:demo')
 })
 
 test('implementation with fixture-based acceptance retains implementation routing',()=>{

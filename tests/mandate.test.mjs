@@ -314,6 +314,25 @@ test('a passed build for the exact files is the evidence that lets code be accep
   assert.equal(flow.board().tasks.length,1)
 })
 
+test('words that the owner called a topic of the product do not hold its work back, and other guarded work still waits',async t=>{
+  const brief='A lunch page that shows the last deploy'
+  const rows=[['technical-writer',[],'Guide to the deploy list'],['technical-writer',[],'Guide to payments'],['technical-writer',[],'Guide to the rollback list']]
+  const {start,rest,until,task,get,act,flow}=await fixture(t,rows,{brief}),hooks={before(){},after(){}}
+  const before=(await get()).mandate.offer.scope
+  // The owner saw only "deploy" when the plan was saved.
+  flow.reviseTasks(data=>{for(const x of data.tasks)x.topics=['deploy']},hooks)
+  assert.notEqual((await get()).mandate.offer.scope,before)
+  await start()
+  const state=await rest()
+  assert.equal(task('T001').status,'done')
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T002','sensitive'],['T003','sensitive']])
+  // A new idea needs a new approval.
+  flow.manageProject('lunch','edit',{brief:brief+' and sends it',name:'Lunch'},hooks,ok=>assert.ok(ok))
+  const ask=state.mandate.asks[0]
+  assert.equal((await act({action:'accept',task:ask.task,folder:ask.folder})).statusCode,200)
+  await until(s=>s.mandate.reason==='scope','pause')
+})
+
 test('owner-only categories and evidence rules do not depend on reviewers',()=>{
   const base={title:'Lunch',acceptance:'Works',after:[],status:'waiting',reason:'Review f',id:'T001'}
   for(const [owner,kind] of [['security-engineer','access'],['database-engineer','database'],['devops-engineer','operations'],['software-architect','technology'],['cto','technology'],['technical-writer','']])

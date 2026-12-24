@@ -51,6 +51,8 @@ export function validate(data, staff = team(), config = company()) {
       line(t.rationale,'Assignment rationale')
     }
     if (t.maker !== undefined) requireThat(['opus','sonnet','google'].includes(t.maker),'Unknown maker')
+    if (t.topics !== undefined) requireThat(Array.isArray(t.topics) && t.topics.length > 0 && t.topics.length <= 24 &&
+      t.topics.every(word => typeof word === 'string' && /^\S{2,20}$/.test(word)),'Invalid task topics')
     requireThat(/^[PT]\d+$/.test(t.id) && !seen.has(t.id) && projects.has(t.project), 'Invalid task ID or project ' + t.id)
     requireThat(staff.has(t.owner) && phases.includes(t.status), 'Unknown owner or state for ' + t.id)
     requireThat(Array.isArray(t.after) && new Set(t.after).size === t.after.length &&
@@ -151,9 +153,9 @@ export function commitPlan(project, brief, review, decisions = []) {
     requireThat(!data.projects.some(p => p.id === slug(project)), 'Project ID already used')
     data.projects.push({ id:project, brief:line(brief,'Project brief',600), ...(decisions.length ? { decisions } : {}) })
     const ids = []
-    for (const { owner, title, after, route, modelId, acceptance, reason, maker } of tasks) {
+    for (const { owner, title, after, route, modelId, acceptance, reason, maker, topics } of tasks) {
       const task = add(data,project,owner,title,after.map(i => ids[i]))
-      Object.assign(task,{ route, modelId, acceptance:line(acceptance,'Acceptance',criteriaLimit), rationale:line(reason,'Rationale'), ...(maker ? { maker } : {}) })
+      Object.assign(task,{ route, modelId, acceptance:line(acceptance,'Acceptance',criteriaLimit), rationale:line(reason,'Rationale'), ...(maker ? { maker } : {}), ...(topics ? { topics } : {}) })
       ids.push(task.id)
     }
     return { id:project }
@@ -184,6 +186,8 @@ export function manageProject(id,action,details,hooks,check) {
         check(team().get(details.owner)?.active,409)
         return add(data,id,details.owner,details.title,[])
       }
+      // The owner's word about topics was given for the earlier text.
+      if(project.brief!==details.brief)for(const t of data.tasks)if(t.project===id)delete t.topics
       project.brief=details.brief
       project.name=details.name
       if(details.decisions?.length)project.decisions=details.decisions

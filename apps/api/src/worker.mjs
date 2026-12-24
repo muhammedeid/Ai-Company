@@ -857,7 +857,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         const row={id:t.id,reason,provider,tier}
         blocked.push(row)
         if(reason==='cooldown'&&decision&&!target){
-          suggestions.push({row,task:{title:t.title,owner:t.owner,acceptance:state.acceptance},providers:state.info.providers})
+          suggestions.push({row,task:{title:t.title,owner:t.owner,acceptance:state.acceptance,topics:t.topics},providers:state.info.providers})
         }
         continue
       }

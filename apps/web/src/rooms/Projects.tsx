@@ -85,6 +85,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
    finally{wait(false)}
  }
  const label=(p:Project)=>p.name||p.id
+ const topics=[...new Set(data.tasks.filter(x=>x.project===project?.id).flatMap(x=>x.topics??[]))]
  return <div className="hub">
    <div className="hub-head">
      <label>{t('المشروع','Project')}
@@ -139,6 +140,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
      <div className="hub-context">
        <div><h2><bdi>{label(project)}</bdi></h2><p><bdi>{project.brief}</bdi></p>
          {project.decisions&&<details className="hub-decisions" data-testid="workspace-decisions"><summary>{t('قرارات التخطيط','Planning decisions')}</summary><ul>{project.decisions.map((d,i)=><li dir="auto" key={i}>{d}</li>)}</ul></details>}
+         {!!topics.length&&<small data-testid="workspace-topics">{t('كلام المشروع بيعرضه بس، زي ما قررت مع الخطة: ','Only shown by this product, as you decided with the plan: ')}{topics.map((x,i)=><span key={x}>{i>0&&t('، ',', ')}<bdi>{x}</bdi></span>)}. {t('لو غيّرت وصف المشروع، القرار ده بيتلغي.','Changing the project brief cancels this.')}</small>}
          {project.repo&&/^https?:\/\//i.test(project.repo)&&<a href={project.repo} target="_blank" rel="noopener noreferrer" dir="ltr">{project.repo}</a>}</div>
        <div className="hub-tools"><button data-testid="workspace-library" onClick={()=>files(!library)}>{library?t('إغلاق الملفات','Close files'):t('ملفات المشروع','Project files')}</button>
        <button data-testid="workspace-assign" onClick={()=>view('assign')}>{t('+ تكليف','+ Assign task')}</button></div>

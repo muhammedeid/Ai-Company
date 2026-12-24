@@ -357,6 +357,71 @@ test('the owner sees which word holds a task back',async t=>{
   assert.deepEqual(ownerTasks([task('code-reviewer','Check the admin screen')],'Outage of the orders service'),[])
 })
 
+test('the owner says once that a word only names what the product shows',async t=>{
+  const row=(owner,title,maker,after=[])=>({...task(owner,title,after),maker})
+  const rows=[row('frontend-developer','On-call page with the last deploy','sonnet'),row('qa-engineer','Test the page and its rollback list','google',[0])]
+  const o=await office(t,['{"summary":"x","questions":['+JSON.stringify(question)+']}',plan(rows),approve])
+  const idea='A page for on-call engineers that shows the last deploy of every service'
+  await o.start({brief:idea})
+  let v=await o.settled()
+  // There is nothing to decide before a plan exists.
+  await assert.rejects(o.act('topics',{on:true}),/409/)
+  await o.act('answer',{answers:['It also shows production incidents']})
+  const first=v=await o.settled()
+  assert.deepEqual(v.topics,{words:['deploy','rollback','production'],on:false})
+  assert.deepEqual(v.owner.map(x=>[x.index,x.kind,x.word]),[[0,'sensitive','deploy'],[1,'sensitive','rollback']])
+  assert.deepEqual(v.plan.tasks.map(x=>x.route),['claude-standard','claude-standard'])
+  await assert.rejects(o.act('topics',{on:'yes'}),/400/)
+  await assert.rejects(o.act('topics',{on:true,words:['payments']}),/400/)
+  const cost=v.requests
+  v=await o.act('topics',{on:true})
+  assert.deepEqual([v.topics.on,v.owner,v.unsaid],[true,[{index:0,kind:'look'}],false])
+  // The tester may be the second provider now, and a page needs one reviewer less.
+  assert.deepEqual(v.plan.tasks.map(x=>x.route),['claude-standard','google-fast'])
+  assert.ok(v.requests<cost)
+  // Another window that still shows the earlier state cannot save it.
+  await assert.rejects(o.commit(first),/412/)
+  const off=await o.act('topics',{on:false})
+  assert.deepEqual([off.topics.on,off.owner.length,off.requests],[false,2,cost])
+  await assert.rejects(o.commit(v),/412/)
+  await o.commit(await o.act('topics',{on:true}))
+  assert.deepEqual(o.board().tasks.map(x=>[x.topics,x.maker]),[[['deploy','rollback','production'],'sonnet'],[['deploy','rollback','production'],'google']])
+  const flow=await import(pathToFileURL(join(o.root,'scripts/workflow.mjs')).href),hooks={before(){},after(){}},check=ok=>assert.ok(ok)
+  // The board keeps only plain words here.
+  assert.throws(()=>flow.validate({...o.board(),tasks:o.board().tasks.map(x=>({...x,topics:['two words']}))}),/Invalid task topics/)
+  // The decision belongs to this text. A new name keeps it and a new idea does not.
+  flow.manageProject(input.id,'edit',{brief:idea,name:'Shift page'},hooks,check)
+  assert.ok(o.board().tasks.every(x=>x.topics))
+  flow.manageProject(input.id,'edit',{brief:idea+' and can deploy it',name:'Shift page'},hooks,check)
+  assert.ok(o.board().tasks.every(x=>!x.topics))
+})
+
+test('an employee who prefers the shared bot does not get a released task',async t=>{
+  const rows=[task('frontend-developer','Page with the last deploy'),task('qa-engineer','Test the page',[0])]
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),approve])
+  await o.start({brief:'A page for on-call engineers',strategy:'custom'})
+  assert.deepEqual((await o.settled()).plan.tasks.map(x=>x.route),['instinct','instinct'])
+  assert.deepEqual((await o.act('topics',{on:true})).plan.tasks.map(x=>[x.route,x.modelId]),Array(2).fill(['claude-standard','sonnet']))
+})
+
+test('a new round of planning asks about these words again, and a plan without them asks nothing',async t=>{
+  const rows=[task('frontend-developer','Page with the last deploy'),task('qa-engineer','Test the page',[0])]
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),undefined])
+  await o.start({brief:'A page for on-call engineers'})
+  let v=await o.settled()
+  assert.deepEqual([v.review,v.topics],['missing',{words:['deploy'],on:false}])
+  await o.act('topics',{on:true})
+  o.replies.push(approve)
+  await o.act('again')
+  v=await o.settled()
+  assert.deepEqual([v.review,v.topics.on],['approved',false])
+  o.replies.push('{"summary":"x","questions":[]}',plan(),approve)
+  await o.start()
+  v=await o.settled()
+  assert.deepEqual(v.topics,{words:[],on:false})
+  await assert.rejects(o.act('topics',{on:true}),/409/)
+})
+
 test('the planner picks work that the owner likes, and the owner has the last word',async t=>{
   const o=await office(t,[JSON.stringify({summary:'x',questions:[],examples:['e-000000000000','ID']}),plan(),approve])
   const shelf=await import(pathToFileURL(join(o.root,'apps/api/src/examples.mjs')).href)

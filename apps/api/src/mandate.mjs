@@ -241,7 +241,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   function scopeOf(id,added){
     const {data,tasks}=project(id)
     const {brief,repo,archived,decisions}=data.projects.find(p=>p.id===id)??{}
-    return tag([id,brief,repo??'',archived===true,tasks.filter(t=>t.id!==added).map(t=>[t.id,t.title,t.owner,t.after,t.acceptance??'',...(t.maker?[t.maker]:[])]),...(decisions?[decisions]:[])])
+    return tag([id,brief,repo??'',archived===true,tasks.filter(t=>t.id!==added).map(t=>[t.id,t.title,t.owner,t.after,t.acceptance??'',...(t.maker?[t.maker]:[]),...(t.topics?[t.topics]:[])]),...(decisions?[decisions]:[])])
   }
   const running=(record,id)=>record?.state==='active'&&live.has(id)&&record.expires>now()
   const strict=id=>live.has(id)&&running(load(id),id)
