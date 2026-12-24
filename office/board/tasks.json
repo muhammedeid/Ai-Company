@@ -828,7 +828,8 @@
       "owner": "devops-engineer",
       "title": "Make an uploaded static site ready for Cloudflare Workers",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Shipped in 77e3c4d. 468 tests passed; Wrangler 4.177.0 dry run and local server served the site and answered 404 for notes, tests, checks and workflow files; the independent reviewer approved. A real deployment is not verified."
     }
   ]
 }
