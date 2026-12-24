@@ -258,6 +258,7 @@ Not verified:
 - Whether the Office gives a better result than one chat with a strong model. This is the next measurement (T066).
 - The hosted Windows and Linux run for the current commit. It waits for the owner's approval (T061).
 - The effect of T062, T063 and T065 on a live project.
+- The last corrections of T062, T063 and T065. One separate reviewer read this work twice. What followed the second reading has tests, but nobody else has read it.
 
 ### Next
 
