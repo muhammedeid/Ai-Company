@@ -28,7 +28,8 @@ export function hosting(paths,name){
   if(!shown.includes('index.html')||!shown.every(p=>site.test(p))||shown.some(p=>/(^|\/)package\.json$/i.test(p)||owned.test(p)))return {}
   const worker=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60).replace(/^-+|-+$/g,'')||'site'
   const folders=[...new Set(shown.flatMap(p=>p.split('/').slice(0,-1).map((_,i,parts)=>parts.slice(0,i+1).join('/'))))].sort()
-  return {'wrangler.jsonc':JSON.stringify({$schema:'https://unpkg.com/wrangler/config-schema.json',name:worker,compatibility_date:'2026-12-01',assets:{directory:'./'}},null,2)+'\n',
+  // Cloudflare builds a preview of every other branch only when this block is present. It may stay empty.
+  return {'wrangler.jsonc':JSON.stringify({$schema:'https://unpkg.com/wrangler/config-schema.json',name:worker,compatibility_date:'2026-12-01',assets:{directory:'./'},previews:{}},null,2)+'\n',
     '.assetsignore':'# Visitors can load only the files named here.\n/*\n'+folders.map(p=>'!/'+p+'/\n/'+p+'/*\n').join('')+shown.map(p=>'!/'+p+'\n').join('')}
 }
 

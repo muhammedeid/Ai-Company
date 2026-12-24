@@ -893,6 +893,15 @@
       "after": [],
       "status": "done",
       "result": "Unaccepted work can be changed at any time, also while paused, and the owner's change runs before any review of the old version. 496 tests pass, rehearsed ar/en on desktop and phone with stand-ins, independent review approved. Not yet tried in a live session."
+    },
+    {
+      "id": "T057",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Make branch previews work on Cloudflare for uploaded sites",
+      "after": [],
+      "status": "waiting",
+      "reason": "The setting is written and tested. Waiting for one real preview build on Cloudflare, which the owner must approve."
     }
   ]
 }

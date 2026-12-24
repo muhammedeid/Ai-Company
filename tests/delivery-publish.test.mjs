@@ -176,7 +176,7 @@ test('an upload asks again right before each change and keeps the owner\'s own R
 test('a plain site gets hosting settings that show only the site, and the owner keeps their own',()=>{
   const names=['README.md','docs/qa.txt','docs/data.json','tests/app.test.mjs','js/app.spec.js','notes.txt','robots.txt','index.html','css/a.css','js/lib/x.js','favicon.svg']
   const made=hosting(names,'My.Portfolio_1'),worker=JSON.parse(made['wrangler.jsonc'])
-  assert.deepEqual([worker.name,worker.assets,'main' in worker],['my-portfolio-1',{directory:'./'},false])
+  assert.deepEqual([worker.name,worker.assets,worker.previews,'main' in worker],['my-portfolio-1',{directory:'./'},{},false])
   assert.equal(made['.assetsignore'],'# Visitors can load only the files named here.\n/*\n!/css/\n/css/*\n!/js/\n/js/*\n!/js/lib/\n/js/lib/*\n!/css/a.css\n!/favicon.svg\n!/index.html\n!/js/lib/x.js\n!/robots.txt\n')
   // A project with a build, a server or its own settings is left alone.
   for(const other of [['web/index.html'],['index.html','package.json'],['index.html','api/app.py'],['index.html','wrangler.json'],['README.md']])assert.deepEqual(hosting(other,'x'),{})

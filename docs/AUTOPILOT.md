@@ -261,4 +261,6 @@ When an upload is a plain site (an `index.html` at the top and no build step), t
 
 Changes that the owner makes to these two files on GitHub are kept by later uploads. If the owner changes `.assetsignore`, new files must be added to it by hand.
 
-Verified on 2026-12-24 with Wrangler 4.177.0: a dry run and its local server. A real deployment is not verified.
+Cloudflare builds a preview of every branch other than the main one with `npx wrangler preview`. That command stops when `wrangler.jsonc` has no `previews` block, so the Office writes an empty one. A repository from before 2026-12-24 gets it with its next upload if it is still a plain site and the owner did not change the file. Otherwise add `"previews": {}` by hand.
+
+Verified on 2026-12-24 with Wrangler 4.177.0: a dry run, its local server, and one real deployment from the main branch by the owner. A preview with the new block is not verified yet.
