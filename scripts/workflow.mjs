@@ -50,6 +50,7 @@ export function validate(data, staff = team(), config = company()) {
       line(t.acceptance,'Acceptance',criteriaLimit)
       line(t.rationale,'Assignment rationale')
     }
+    if (t.maker !== undefined) requireThat(['opus','sonnet','google'].includes(t.maker),'Unknown maker')
     requireThat(/^[PT]\d+$/.test(t.id) && !seen.has(t.id) && projects.has(t.project), 'Invalid task ID or project ' + t.id)
     requireThat(staff.has(t.owner) && phases.includes(t.status), 'Unknown owner or state for ' + t.id)
     requireThat(Array.isArray(t.after) && new Set(t.after).size === t.after.length &&
@@ -150,9 +151,9 @@ export function commitPlan(project, brief, review, decisions = []) {
     requireThat(!data.projects.some(p => p.id === slug(project)), 'Project ID already used')
     data.projects.push({ id:project, brief:line(brief,'Project brief',600), ...(decisions.length ? { decisions } : {}) })
     const ids = []
-    for (const { owner, title, after, route, modelId, acceptance, reason } of tasks) {
+    for (const { owner, title, after, route, modelId, acceptance, reason, maker } of tasks) {
       const task = add(data,project,owner,title,after.map(i => ids[i]))
-      Object.assign(task,{ route, modelId, acceptance:line(acceptance,'Acceptance',criteriaLimit), rationale:line(reason,'Rationale') })
+      Object.assign(task,{ route, modelId, acceptance:line(acceptance,'Acceptance',criteriaLimit), rationale:line(reason,'Rationale'), ...(maker ? { maker } : {}) })
       ids.push(task.id)
     }
     return { id:project }

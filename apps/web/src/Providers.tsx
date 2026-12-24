@@ -1,11 +1,12 @@
 import {BenchmarkHistory,type Observation} from './BenchmarkHistory'
+import {MakerRecords,type MakerRecord} from './MakerRecords'
 import {createContext,useEffect,useState} from 'react'
 import type {Translate} from './dashboard/Projects'
 import {Icon} from './dashboard/icons'
 import './providers.css'
 
 export type Provider={pausedReason?:string;circuit?:{state:'closed'|'ready'|'paused'|'probing';retryMs:number};activity?:{attempts:number;active:number;failures:number;meanMs:number|null};id:'instinct'|'claude'|'antigravity'|'local';enabled:boolean;models:string[];status:string}
-export type ProviderService=(check:boolean|'antigravity')=>Promise<{providers:Provider[];history?:Observation[]}>
+export type ProviderService=(check:boolean|'antigravity')=>Promise<{providers:Provider[];history?:Observation[];records?:Record<string,MakerRecord>}>
 export const RoomDefault=createContext('')
 const names={local:'Local models',instinct:'Instinct',claude:'Claude',antigravity:'Antigravity'}
 const flags={local:'',instinct:'--instinct',claude:'--claude',antigravity:'--agy="MODEL"'}
@@ -31,12 +32,13 @@ function statusText(status:string,t:Translate){
 export function Providers({service,t,value,select}:{service:ProviderService;t:Translate;value:string;select:(v:string)=>void}){
  const [history,setHistory]=useState<Observation[]>([])
  const [rows,set]=useState<Provider[]>([])
+ const [work,keep]=useState<Record<string,MakerRecord>>()
  const [phase,change]=useState<'load'|'check'|'ready'|'error'>('load')
  const [time,stamp]=useState(0)
  const busy=phase==='load'||phase==='check'
  useEffect(()=>{
    let active=true
-   service(false).then(result=>{if(active){setHistory(result.history??[]);set(result.providers);change('ready')}},()=>{if(active)change('error')})
+   service(false).then(result=>{if(active){setHistory(result.history??[]);keep(result.records);set(result.providers);change('ready')}},()=>{if(active)change('error')})
    return ()=>{active=false}
  },[service])
  async function check(mode:true|'antigravity'=true){
@@ -102,6 +104,7 @@ export function Providers({service,t,value,select}:{service:ProviderService;t:Tr
     </select>
    </div>
    {value==='instinct'&&<p role="status">{t('لا ترسل معلومات خاصة للبوت المشترك.','Keep private information out of the shared bot.')}</p>}
+   {work&&<MakerRecords rows={work} t={t}/>}
    <BenchmarkHistory rows={history} t={t}/>
    <small>{t('أمر التشغيل على السيرفر أو اللابتوب','Host launch command')} <code dir="ltr">npm run start:all</code></small>
  </section>

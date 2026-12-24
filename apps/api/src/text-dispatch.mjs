@@ -1,4 +1,7 @@
 import {executionFor} from './harness.mjs'
+import {wideText} from './antigravity.mjs'
+
+const limits=(provider,artifactContext)=>!artifactContext?8000:provider.startsWith('agy:')?wideText:48000
 
 // Dispatch one already authorized text request. No retries, fallback or shell access.
 export function textDispatcher({claude,antigravity,instinct,local}) {
@@ -10,7 +13,7 @@ export function textDispatcher({claude,antigravity,instinct,local}) {
       throw Error('Invalid text request')
     }
     const full=role===undefined ? prompt : 'Role: '+role+'\n'+prompt
-    if (full.length>(artifactContext?48000:8000) || full.includes('\0')) throw Error('Invalid prompt')
+    if (full.length>limits(provider,artifactContext) || full.includes('\0')) throw Error('Invalid prompt')
     const plan=executionFor(provider,harness)
     const request={prompt:full,consent,recheck,artifactContext}
     if (plan.id==='instinct-shared' && role) {

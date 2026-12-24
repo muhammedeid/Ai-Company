@@ -1,4 +1,5 @@
 import {history} from './benchmark-history.mjs'
+import {records} from './staffing.mjs'
 import { claudeModel, checkClaudeLogin } from './claude.mjs'
 import { agyProvider, checkAgy, agyHold, refreshAgy } from './antigravity.mjs'
 
@@ -42,7 +43,7 @@ export function registerProviderStatus(app,{check,sensitive,transport,key,creden
       return (await checkLocalWrapper({fetchImpl:transport,apiKey:key})).status
     } catch { return 'unavailable' }
   }
-  app.get('/v1/providers',async()=>({history,providers:configured().map(p=>({...p,activity:snapshot(p.id),circuit:circuit(p.id),status:'unchecked'}))}))
+  app.get('/v1/providers',async()=>({history,records:records(),providers:configured().map(p=>({...p,activity:snapshot(p.id),circuit:circuit(p.id),status:'unchecked'}))}))
   app.post('/v1/providers/check',{bodyLimit:32},async req=>{
     const reconnect=req.body?.reconnect==='antigravity'
     check(req.body && typeof req.body==='object' && !Array.isArray(req.body) && Object.keys(req.body).length===(reconnect?1:0))

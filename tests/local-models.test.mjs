@@ -114,7 +114,7 @@ for(const working of [true,false])test('a mandate lets the local model write a d
   for(let i=0;i<300;i++){state=await call('GET',url);if(state.mandate.state==='finished')break;await delay(10)}
   assert.equal(state.mandate.state,'finished',JSON.stringify(state.mandate))
   assert.equal(seen.filter(r=>r.url==='/api/chat').length,1)
-  assert.equal(state.items[0].provider,working?'local:deepseek-r1:8b':'haiku')
+  assert.equal(state.items[0].provider,working?'local:deepseek-r1:8b':'sonnet')
   assert.equal(state.items[0].votes[0].provider,'sonnet')
   assert.equal(claude.length,working?1:2)
   assert.equal(state.mandate.used,working?2:3)

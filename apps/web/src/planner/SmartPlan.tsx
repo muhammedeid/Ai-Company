@@ -11,7 +11,7 @@ export type PlanSession={
   summary:string; questions:PlanQuestion[]; answers:{question:string;answer:string}[]
   failure:''|'provider'|'format'|'limit'; again:boolean; problem?:string; material?:number
   review?:'approved'|'improved'|'open'|'missing'; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
-  stack?:{choice:string;reason:string;alternative:string}; later?:string[]; examples?:{id:string;name:string;note:string}[]; chosen?:string[]
+  stack?:{choice:string;reason:string;alternative:string}; later?:string[]; look?:string[]; idea?:string; examples?:{id:string;name:string;note:string}[]; chosen?:string[]
   requests?:number; owner?:{index:number;kind:string;word?:string;from?:'task'|'idea'}[]; plan?:PlanPreview
 }
 export type PlanSessionService={
@@ -25,6 +25,8 @@ export type PlanSessionService={
 const running=['understanding','planning','repairing','checking','improving']
 // Text follows the language of the plan. A line that starts with an English name must not flip.
 const dirOf=(s:PlanSession)=>s.request.lang==='ar'?'rtl':'ltr'
+// A colour code keeps its # in front inside an Arabic sentence.
+const colours=(text:string)=>text.split(/(#[0-9a-f]{3,8}\b)/i).map((part,i)=>i%2?<bdi key={i} dir="ltr">{part}</bdi>:part)
 export const isRunning=(s?:PlanSession)=>!!s&&running.includes(s.phase)
 
 export function modelName(id:string,t:Translate){
@@ -139,6 +141,8 @@ export function PlanSummary({s,t,tasks,busy,edited,again,liked,like}:{liked:stri
     <dl>
       <div><dt>{t('التقنية','Technology')}</dt><dd dir={dirOf(s)}><b>{s.stack?.choice}</b></dd><dd dir={dirOf(s)}>{s.stack?.reason}</dd>
         {s.stack?.alternative&&<dd dir={dirOf(s)}><small>{t('البديل:','Alternative:')} {s.stack.alternative}</small></dd>}</div>
+      {!!s.look?.length&&<div data-testid="planner-look"><dt>{t('اتجاه الشكل','Direction of the look')}</dt>{s.look.map((x,i)=><dd dir={dirOf(s)} key={i}>{colours(x)}</dd>)}
+        {s.idea&&<dd dir={dirOf(s)}><small>{t('فكرة تانية من المراجع، والمنفذ ياخد منها لو أقوى:','A second idea from the reviewer, used only where it is stronger:')} {colours(s.idea)}</small></dd>}</div>}
       {s.answers.length>0&&<div><dt>{t('إجاباتك','Your answers')}</dt>{s.answers.map((a,i)=><dd dir={dirOf(s)} key={i}>{a.question} <b>{a.answer}</b></dd>)}</div>}
       {!!s.later?.length&&<div><dt>{t('مؤجل لنسخة تانية','Left for a later version')}</dt><dd><ul>{s.later.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></dd></div>}
       {!!s.examples?.length&&<div data-testid="planner-examples"><dt>{t('مستوى الشغل المطلوب','The level to reach')}</dt>

@@ -12,6 +12,7 @@ import { findBrowser } from './camera.mjs'
 import { materialLimit,saveMaterial } from './material.mjs'
 import { chooseExamples,examples as shelf,limits as shelfLimits } from './examples.mjs'
 import { createPlanning, planLimit } from './plan-session.mjs'
+import { closed, makerOf, planned, records, routeOf } from './staffing.mjs'
 import { flat, unmarked, ownerTasks, requests, unsaid } from './plan-rules.mjs'
 import { clean as usable,clean as acceptable } from './artifacts.mjs'
 
@@ -85,12 +86,14 @@ export function offline({ brief, lang }) {
   ] }
 }
 
-function assign(row, input, staff, routes) {
+function assign({ maker, ...row }, input, staff, routes, material) {
   const person = staff.get(row.owner)
   const complex=/\b(?:rbac|oauth|authentication|migration[s]?|rollback|recovery|permissions?|authorization|idempotent)\b|صلاحيات|استرجاع|مصادقة/i.test(row.title+' '+row.acceptance)
   const route = input.strategy === 'custom' ? person.route :
     input.strategy === 'economy' ? (['routine','implementation'].includes(classify(row)) ? 'instinct' : 'claude-standard') :
     input.strategy === 'quality' ? 'claude-opus' :
+    // A smart plan names the maker of each task. The company's own limits come first.
+    input.ai ? routeOf(planned(maker,row,closed({ task:row,brief:input.brief,material }))) :
     ['software-architect','security-engineer'].includes(row.owner) ? 'claude-opus' :
     complex ? 'claude-standard' :
     ['qa-engineer','technical-writer'].includes(row.owner) ? 'google-fast' :
@@ -147,7 +150,8 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
   function rows(tasks,state,generated) {
     check(Array.isArray(tasks) && tasks.length > 0 && tasks.length <= 16)
     return tasks.map((t,i) => {
-      exact(t,generated ? columns : [...columns,'route','modelId'])
+      const { maker,...given } = t
+      exact(generated ? given : t,generated ? columns : [...columns,'route','modelId'])
       const { owner,after,route,modelId } = t
       check(state.staff.get(owner)?.active)
       check(Array.isArray(after) && new Set(after).size === after.length &&
@@ -155,7 +159,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       const row = { owner,after,title:clean(t.title),acceptance:clean(t.acceptance,criteriaLimit),reason:clean(t.reason) }
       if (generated) {
         check(roles.includes(owner))
-        return row
+        return { ...row,maker }
       }
       check(typeof route === 'string' && Object.hasOwn(state.routes,route))
       check(typeof modelId === 'string' && (!modelId || (clean(modelId,100) === modelId &&
@@ -165,11 +169,11 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     })
   }
 
-  function preview(plan,input,state) {
+  function preview(plan,input,state,material = false) {
     exact(plan,['questions','tasks'])
     check(Array.isArray(plan.questions) && plan.questions.length <= 6)
     const questions = plan.questions.map(q => clean(q))
-    const tasks = rows(plan.tasks,state,true).map(t => assign(t,input,state.staff,state.routes))
+    const tasks = rows(plan.tasks,state,true).map(t => assign(t,input,state.staff,state.routes,material))
     for (const t of tasks) if (t.modelId) clean(t.modelId,100)
     return { questions,tasks,revision:state.revision(tasks) }
   }
@@ -204,10 +208,10 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     const base = { ticket,phase,used,limit:planLimit,models:chosen,request:{ id,brief,lang,strategy,mode,ai:true,consent:true },
       summary,questions,answers,failure,problem:failure === 'format' ? s.problem : '',again:Boolean(resume) && used < planLimit,material:s.material.length }
     if (phase !== 'ready') return base
-    return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,later:s.plan.later,
+    return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,look:s.plan.look,idea:s.kept ? s.idea : '',later:s.plan.later,
       ...(s.workshop ? { examples:s.examples.filter(e => shelf().some(x => x.id === e.id)),chosen:(s.chosen ?? []).filter(id => shelf().some(e => e.id === id)) } : {}),
       requests:requests(s.plan.tasks,brief,s.workshop),owner:ownerTasks(s.plan.tasks,brief,s.workshop),
-      plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request)) }
+      plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request),!!s.material) }
   }
   function held(body,...keys) {
     exact(body,['ticket',...keys])
@@ -227,8 +231,10 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     exact(chosen,['plan','review'])
     const usable = models()
     check(usable.includes(chosen.plan) && usable.includes(chosen.review),409)
+    // Source material may hold private facts, so only Claude reads it.
+    check(!material || [chosen.plan,chosen.review].every(id => !id.includes(':')),400)
     check(!planning.busy(),409)
-    return reply.code(202).send(view(planning.begin({ ...input,material,...seen(workshop() && models().some(id => id === 'opus' || id === 'sonnet')) },{ ...chosen })))
+    return reply.code(202).send(view(planning.begin({ ...input,material,records:records(),...seen(workshop() && models().some(id => id === 'opus' || id === 'sonnet')) },{ ...chosen })))
   })
   app.post(place + '/answer',(req,reply) => {
     const s = held(req.body,'answers')
@@ -272,7 +278,8 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       saveMaterial(input.id,s?.material ?? '')
       // One that was deleted since the plan was made is left out.
       chooseExamples(input.id,(liked ?? []).filter(id => shelf().some(e => e.id === id)))
-      return approvedRows
+      // The mandate follows the choice that the owner saw. A shared bot is never one of them.
+      return s && input.strategy !== 'economy' ? approvedRows.map(row => ({ ...row,maker:makerOf(row) })) : approvedRows
     },s ? planning.decisions(s) : [])
     if (s) planning.drop()
     return reply.code(201).send(result)

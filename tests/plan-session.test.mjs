@@ -7,6 +7,7 @@ import {path} from '../scripts/common.mjs'
 
 const brief='A clinic page where patients book a visit'
 const input={id:'clinic',brief,lang:'en',strategy:'balanced',mode:'hybrid',ai:true,consent:true}
+const claude={plan:'opus',review:'sonnet'}
 const models={plan:'opus',review:'agy:gemini-4-hydrogen-medium'}
 const question={question:'Who books?',why:'It decides the screens',options:['Patients','Reception'],recommended:1}
 const task=(owner,title,after=[])=>({title,owner,acceptance:'Booking 10:00 twice shows a clear message',reason:'Fits one delivery',after})
@@ -25,7 +26,7 @@ async function office(t,replies){
   const handlers={},sent=[]
   const app={get:(url,fn)=>{handlers['GET '+url]=fn},post:(url,...args)=>{handlers[url]=args.at(-1)}}
   const check=(ok,status=400)=>{if(!ok)throw Error(String(status))}
-  registerPlanner(app,{check,sensitive:value=>value.includes('private-value'),models:()=>Object.values(models),
+  registerPlanner(app,{check,sensitive:value=>value.includes('private-value'),models:()=>[...Object.values(models),'sonnet'],
     text(value,n){check(typeof value==='string'&&value.trim()&&value.length<=n);return value.trim()},
     ask:async options=>{
       options.recheck()
@@ -64,7 +65,8 @@ test('one consent takes an idea through questions, a plan and an independent che
   assert.deepEqual([v.phase,v.review,v.used,v.open],['ready','approved',3,[]])
   assert.deepEqual(o.sent.map(x=>x.provider),['opus','opus',models.review])
   assert.ok(o.sent[1].prompt.includes('Reception only')&&o.sent[2].prompt.includes('Booking service'))
-  assert.equal(v.plan.tasks[0].modelId,'instinct')
+  // Code goes to the standard model. The brief names patients, so even the tester stays with Claude.
+  assert.deepEqual(v.plan.tasks.map(t=>t.modelId),['sonnet','sonnet','sonnet'])
   assert.equal(v.requests>=6,true)
   assert.equal(o.board().projects.length,0)
   await assert.rejects(o.commit(v,{session:undefined}),/412/)
@@ -227,7 +229,10 @@ test('source material reaches every planning step and stays off the board',async
   const material='خبرة 4 سنين\r\nLeads "releases" for clinics'
   for(const wrong of ['x'.repeat(20001),'password: hunter2',7])await assert.rejects(o.start({material:wrong}),/400/)
   assert.equal(o.sent.length,0)
-  await o.start({material})
+  // Only Claude reads it, whatever the consent names.
+  await assert.rejects(o.start({material}),/400/)
+  assert.equal(o.sent.length,0)
+  await o.start({material,models:claude})
   const v=await o.settled()
   assert.equal(v.phase,'ready')
   assert.equal(o.sent.length,3)
@@ -241,7 +246,7 @@ test('source material reaches every planning step and stays off the board',async
   assert.ok(!JSON.stringify(o.board()).includes('Leads'))
   // Another project that took the name first keeps its own text.
   o.replies.push('{"summary":"x","questions":[]}',plan(),approve)
-  await o.start({id:'second',material:'Other text'})
+  await o.start({id:'second',material:'Other text',models:claude})
   const late=await o.settled()
   const {reviseTasks}=await import(pathToFileURL(join(o.root,'scripts/workflow.mjs')).href)
   reviseTasks(data=>data.projects.push({id:'second',brief:'Taken'}))

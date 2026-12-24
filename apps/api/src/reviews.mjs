@@ -97,13 +97,13 @@ export function reviewState(task,entry,tag,scope){
   return {required,signature,votes,pending,changes:votes.some(v=>v.verdict==='changes')}
 }
 
-export function materials(id,entry,sensitive){
+export function materials(id,entry,sensitive,shown=file=>file.content){
   return entry.files.map((file,i)=>{
     // A supplied font is large and has nothing to review.
     if(isFont(file.path))return file.path
     const text=readOutput(id,entry,i)
     ensure(clean(text,sensitive),'unsafe')
-    return file.path+'\n'+text
+    return file.path+'\n'+shown({path:file.path,content:text})
   }).join('\n\n')
 }
 
@@ -137,6 +137,8 @@ export function reviewPrompt(row,task,entry,body,parents,votes,testing=false,che
     'Revise the entire delivery in response to the findings. Resolve actual conflicts and omit obsolete approval checklists. Preserve filenames. Stay under 5200 characters. Return JSON only {"summary":"one sentence under 240 characters","files":[{"path":"example.md","content":"full revised text"}]}. Include every file. For a single Markdown file you may return Markdown starting with # instead.':
     'Perform an independent technical review for your role. Compare the whole delivery against acceptance and available parent decisions. Flag missing evidence, inconsistent permissions, status codes, KPIs and rollback gaps. Do not request rework solely because a separate human test is pending. Reply in plain text. First line exactly APPROVE or CHANGES_REQUESTED. Second line a specific reason with file evidence and next step in under '+(row.look&&eye?900:400)+' characters, written in the language of the task title. No intro, bullets or code fences.'
   const guard=row.strict&&!row.fix?' The orchestrator may accept this without the owner reading it. Request changes when '+(testing?'':'an acceptance criterion has no evidence, or when ')+'the delivery adds scope, access, payments, private data or a technology choice that the task does not mention.':''
+  // Remarks beside an approval were dropped, so a real fault gets a mark of its own.
+  const marks=row.strict&&!row.fix&&!testing?' After that line, write each real fault that you found on its own line that starts with DEFECT: and says where it is and what goes wrong for the person who uses it. Do this also when you approve. The Office sends the work back for every such line, so keep wishes, taste and checks that need running code out of them. ':''
   const extra=row.fix&&contract(task)?' If needed, one optional additional file docs/openapi.yaml is allowed.':''
   const grow=row.grow?' You may add up to two missing files that the ci finding needs, with their relative paths. This overrides any rule against additions.':''
   const defects=!testing?'':row.fix?' '+defectRule+'Check the current files again and drop defects that are fixed. When a finding describes a problem in the tested code, keep it in "defects".':
@@ -145,9 +147,9 @@ export function reviewPrompt(row,task,entry,body,parents,votes,testing=false,che
   const proof=!checks?'':row.fix?' '+checks+'Return the complete list again, corrected for the current files.':
     ' Recorded browser checks: '+JSON.stringify(entry.checks??[])+'. The build runs exactly these on the page. Request changes when a criterion with a definite result has no check, or when an expected text contradicts the criteria.'
   const look=row.fix||!row.look?'':eye?row.look==='seen'?lookRule:noPictures:' The look of the page is judged by a colleague. Judge correctness, states, accessibility and code.'
-  const core=common+policy+scope+instructions+look+guard+extra+grow+defects+proof+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,['tester','ci','owner'].includes(v.role)?2600:550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
+  const core=common+policy+scope+instructions+look+guard+marks+extra+grow+defects+proof+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,v.defects?4000:['tester','ci','owner'].includes(v.role)?2600:550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
   const prompt=core+parents.join('\n')
-  ensure(prompt.length<=48000,'limit')
+  ensure(prompt.length<=(row.room??48000),'limit')
   return prompt
 
 }
@@ -180,8 +182,9 @@ export function verdict(raw,sensitive){
   ensure(typeof value==='string'&&decision.test(value.trim()),'review-format')
   ensure(typeof finding==='string'&&finding.trim(),'review-missing')
   ensure(clean(finding,sensitive),'unsafe')
-  ensure(finding.trim().length<=2000,'review-length')
+  ensure(finding.trim().length<=4000,'review-length')
   ensure(!finding.split(/\r?\n/).some(line=>decision.test(label(line)))&&
     !/"verdict"\s*:|^verdict\s*:/im.test(finding),'review-ambiguous')
-  return {verdict:/approve/i.test(value)?'approve':'changes',finding:finding.trim()}
+  const defects=finding.split(/\r?\n/).filter(line=>/^[\s*•-]*DEFECT\s*:\s*\S/i.test(line)&&!/DEFECT\s*:\W*(?:none|no defects?|لا يوجد|مفيش)\W*$/iu.test(line)).length
+  return {verdict:/approve/i.test(value)?'approve':'changes',finding:finding.trim(),...(defects?{defects}:{})}
 }

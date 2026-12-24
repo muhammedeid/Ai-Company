@@ -32,7 +32,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
   const [working,work]=useState(false)
   const [session,follow]=useState<PlanSession>()
   const [list,offer]=useState<string[]>([])
-  const [models,choose]=useState<PlanModels>({plan:'',review:''})
+  const [picked,choose]=useState<PlanModels>({plan:'',review:''})
   const [edited,edit]=useState(false)
   const stopped=useRef('')
   const heading=useRef<HTMLHeadingElement>(null)
@@ -69,6 +69,9 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     auto:t('التوزيع وعدد المهام ثابتين. تقدر تعدّل التفاصيل.','Assignments and task count are fixed. Details stay editable.')
   }
   const [material,supply]=useState('')
+  // Only Claude reads source material, so the other models leave the choice while there is any.
+  const offered=material.trim()?list.filter(m=>!m.includes(':')):list
+  const models=offered.includes(picked.plan)&&offered.includes(picked.review)?picked:suggestModels(offered)
   const [liked,like]=useState<string[]>([])
   const [refused,refuse]=useState(false)
   const extra=material.trim()?' والمواد':''
@@ -281,14 +284,15 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
               <span><b>{t('تقسيم سريع من غير AI','Quick split without AI')}</b><small>{t('بيدوّر على كلمات في الوصف بس. بداية بسيطة محتاجة تعديل منك، ومفيش حاجة بتتبعت.','Only looks for words in the brief. A rough start that you adjust. Nothing is sent.')}</small></span></label>
           </fieldset>
           {smart&&<div className="plan-note">
-            <PlanModelsForm t={t} list={list} value={models} limit={session?.limit??6} change={value=>{choose(value);change({})}}/>
+            {!!material.trim()&&<small data-testid="planner-material-claude">{offered.length?t('مواد المشروع بيقراها Claude بس، فالتخطيط والمراجعة هنا عليه.','Only Claude reads source material, so it plans and checks here.'):t('مواد المشروع بيقراها Claude بس، وهو مش متصل. وصّله من الإعدادات أو شيل المواد.','Only Claude reads source material, and it is not connected. Connect it in Settings or remove the material.')}</small>}
+            <PlanModelsForm t={t} list={offered} value={models} limit={session?.limit??6} change={value=>{choose(value);change({})}}/>
             <label><input type="checkbox" data-testid="planner-consent" checked={draft.consent} onChange={e=>change({consent:e.target.checked})}/>
               <span>{models.plan===models.review?
                 t('موافق أبعت الوصف'+extra+' وأسماء شغل عاجبني'+' وإجاباتي لـ'+modelName(models.plan,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+', the names and notes of work I like, and my answers to '+modelName(models.plan,t)+' through my account, within this limit.'):
                 t('موافق أبعت الوصف'+extra+' وأسماء شغل عاجبني'+' وإجاباتي لـ'+modelName(models.plan,t)+' و'+modelName(models.review,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+', the names and notes of work I like, and my answers to '+modelName(models.plan,t)+' and '+modelName(models.review,t)+' through my account, within this limit.')}</span></label>
           </div>}
           {alert}
-          <button className="primary" data-testid="planner-preview" disabled={!draft.id||!draft.brief.trim()||smart&&!draft.consent}>
+          <button className="primary" data-testid="planner-preview" disabled={!draft.id||!draft.brief.trim()||smart&&(!draft.consent||!offered.length)}>
             {working?t('جاري إعداد الخطة…','Preparing plan…'):smart?t('ابدأ التخطيط','Start planning'):t('معاينة الخطة','Preview plan')}</button>
           <button type="button" className="plan-template" data-testid="new-project" onClick={template}>{t('أو ابدأ من قالب ثابت','Or start from a fixed template')}</button>
         </article>:<>
@@ -395,7 +399,7 @@ function TaskEditor({task,index,t,tasks,directory,locked,defaults,compact,edit,r
   const [reading]=useState(compact&&!!task.title)
   return <article className="plan-form" data-testid={'planner-task-'+index}>
     {reading?<details className="plan-task"><summary><span><b><bdi>{index+1}</bdi>. <bdi>{task.title}</bdi></b>
-      <small>{owner?<bdi>{owner.name} · {owner.id}</bdi>:t('من غير موظف','No employee')}{task.after.length>0&&<> · {t('بعد مهمة','After task')} {task.after.map(n=>n+1).join(t('، ',', '))}</>}</small>
-      <span>{task.acceptance}</span></span><em>{t('تعديل','Edit')}</em></summary>{form}</details>:form}
+      <small>{owner?<bdi>{owner.name} · {owner.id}</bdi>:t('من غير موظف','No employee')} · <bdi data-testid={'planner-maker-'+index}>{task.route.startsWith('google-')?'Antigravity':modelName(task.modelId||models[task.route]||'',t)}</bdi>{task.after.length>0&&<> · {t('بعد مهمة','After task')} {task.after.map(n=>n+1).join(t('، ',', '))}</>}</small>
+      <span>{task.acceptance}</span>{task.reason&&<small>{t('ليه:','Why:')} {task.reason}</small>}</span><em>{t('تعديل','Edit')}</em></summary>{form}</details>:form}
   </article>
 }

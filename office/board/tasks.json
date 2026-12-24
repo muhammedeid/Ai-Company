@@ -848,6 +848,32 @@
       "after": [],
       "status": "done",
       "result": "Files of a cut first session are finished in the next round and reviewers are warned if not. Cut letters and disk-blocked module scripts are reported; rules ask for classic scripts. 473 tests pass, independent review approved."
+    },
+    {
+      "id": "T052",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Choose the maker of each task by job, difficulty and a real provider record",
+      "after": [],
+      "status": "done",
+      "result": "Plan, job, permissions and a 30-day record choose the maker; private mandate work stays on Claude. 485 tests pass, independent review APPROVE, rehearsal with stand-ins only. Better quality not proven."
+    },
+    {
+      "id": "T053",
+      "project": "company",
+      "owner": "code-reviewer",
+      "title": "Return approved work when a reviewer names a real defect",
+      "after": [],
+      "status": "done",
+      "result": "An approval with a DEFECT line returns the work while corrections remain, then the owner decides. 485 tests pass, independent review APPROVE."
+    },
+    {
+      "id": "T054",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Run independent tasks of one mandate together",
+      "after": [],
+      "status": "todo"
     }
   ]
 }

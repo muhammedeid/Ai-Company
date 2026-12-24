@@ -35,9 +35,10 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
       settle(s,'checking',{problem:'',notes:inspect(s.plan,s.brief,s.lang,s.workshop)})
     },
     checking(s,raw){
-      const {verdict,findings}=parse(readVerdict,raw)
+      const {verdict,findings,idea}=parse(readVerdict,raw)
+      s.idea=s.plan.look?.length?idea:''
       // A remark next to an approval is shown to the owner but does not reopen the plan.
-      if(verdict==='approve'&&!s.notes.length)return settle(s,'ready',{review:'approved',verdict,findings,open:[]})
+      if(verdict==='approve'&&!s.notes.length)return settle(s,'ready',{review:'approved',verdict,findings,open:[],kept:true})
       settle(s,'improving',{verdict,findings})
     },
     improving(s,raw){

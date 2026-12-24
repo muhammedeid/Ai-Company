@@ -616,7 +616,7 @@ test('review decisions accept explicit labels and legacy JSON but reject ambiguo
   assert.throws(()=>parse('APPROVE'),/review-missing/)
   assert.throws(()=>parse('APPROVE\nDetails\nCHANGES_REQUESTED'),/review-ambiguous/)
   assert.throws(()=>parse('{"verdict":"changes","verdict":"approve","finding":"ok"}'),/review-ambiguous/)
-  assert.throws(()=>parse('APPROVE\n'+ 'x'.repeat(2001)),/review-length/)
+  assert.throws(()=>parse('APPROVE\n'+ 'x'.repeat(4001)),/review-length/)
   assert.throws(()=>parse('APPROVE\npassword = example'),/unsafe/)
 })
 

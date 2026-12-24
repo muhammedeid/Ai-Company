@@ -25,7 +25,7 @@ const agreed=title=>/\b(contract|openapi)\b|(?:^|\s)عقد(?=\s|$)/i.test(title)
   !/\b(choose|choice|select\w*|pick|compare|comparison|evaluate|stack|framework|technology|vendor)\b|اختيار|اختار|اختر|مقارنة|تقني|إطار/i.test(title)
 
 // Code that signs people in, limits what they may do, or holds personal or money records.
-const guarded=/\b(auth\w*|log ?in|log-in|sign[- ]?(in|up|on)|register|registration|sessions?|access control|roles?|admin(istrator)?|user accounts?|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])(?:و|ب|ل)?(?:ال|لل)?(?:تسجيل (?:ال)?دخول|لوج ?ين|صلاحي(?:ة|ه|ات)|حسابات المستخدمين|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?!\p{L})/iu
+export const guarded=/\b(auth\w*|log ?in|log-in|sign[- ]?(in|up|on)|register|registration|sessions?|access control|roles?|admin(istrator)?|user accounts?|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])(?:و|ب|ل)?(?:ال|لل)?(?:تسجيل (?:ال)?دخول|لوج ?ين|صلاحي(?:ة|ه|ات)|حسابات المستخدمين|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?!\p{L})/iu
 
 // Decisions that stay with the owner whatever the reviewers say.
 export function reserved(task,brief){
@@ -159,7 +159,9 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     // Without an approved direction nobody has shown the owner how it looks. A passing build cannot answer that.
     const unseen=item.workshop&&coder(t)&&item.files.some(name=>/\.html?$/i.test(name))&&![...ancestors(t,tasks)].some(id=>taste(tasks.find(x=>x.id===id)))
     const kind=(workshop&&item.workshop&&taste(t)?'design':'')||reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length?'evidence':
-      sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?unseen?'look':'':'code')
+      sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?unseen?'look':
+        // Reviewers approved the last allowed version and still named a fault. It is shown, never dropped.
+        item.votes.some(v=>v.defects)?'remarks':'':'code')
     const open=sources.length&&!known[item.folder]?item.defects??[]:[]
     if(open.length){
       const fixes=assign(open,sources)
@@ -174,12 +176,12 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     // A build costs no AI request, so it runs before the paid tests of the same code.
     if(kind==='code'&&mode==='auto'&&buildable&&coder(t)&&!refused[item.folder]&&t.after.every(id=>done.has(id))){send(t,item,ask,move);continue}
     // Reviewed work that only lacks a build can feed the next task. Owner choices cannot.
-    if(['','code','look'].includes(kind))usable.add(t.id)
+    if(['','code','look','remarks'].includes(kind))usable.add(t.id)
     ready.push({t,kind,ask,move})
   }
   // Finished code waits for the tests that cover it, unless those tests are stopped themselves.
   const before=new Map(tasks.map(t=>[t.id,ancestors(t,tasks)]))
-  const waits=({t,kind})=>developer(t)&&['','code','look'].includes(kind)
+  const waits=({t,kind})=>developer(t)&&['','code','look','remarks'].includes(kind)
   const settle=({t,kind,ask,move})=>{
     const item=byId.get(t.id),open=checkable(item)&&coder(t)&&['code','sensitive'].includes(kind)&&item.ci!=='passed'
     // Sensitive code is uploaded only after the owner approves that revision.
@@ -220,7 +222,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   function scopeOf(id,added){
     const {data,tasks}=project(id)
     const {brief,repo,archived,decisions}=data.projects.find(p=>p.id===id)??{}
-    return tag([id,brief,repo??'',archived===true,tasks.filter(t=>t.id!==added).map(t=>[t.id,t.title,t.owner,t.after,t.acceptance??'']),...(decisions?[decisions]:[])])
+    return tag([id,brief,repo??'',archived===true,tasks.filter(t=>t.id!==added).map(t=>[t.id,t.title,t.owner,t.after,t.acceptance??'',...(t.maker?[t.maker]:[])]),...(decisions?[decisions]:[])])
   }
   const running=(record,id)=>record?.state==='active'&&live.has(id)&&record.expires>now()
   const strict=id=>live.has(id)&&running(load(id),id)
@@ -483,9 +485,9 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
       const cap=Math.min(16,left)
       const options=['revise','review'].includes(move.action)?
-        {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:''}}:
+        {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:'',opus:record.opus===true}}:
         {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
-          antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper,workshop:record.workshop===true}}
+          antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper,google:antigravity?google:'',opus:record.opus===true,workshop:record.workshop===true}}
       count(move.key)
       const {queue,blocked}=host.plan(id,options)
       if(!queue.length){
@@ -496,11 +498,11 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         later(id)
         return
       }
-      const first=queue[0]
+      const first=queue[0],judges=queue.filter(q=>q.review&&!q.fix)
       note(id,{kind:move.action,task:move.task,owner:first.owner,provider:first.provider,
-        ...(first.policy?{reason:first.policy.rule}:{}),...(move.from?{from:move.from}:{}),
+        ...(first.policy||first.why?{reason:first.why??first.policy.why??first.policy.rule}:{}),...(move.from?{from:move.from}:{}),
         ...(first.approach?{detail:'approach'}:{}),
-        ...(move.action==='review'?{by:queue.map(q=>({role:q.owner,provider:q.provider}))}:{})})
+        ...(judges.length?{by:judges.map(q=>({role:q.owner,provider:q.provider}))}:{})})
       host.launch(id,queue,{mandate:true,left:()=>{const {limit,used}=load(id);return limit-used},spend(){
         // Every request checks the approval again. One run can hold several requests.
         save(id,data=>{

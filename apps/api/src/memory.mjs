@@ -39,6 +39,8 @@ export function recall(rows,task,role,sensitive=()=>false,asOf=day()){
   const restricted=lines.filter(line=>records.some(row=>row.scope!=='project'&&row.summary===line))
   return {summary:result.summary,omitted:result.omitted,restricted}
 }
+// The project's own notes, without the fixed line above them.
+export const noted=memory=>memory?.summary.split('\n').slice(1)??[]
 export function outputGuard(memory,sensitive){
   const normalize=text=>text.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim()
   const restricted=memory?.restricted.map(normalize)??[]

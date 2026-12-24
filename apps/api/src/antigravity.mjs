@@ -57,6 +57,8 @@ function trusted(file){
   pinned??=key
   return pinned===key
 }
+// Google reads whole deliveries as text, because it cannot open a folder.
+export const wideText=160000
 export function agyProvider(){
   return agyHold() ? null : configuredAgy()
 }
@@ -133,15 +135,17 @@ export async function checkAgy(){
 export async function completeAgy({provider,prompt,consent,recheck=()=>{},artifactContext=false},execute=run){
   const file=findAgy()
   if(!file||!provider||provider!==agyProvider()||consent!==true||typeof prompt!=='string'||
-     !prompt.trim()||prompt.includes('\0')||prompt.length>(artifactContext?48000:8000))throw Error('Antigravity request unavailable')
+     !prompt.trim()||prompt.includes('\0')||prompt.length>(artifactContext?wideText:8000))throw Error('Antigravity request unavailable')
+  // A long delivery takes longer to read.
+  const seconds=prompt.length>48000?240:85
   return isolated(async opts=>{
     await execute(file,['login','--status'],opts,'')
     if(file!==findAgy()||provider!==agyProvider())throw Error('Antigravity changed')
     recheck()
     const settings={toolPermission:'strict',permissions:{deny:['command(*)','read_file(*)','write_file(*)','read_url(*)','execute_url(*)','mcp(*)']}}
     const args=['--model',provider.slice(4),'--mode','plan','--sandbox','--disable-slash-commands',
-      '--settings',JSON.stringify(settings),'--input-format','stream-json','--output-format','stream-json','--print-timeout','85s']
-    const raw=await execute(file,args,{...opts,timeout:95000,maxBuffer:1048576},
+      '--settings',JSON.stringify(settings),'--input-format','stream-json','--output-format','stream-json','--print-timeout',seconds+'s']
+    const raw=await execute(file,args,{...opts,timeout:(seconds+10)*1000,maxBuffer:1048576},
       JSON.stringify({event:'user',message:{content:prompt}})+'\n')
     const events=raw.trim().split(/\r?\n/).map(line=>JSON.parse(line))
     const results=events.filter(e=>e.event==='result')

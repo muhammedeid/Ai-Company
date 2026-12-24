@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
+import child from 'node:child_process'
+import {syncBuiltinESMExports} from 'node:module'
 import {cpSync,existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs'
 import {dirname,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -20,7 +22,7 @@ async function fixture(t,rows,{shots=()=>[],browser='/browser',brief='Studio por
   for(const file of ['apps/api/src','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills','office/fonts'])
     cpSync(path(file),join(root,file),{recursive:true})
   mkdirSync(join(root,'office/board'))
-  const tasks=rows.map(([owner,after,title],i)=>({id:'T00'+(i+1),project:'studio',owner,title,status:'todo',after,route:'claude-standard',modelId:'sonnet',acceptance:'Shows the work',rationale:'Testing'}))
+  const tasks=rows.map(([owner,after,title,maker],i)=>({id:'T00'+(i+1),project:'studio',owner,title,...(maker?{maker}:{}),status:'todo',after,route:'claude-standard',modelId:'sonnet',acceptance:'Shows the work',rationale:'Testing'}))
   writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[{id:'studio',brief}],tasks}))
   if(material){mkdirSync(join(root,'projects/studio/material'),{recursive:true});writeFileSync(join(root,'projects/studio/material/source.md'),material)}
   const load=file=>import(pathToFileURL(join(root,file)).href),flow=await load('scripts/workflow.mjs')
@@ -171,13 +173,53 @@ test('the Office sends its own findings back, and a rejected look is corrected i
   assert.match(calls[1].input,/40px wider than the screen/)
   const fix=calls.find(c=>c.input.includes('The opening is empty'))
   assert.equal(fix.role,'frontend-developer')
-  assert.equal(fix.model,'opus')
+  // Sonnet builds and corrects its own page. Opus judges both.
+  assert.equal(fix.model,'sonnet')
+  assert.deepEqual([...new Set(calls.filter(c=>c.tools==='Read,Glob,Grep').map(c=>c.model))],['opus'])
   assert.ok(['index.html','css/site.css','pictures/1-desktop-1.jpg'].every(f=>fix.seen.includes(f)))
   assert.equal(looks,2)
   // The first round hears about small points and may improve the page. A correction ends when it is solved.
   assert.match(calls[1].input,/has no a favicon[\s\S]*demanding art director/)
   assert.match(fix.input,/a small correction is not a redesign/)
   assert.equal(calls.indexOf(fix)+1,calls.findIndex((c,i)=>i>calls.indexOf(fix)&&c.tools==='Read,Glob,Grep'))
+})
+
+test('the plan gives a hard part to Opus, and Sonnet builds the rest',async t=>{
+  const {calls,start,rest}=await fixture(t,[['backend-developer',[],'Booking engine','opus'],['frontend-developer',[],'Booking page','google']])
+  await start()
+  const state=await rest()
+  assert.deepEqual(state.mandate.log.filter(e=>e.kind==='draft').map(e=>[e.task,e.provider,e.reason]),[['T001','opus','plan'],['T002','sonnet','private']])
+  assert.deepEqual(state.items.map(e=>e.votes.find(v=>v.role==='code-reviewer').provider),['sonnet','opus'])
+  assert.ok(calls.length)
+})
+
+for(const material of ['','# CV\n\nPrivate facts'])test('Google writes the guide from workshop files as text'+(material?', but never for a project with source material':''),async t=>{
+  const {root,calls,behavior,start,rest,act,until}=await fixture(t,[['frontend-developer',[],'Lunch page'],['technical-writer',['T001'],'Guide']],{brief:'Team lunch page',material})
+  const exe=join(root,'agy'),sent=[]
+  writeFileSync(exe,'mock')
+  Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
+  delete process.env.AI_COMPANY_AGY_HOLD
+  t.mock.method(child,'execFile',(file,args,opts,cb)=>({stdin:{on(){},end(input){
+    if(args[0]==='login')return cb(null,'')
+    sent.push(JSON.parse(input).message.content)
+    cb(null,[{event:'init',init:{permission_mode:'strict'}},{event:'step_update',step_update:{step_type:'agent_response'}},
+      {event:'result',result:{status:'SUCCESS',num_turns:1,response:'# Guide\n\nOpen the page.'}}].map(r=>JSON.stringify(r)).join('\n'))
+  }}}))
+  syncBuiltinESMExports()
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  // Longer than an ordinary request may be.
+  behavior.make=()=>({'index.html':'<h1 id="title">Lunch</h1><p>'+'Menu '.repeat(11000)+'</p>','site.css':'h1{color:red}'+' '.repeat(90000)})
+  behavior.read=({input})=>input.includes('First line exactly APPROVE')?'APPROVE\nLooks right':'# Guide\n\nOpen the page.'
+  await start({antigravity:true})
+  const page=(await rest()).items[0]
+  assert.equal((await act({action:'accept',task:'T001',folder:page.folder})).statusCode,200)
+  const state=await until(s=>s.mandate.state==='finished'),guide=state.items.find(e=>e.id==='T002')
+  assert.equal(guide.provider,material?'sonnet':'agy:Test Model')
+  assert.equal(sent.length,material?0:1)
+  // Claude checks it in the folder.
+  assert.deepEqual([calls.at(-1).tools,calls.at(-1).role],['Read,Glob,Grep','code-reviewer'])
+  if(material)return
+  assert.ok(sent[0].length>48000&&sent[0].includes('Menu Menu')&&sent[0].includes('Not included: site.css'))
 })
 
 test('a correction that breaks the page is told only about that',async t=>{

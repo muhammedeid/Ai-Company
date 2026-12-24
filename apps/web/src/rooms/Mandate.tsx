@@ -3,6 +3,7 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {PagePreview} from './PagePreview'
 import {Pictures,type Picture} from './Pictures'
+import {whys} from '../RouteReason'
 import './mandate.css'
 
 type Vote={role:string;provider?:string;verdict:string;finding:string}
@@ -15,7 +16,7 @@ type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];
 type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
   send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;step?:{round:number;act:string}}
 
-const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven']
+const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven','remarks']
 const coders=['frontend-developer','backend-developer','mobile-developer']
 const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?id.slice(6):id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
@@ -51,6 +52,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     unlisted:[t('تقرير اختبار من غير قايمة عيوب','A test report without a defect list'),t('المنسق مش عارف فيه عيوب ولا لأ. اقراه قبل ما تعتمده.','The orchestrator cannot tell whether it found defects. Read it before you accept.')],
     defects:[t('الاختبار لقى عيوب لسه مفتوحة','Testing found defects that are still open'),t('المشروع مش هيخلص قبل ما تتصلح أو تقبلها زي ما هي.','The project cannot finish until they are fixed or you accept them as they are.')],
     unproven:[t('اختبارات القبول ما اتشغلتش على النسخة دي','The acceptance tests did not run on this revision'),t('البناء فتح الصفحة بس. جرّبها بنفسك أو اطلب تعديل.','The build only opened the page. Try it yourself or ask for a change.')],
+    remarks:[t('المراجعين وافقوا وسابوا عيوب','Reviewers approved it and still named faults'),t('التصليحات المسموحة خلصت. اقرا سطور DEFECT تحت، واقبلها كده أو اطلب تعديل.','The allowed corrections are used. Read the DEFECT lines below, then accept it as it is or ask for a change.')],
     evidence:[t('مفيش مراجعة مسجلة','No recorded review'),t('اقرا الملفات قبل ما تعتمد.','Read the files before you accept.')],
     publish:[t('الكود لسه ما اترفعش على GitHub','The code is not on GitHub yet'),''],
     sql:[t('محتاجة اختبار قاعدة بيانات','Needs a database check'),t('القبول مقفول لحد ما الاختبار ينجح.','Accepting stays locked until the check passes.')],
@@ -102,14 +104,15 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     const who=e.owner?name(e.owner):''
     const ai=vendor(e.provider)
     const by=(e.by??[]).map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')
+    const chosen=e.reason&&whys(t)[e.reason]?t(' لأن ',' because ')+whys(t)[e.reason]:''
     const because=e.reason?failed[e.reason]??unreadable:''
     return ({
       start:t('وافقت على التفويض بحد ','You approved the mandate, up to ')+e.detail+t(' طلب',' requests'),
       resume:t('التفويض كمّل','The mandate continued'),extend:t('زوّدت الطلبات ','You added requests: ')+e.detail,
-      draft:t('كلّف ','Assigned ')+who+(ai?t(' عن طريق ',' through ')+ai:t(' بالرد المحفوظ',' using the saved reply')),
-      retry:t('إعادة محاولة مع ','Tried again with ')+who+(ai?' · '+ai:''),
-      review:t('طلب مراجعة من ','Asked for a review by ')+by,
-      revise:t('رجّعها لـ ','Sent back to ')+who+' · '+(e.from??[]).map(name).join('، ')+(e.detail==='approach'?t(' · وطلب طريقة مختلفة',' · and asked for a different approach'):''),
+      draft:t('كلّف ','Assigned ')+who+(ai?t(' عن طريق ',' through ')+ai:t(' بالرد المحفوظ',' using the saved reply'))+chosen,
+      retry:t('إعادة محاولة مع ','Tried again with ')+who+(ai?' · '+ai:'')+chosen,
+      review:t('طلب مراجعة من ','Asked for a review by ')+by+(chosen?t('. ','. ')+whys(t)[e.reason!]:''),
+      revise:t('رجّعها لـ ','Sent back to ')+who+(ai?' ('+ai+')':'')+' · '+(e.from??[]).map(name).join('، ')+(e.detail==='approach'?t(' · وطلب طريقة مختلفة',' · and asked for a different approach'):''),
       accept:t('اعتمدها بعد موافقة ','Accepted it after approval by ')+by+(e.detail==='build'?t(' وبناء ناجح',' and a passing build'):''),
       return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
@@ -193,8 +196,8 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       <label className="worker-choice"><input type="checkbox" data-testid="mandate-workshop" checked={able&&bench} disabled={!able} onChange={e=>arrange(e.target.checked)}/>{t('ورشة: المصمم والمبرمجين يكتبوا ملفات حقيقية ويشوفوا صور الصفحة ويحسّنوها. جودة أعلى واستهلاك أكبر من اشتراكك.','Workshop: the designer and developers write real files, see pictures of the page and improve it. Better quality, and it uses more of your plan.')}</label>
       {able?bench&&<small>{t('Claude بيكتب جوه فولدر المهمة في المشروع بس، من غير أوامر ولا إنترنت. المكتب بيتأكد من ده على جهازك قبل ما يبدأ. لو المشروع ليه مواد، Claude هيقراها، ولو اخترت شغل عاجبك، هيشوف صوره. كل شغل المشروع ومراجعاته هيبقى عنده.','Claude writes only inside the task folder of this project, with no commands and no internet. The Office checks this on your computer before it starts. If the project has source material, Claude reads it and does all the work and reviews of this project. It also sees the pictures of any work you like that the project uses.')}</small>:
         <small role="alert" data-testid="mandate-workshop-off">{value.offer.workshop==='program'?t('برنامج Claude Code على جهازك ما نجحش في اختبار إنه يفضل جوه الفولدر، فالورشة مقفولة. حدّثه وافتح المكتب تاني.','Claude Code on this computer did not pass the check that it stays inside its folder, so the workshop is off. Update it, then restart the Office.'):t('الورشة محتاجة Chrome أو Edge على الجهاز عشان تصوّر الصفحات.','The workshop needs Chrome or Edge on this computer to photograph pages.')}</small>}
-      <label className="worker-choice"><input type="checkbox" data-testid="mandate-google" checked={antigravity} onChange={e=>google(e.target.checked)}/>{t('استخدم Antigravity مع Claude لو متوصل، عشان المراجع يبقى من شركة تانية.','Use Antigravity with Claude when connected, so the reviewer comes from another provider.')}</label>
-      <label className="worker-choice"><input type="checkbox" data-testid="mandate-opus" checked={opus} onChange={e=>strong(e.target.checked)}/>{t('استخدم Opus للتصميم والبرمجة في الورشة، وللقرارات المعمارية والأمنية. بيستهلك أكتر من اشتراكك.','Use Opus for design and code in the workshop, and for architecture and security. It uses more of your plan.')}</label>
+      <label className="worker-choice"><input type="checkbox" data-testid="mandate-google" checked={antigravity} onChange={e=>google(e.target.checked)}/>{t('استخدم Antigravity مع Claude لو متوصل: بيكتب المستندات وخطوات الاختبار وبيراجع. الشغل اللي فيه بيانات خاصة أو دخول أو دفع بيفضل مع Claude بس.','Use Antigravity with Claude when connected. It writes documents and test steps, and reviews. Work with private data, sign-in or payments stays with Claude.')}</label>
+      <label className="worker-choice"><input type="checkbox" data-testid="mandate-opus" checked={opus} onChange={e=>strong(e.target.checked)}/>{t('استخدم Opus للتصميم والقرارات والجزء الصعب، ولمراجعة شغل Sonnet، ولو التصليح ما نفعش. باقي التنفيذ مع Sonnet. بيستهلك أكتر من اشتراكك.','Use Opus for design, decisions and the hard part, to review the work of Sonnet, and when a correction fails. Sonnet builds the rest. It uses more of your plan.')}</label>
       {value.offer.local.length>0&&<label>{t('مين يكتب المستندات والاختبارات العادية','Who writes ordinary documents and tests')}<select data-testid="mandate-local" value={own} onChange={e=>helper(e.target.value)}>
         <option value="">{t('المزوّدين المتصلين','The connected providers')}</option>{value.offer.local.map(id=><option key={id} value={id}>{id.slice(6)}{value.offer.cloud.includes(id)?t(' (على سيرفرات برا جهازك)',' (runs outside this computer)'):''}</option>)}</select></label>}
       {hub.mode==='off'?<p>{t('الكود هيتراجع بالقراءة بس. عشان يتبني ويتجرّب تلقائي، اربط GitHub من الإعدادات الأول.','Code is only read by reviewers. To build and test it automatically, connect GitHub in Settings first.')}</p>:uploadFields}
@@ -234,9 +237,9 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
           <strong><bdi>{title(ask.task)}</bdi></strong>
           <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??(item?.ci==='failed'?t('البناء فشل: ','The build failed: ')+(builds[ask.detail]??ask.detail):unreadable)})</>}{ask.kind==='publish'&&(ask.detail?refused[ask.detail]??refused.github:t('وافق على رفع النسخة دي عشان تتبني.','Approve this upload to build it.'))}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
           {votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)}
-          {settled&&!['code','unproven'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
+          {settled&&!['code','unproven','remarks'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
           {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{text}</li>)}</ol>}
-          {['design','look','code','publish','stuck','unproven','sensitive'].includes(ask.kind)&&<>{effort(item)}{seen(item)}</>}
+          {['design','look','code','publish','stuck','unproven','remarks','sensitive'].includes(ask.kind)&&<>{effort(item)}{seen(item)}</>}
           {item&&!!item.notes?.length&&<ul className="mandate-defects" data-testid={'notes-'+ask.task}>{item.notes.map((text,i)=><li key={i} dir="auto"><bdi>{text}</bdi></li>)}</ul>}
           {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish||ask.retest)&&build(item)}
           {ask.unrun&&ask.kind!=='unproven'&&<p>{t('اختبارات القبول دي ما اتشغلتش على النسخة دي.','These acceptance tests did not run on this revision.')}</p>}
@@ -248,14 +251,14 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
             {(ask.publish||ask.kind==='publish')&&<button className={ask.kind==='publish'?'primary':undefined} disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{ask.detail?t('جرّب الرفع تاني','Try the upload again'):t('ارفعها وابنيها','Upload and build it')}</button>}
             {ask.kind==='build'&&value.uploads?.[ask.folder]&&<button disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{t('شوف البناء تاني','Check the build again')}</button>}
             {ask.kind==='publish'&&!item?.ci&&<button disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها من غير بناء','Accept without a build')}</button>}
-            {['design','look','code','publish','stuck','unproven'].includes(ask.kind)&&tryButton(item)}
+            {['design','look','code','publish','stuck','unproven','remarks'].includes(ask.kind)&&tryButton(item)}
             {settled&&<button className="primary" disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها','Accept')}</button>}
             {ask.retest&&<button disabled={busy} data-testid={'ask-retest-'+ask.task} onClick={()=>send({action:'retest',task:ask.task,folder:ask.folder})}>{t('الاختبار نفسه غلط','The test itself is wrong')}</button>}
             {again&&<button className="primary" disabled={busy} data-testid={'ask-retry-'+ask.task} onClick={()=>send({action:'retry',task:ask.task})}>{t('جرّب تاني','Try again')}</button>}
             {ask.folder&&!['held','sql'].includes(ask.kind)&&<button disabled={busy} aria-expanded={writing===ask.task} data-testid={'ask-revise-'+ask.task} onClick={()=>mark(ask.task)}>{t('اطلب تعديل','Ask for a change')}</button>}
             {ask.folder&&<button data-testid={'ask-files-'+ask.task} onClick={()=>open(ask.task)}>{t('شوف الملفات','See the files')}</button>}
           </div>
-          {['design','look','code','publish','stuck','unproven'].includes(ask.kind)&&trial(item)}
+          {['design','look','code','publish','stuck','unproven','remarks'].includes(ask.kind)&&trial(item)}
           {correction(ask.task,ask.folder)}
           {older(item)}
         </article>

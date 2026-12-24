@@ -1,12 +1,22 @@
 import type {Translate} from './dashboard/Projects'
 
 export type Policy={
-  rule:'ciSample'|'shared'|'local'|'plan'|'opus'|'routine'|'risk'|'standard'|'workshop'
+  rule:'ciSample'|'shared'|'local'|'plan'|'opus'|'routine'|'risk'|'standard'|'workshop'|'staff'
+  why?:string
   call?:number
   limit?:number
   evidence?:{passed:number;total:number}
   sample?:{run:string;passed:number;total:number;ms:number}
 }
+
+// Why the orchestrator gave a task to this model. The log and the task card use the same words.
+export const whys=(t:Translate):Record<string,string>=>({
+  plan:t('الخطة اختارته للمهمة دي','the plan chose it for this task'),role:t('الاختيار المعتاد للشغل ده','the usual choice for this work'),
+  failed:t('المحاولة اللي قبلها ما نفعتش','the attempt before it did not work'),private:t('بيانات خاصة أو محمية بتفضل مع Claude','private or protected work stays with Claude'),
+  limit:t('Opus مش مسموح أو مش متاح','Opus is not allowed or not available'),away:t('Antigravity مش مسموح أو مش متاح','Antigravity is not allowed or not available'),
+  long:t('الملفات أطول من اللي Antigravity يقراه مرة واحدة','the files are too long for Antigravity to read at once'),
+  record:t('سجل Antigravity الأخير ضعيف في الشغل ده','the recent record of Antigravity is weak at this'),local:t('إنت اخترته للمستندات والاختبارات','you chose it for documents and tests')
+})
 
 export function RouteReason({policy,t,batch=false}:{policy?:Policy;t:Translate;batch?:boolean}){
   if(!policy)return null
@@ -19,6 +29,7 @@ export function RouteReason({policy,t,batch=false}:{policy?:Policy;t:Translate;b
     routine:t('Haiku متاح لمهمة روتينية.','Haiku is available for routine work.'),
     risk:t('قاعدة المخاطر بتوجّه المهمة دي لـ Sonnet.','Risk policy routes this task to Sonnet.'),
     workshop:t('بيشتغل في ورشة: ملفات حقيقية وصور للصفحة وجولة تحسين.','Works in a workshop: real files, pictures of the page and a round of improvement.'),
+    staff:whys(t)[policy.why??'']??whys(t).role!,
     standard:t('Sonnet هو الاختيار الافتراضي حسب القواعد الحالية.','Sonnet is the default under the current rules.')
   }
   const s=policy.sample

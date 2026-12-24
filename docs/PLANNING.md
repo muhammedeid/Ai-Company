@@ -13,11 +13,14 @@ really deliver, and an independent reviewer checks the plan before the owner see
    because the planner decides that. A clear idea has no questions.
 2. **Plan.** The planner chooses the technology, with a reason and an alternative, and
    splits the work. Every task has an owner role, acceptance criteria and the tasks whose
-   files it needs. What does not fit the first version is listed for later.
+   files it needs. What does not fit the first version is listed for later. Each task also names
+   its maker with a reason, and a visual project gets a look direction of up to two lines.
+   [Autopilot](AUTOPILOT.md#who-makes-what) explains the makers.
 3. **Office checks.** Without any AI, the Office checks roles, order, tests after code and
    the number of requests that the plan will cost.
 4. **Independent check.** Another model reviews the plan, from another provider when one is
-   connected. Its findings go back to the planner once.
+   connected. Its findings go back to the planner once. It may add a second idea for the look,
+   which stays an option for the maker.
 5. **Save.** The owner reads the plan, can edit any task, and saves it. Nothing reaches the
    board before that, and saving does not start any work.
 
@@ -41,7 +44,10 @@ really deliver, and an independent reviewer checks the plan before the owner see
 The idea is one short line. Real content, such as a CV, a product description or old page copy,
 goes in "Source material": up to 20,000 characters, pasted or loaded from a `.txt` or `.md` file.
 
+- Only Claude plans and checks an idea with source material. The Office refuses other models.
 - Each planning request includes it, so the consent names it.
+- Without source material, the owner chooses both models. The consent names them, and both read
+  the brief and the answers.
 - Saving the plan writes it to `projects/<id>/material/source.md` on this computer. Git ignores that
   folder. The plan may summarize parts of it, so read the plan before saving. The planner is told to keep
   names and contact details out of the tasks.
@@ -53,7 +59,7 @@ goes in "Source material": up to 20,000 characters, pasted or loaded from a `.tx
 
 ## Agreed decisions
 
-Saving stores the technology, the owner's answers and what was left for later on the project.
+Saving stores the technology, the look direction, the owner's answers and what was left for later on the project.
 Every employee and reviewer of that project receives these lines. They are part of an
 approval: changing them pauses a mandate like a change of the brief does. The owner can
 edit or remove them in the project's edit form.

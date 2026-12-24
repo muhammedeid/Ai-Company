@@ -24,10 +24,10 @@ async function fixture(t,rows=plain,{brief='Team lunch list',repo,readBuild,gith
     process.env=env
     try{await api?.close();await delay(30)}finally{rmSync(root,{recursive:true,force:true})}
   })
-  for(const file of ['apps/api/src','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills'])
+  for(const file of ['apps/api/src','packages/memory','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills'])
     cpSync(path(file),join(root,file),{recursive:true})
   mkdirSync(join(root,'office/board'))
-  const tasks=rows.map(([owner,after,title],i)=>({id:'T00'+(i+1),project:'lunch',owner,title:title??'Lunch part '+(i+1),status:'todo',after,
+  const tasks=rows.map(([owner,after,title,maker],i)=>({...(maker?{maker}:{}),id:'T00'+(i+1),project:'lunch',owner,title:title??'Lunch part '+(i+1),status:'todo',after,
     route:'claude-standard',modelId:'sonnet',acceptance:'Covers the lunch list',rationale:'Testing'}))
   writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[{id:'lunch',brief,...(repo?{repo}:{})}],tasks}))
   const load=file=>import(pathToFileURL(join(root,file)).href)
@@ -283,37 +283,112 @@ test('owner-only categories and evidence rules do not depend on reviewers',()=>{
 })
 
 test('a second provider reviews Claude work when the owner allowed it, but never risky work',async t=>{
-  const {root,start,until,act,rest}=await fixture(t,[['ui-ux-designer',[],'Lunch flow'],['technical-writer',[],'Describe payments']])
+  const {root,start,until,act,rest}=await fixture(t,[['technical-writer',[],'Lunch guide'],['technical-writer',[],'Describe payments'],['business-analyst',[],'Lunch rules']])
   const exe=join(root,process.platform==='win32'?'agy.exe':'agy')
   writeFileSync(exe,'mock')
   Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
   delete process.env.AI_COMPANY_AGY_HOLD
   const seen=[]
+  let version=0
   t.mock.method(child,'execFile',(file,args,opts,cb)=>({stdin:{on(){},end(input){
     if(args[0]==='login')return cb(null,'')
     const message=JSON.parse(input).message.content
     const review=message.includes('First line exactly APPROVE')
-    seen.push(review?'review':'draft')
+    seen.push(review?'review':/Revise the entire/.test(message)?'fix':'draft')
     cb(null,[{event:'init',init:{permission_mode:'strict'}},{event:'step_update',step_update:{step_type:'agent_response'}},
-      {event:'result',result:{status:'SUCCESS',num_turns:1,response:review?'APPROVE\nFine':JSON.stringify(doc('ui-ux-designer'))}}].map(r=>JSON.stringify(r)).join('\n'))
+      {event:'result',result:{status:'SUCCESS',num_turns:1,response:review?'APPROVE\nFine':JSON.stringify({summary:'Guide',files:[{path:'docs/guide.md',content:'# Guide\n\nVersion '+(++version)}]})}}].map(r=>JSON.stringify(r)).join('\n'))
   }}}))
   syncBuiltinESMExports()
   t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  // An ordinary project note does not close the project to Google.
+  writeFileSync(join(root,'office/memory/private/context-lunch.json'),JSON.stringify([{id:'zone',scope:'project',project:'lunch',approved:true,priority:1,
+    summary:'Use Cairo time',correction:{source:'decision-01',approvedBy:'owner',approvedOn:'2020-01-01',expiresOn:'2099-01-01',deleteApproval:'pending'}}]))
   await start({antigravity:true})
   let state=await rest()
   const own=state.items.find(e=>e.id==='T001'),risky=state.items.find(e=>e.id==='T002')
-  // Antigravity wrote the flow, so Claude reviewed it.
+  // Antigravity wrote the guide, so Claude reviewed it.
   assert.equal(own.provider,'agy:Test Model')
   assert.deepEqual(own.votes.map(v=>v.provider),['sonnet'])
   assert.deepEqual(risky.votes.map(v=>v.provider),['sonnet'])
   assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T002','sensitive']])
-  assert.deepEqual(seen,['draft'])
-  // Claude revises on request, so the next reviewer is Antigravity.
+  // Claude wrote the rules, so Antigravity reviewed them.
+  assert.deepEqual(state.items.find(e=>e.id==='T003').votes.map(v=>v.provider),['agy:Test Model'])
+  assert.deepEqual(seen,['draft','review'])
+  assert.deepEqual(state.mandate.log.filter(e=>e.kind==='draft').map(e=>[e.task,e.reason]),[['T001','role'],['T002','private'],['T003','role']])
+  // The author corrects its own work, and Claude checks it again.
   await act({action:'accept',task:'T002',folder:risky.folder})
   await until(s=>s.mandate.state==='finished')
   await act({action:'revise',task:'T001',folder:own.folder,note:'Add an empty state'})
   state=await until(s=>s.mandate.state==='finished'&&s.items.find(e=>e.id==='T001').folder!==own.folder)
-  assert.deepEqual(state.items.find(e=>e.id==='T001').votes.map(v=>v.provider),['agy:Test Model'])
+  assert.deepEqual(state.items.find(e=>e.id==='T001').votes.map(v=>v.provider),['sonnet'])
+  assert.equal(state.items.find(e=>e.id==='T001').provider,'agy:Test Model')
+  assert.deepEqual(seen,['draft','review','fix'])
+  // A private note about the correction stays with Claude.
+  const rules=state.items.find(e=>e.id==='T003').folder
+  await act({action:'revise',task:'T003',folder:rules,note:'The payroll figures are wrong'})
+  state=await until(s=>s.mandate.state==='finished'&&s.items.find(e=>e.id==='T003').folder!==rules)
+  assert.deepEqual(state.items.find(e=>e.id==='T003').votes.map(v=>v.provider),['sonnet'])
+  assert.deepEqual(seen,['draft','review','fix'])
+})
+
+test('protected work never reaches Google, whether it is written, corrected or reviewed',async t=>{
+  const rows=[['technical-writer',[],'Write the patient guide'],['devops-engineer',[],'Write the runbook','google'],
+    ['project-manager',[],'Weekly plan'],['technical-writer',['T003'],'Short guide'],['project-manager',[],'Lunch order']]
+  const {root,start,rest,calls,behavior}=await fixture(t,rows)
+  const exe=join(root,process.platform==='win32'?'agy.exe':'agy'),sent=[]
+  writeFileSync(exe,'mock')
+  Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
+  delete process.env.AI_COMPANY_AGY_HOLD
+  // Counted by nobody, and it must not stop anything.
+  writeFileSync(join(root,'office/memory/private/mandate-old.json'),JSON.stringify({log:[{at:Date.now(),kind:'draft',task:'T001',provider:'sonnet'},{at:Date.now(),kind:'review',task:'T001',by:5}]}))
+  t.mock.method(child,'execFile',(file,args,opts,cb)=>({stdin:{on(){},end(input){
+    if(args[0]==='login')return cb(null,'')
+    sent.push(JSON.parse(input).message.content)
+    cb(null,[{event:'init',init:{permission_mode:'strict'}},{event:'step_update',step_update:{step_type:'agent_response'}},
+      {event:'result',result:{status:'SUCCESS',num_turns:1,response:'APPROVE\nFine'}}].map(r=>JSON.stringify(r)).join('\n'))
+  }}}))
+  syncBuiltinESMExports()
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  // The title of this plan is ordinary, but its text is marked.
+  behavior.draft=role=>role==='project-manager'&&calls.filter(c=>c.role===role&&c.kind==='draft').length===1?{summary:'Plan',files:[{path:'docs/plan.md',content:'# Plan\n\nConfidential: supplier prices'}]}:doc(role)
+  await start({antigravity:true})
+  const state=await rest()
+  assert.deepEqual(state.items.map(e=>[e.id,e.provider]).sort(),['T001','T002','T003','T004','T005'].map(id=>[id,'sonnet']))
+  assert.ok(state.items.filter(e=>e.id!=='T005').every(e=>e.votes.every(v=>v.provider==='sonnet')))
+  // Only the ordinary list was read there.
+  assert.deepEqual(state.items.find(e=>e.id==='T005').votes.map(v=>v.provider),['agy:Test Model'])
+  assert.equal(sent.length,1)
+  assert.doesNotMatch(sent[0],/patient|runbook|supplier/i)
+})
+
+test('an approval that names a real defect sends the work back, and the last one is shown to the owner',async t=>{
+  const {start,rest,calls,behavior,act,until}=await fixture(t,plain.slice(0,1))
+  let version=1
+  behavior.draft=()=>'# SRS\n\nVersion 1'
+  behavior.fix=()=>({summary:'Revised',files:[{path:'SRS.md',content:'# SRS\n\nVersion '+(++version)}]})
+  behavior.review=()=>'APPROVE\nClear and complete.\nDEFECT: SRS.md section 2: the total ignores Friday, so the cook orders too little.'
+  await start()
+  const state=await rest()
+  assert.match(calls[1].input,/starts with DEFECT:/)
+  assert.deepEqual(calls.map(c=>c.kind),['draft','review','fix','review','fix','review'])
+  assert.match(calls[2].input,/total ignores Friday/)
+  assert.deepEqual(state.mandate.asks.map(a=>a.kind),['remarks'])
+  assert.equal(state.items[0].votes[0].verdict,'approve')
+  assert.equal((await act({action:'accept',task:'T001',folder:state.items[0].folder})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+})
+
+test('a second failed correction goes to the strongest model when the owner allowed it',async t=>{
+  const {start,rest,behavior}=await fixture(t,plain.slice(0,1))
+  let version=1
+  behavior.draft=()=>'# SRS\n\nVersion 1'
+  behavior.review=()=>'CHANGES_REQUESTED\nMissing totals'
+  behavior.fix=()=>({summary:'Revised',files:[{path:'SRS.md',content:'# SRS\n\nVersion '+(++version)}]})
+  await start({opus:true})
+  const state=await rest()
+  assert.deepEqual(state.mandate.log.filter(e=>['draft','revise'].includes(e.kind)).map(e=>[e.provider,e.reason]),[['sonnet','role'],['sonnet',undefined],['opus','failed']])
+  // The reviewer is never the model that made the work.
+  assert.deepEqual(state.mandate.log.filter(e=>e.by).map(e=>[e.kind,e.by[0].provider]),[['review','opus'],['revise','opus'],['revise','sonnet']])
 })
 
 test('each request rechecks the approval, even inside one run',async t=>{

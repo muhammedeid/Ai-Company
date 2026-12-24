@@ -1,15 +1,17 @@
 // Office Antigravity integration v1
+import {classify} from './routing.mjs'
 import {diagnosticLesson,needsFile} from '../../../scripts/ci-diagnostics.mjs'
 import {planQueue} from './harness.mjs'
-import {agyProvider} from './antigravity.mjs'
+import {agyProvider,wideText} from './antigravity.mjs'
 import {localProviders} from './local-models.mjs'
 import {githubSettings} from './github.mjs'
-import {readRecords,recall,memoryPrompt,outputGuard} from './memory.mjs'
+import {readRecords,recall,memoryPrompt,noted,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
 import { contract, developer, reviewers, allReviewers, projectScope, reviewState, materials, risky, reviewPrompt, verdict, tested, defectRule } from './reviews.mjs'
 import {checkable,checkList,checkRule,checksKey,dropped,pageRule} from './acceptance.mjs'
 import {registerMandates} from './mandate.mjs'
+import {choose,corrector,judge,closed,records as results,marked} from './staffing.mjs'
 import {balancedTasks} from './workload.mjs'
 import {planSmart,sensitiveContext,suggestAlternative} from './smart-policy.mjs'
 import { existsSync,lstatSync } from 'node:fs'
@@ -86,6 +88,10 @@ function seat(t,tasks,items,on,material){
 const visual=['ui-ux-designer','frontend-developer','mobile-developer']
 const gather=row=>visual.includes(row.owner)?(row.examples??[]).flatMap(id=>exampleOf(id)?[{...exampleOf(id),pictures:examplePictures(id)}]:[]):[]
 const claude=provider=>['sonnet','haiku','opus'].includes(provider)
+// Google has no workshop, so it gets the files as text. That needs more room than an ordinary request.
+const room=provider=>provider.startsWith('agy:')?wideText:48000
+// Styles are most of a page and say nothing about how it works.
+const worded=file=>isFont(file.path)?null:/\.(css|svg)$/i.test(file.path)?'(Not included: '+file.path+', '+file.content.length+' characters of styling.)':file.content
 
 export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied,readBuild,mandateOptions,uploadDelivery,workshop:{prove=proveWorkshop,camera=photograph,browser=findBrowser}={},origin='http://127.0.0.1:4317'}){
   const {request:requestText,work,isPaused}=gatewayFor(app)
@@ -223,8 +229,19 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return spec
   }
 
+  // A finished input without files is sent as its saved result.
+  const outcome=(parents,items)=>parents.filter(p=>!items.some(e=>e.id===p.id)).map(p=>p.result)
+  const usable=(provider,info)=>info.providers.includes(provider)&&!isPaused(provider)
+  // Why the files of these deliveries may not go to Google: their content is private, or they do not fit in one message.
+  const barrier=(id,items,ids)=>{
+    try{
+      const texts=items.filter(e=>ids.includes(e.id)).flatMap(e=>[e.summary,...e.files.map((f,i)=>worded({path:f.path,content:readOutput(id,e,i)}))]).filter(Boolean)
+      return texts.some(marked)?'private':texts.reduce((n,text)=>n+text.length,0)<wideText*.75?'':'long'
+    }catch{return 'private'}
+  }
+
   function reviewPlan(id,options){
-    const record=load(id),material=!!readMaterial(id)
+    const record=load(id),material=!!readMaterial(id),scores=options.mandate?results():{}
     // The owner agreed to send the source material only together with the workshop.
     const liked=options.mandate?.workshop===true?chosenExamples(id):[]
     const sourced={...(material&&options.mandate?.workshop===true?{material:true}:{}),...(liked.length?{examples:liked}:{})}
@@ -247,7 +264,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const t=tasks.find(t=>t.id===entry.id)
       if(t?.status!=='waiting'||t.reason!=='Review '+entry.folder)continue
       const ctx=context(t.id)
-      const {pending,changes,required}=reviewState(t,entry,tag,scopeFor(data,id))
+      const {votes,pending,changes,required}=reviewState(t,entry,tag,scopeFor(data,id))
       const stale=inputs.stale(t)
       if(t.ci&&repo!=='https://github.com/'+t.ci.repo){blocked.push({id:t.id,reason:'ci-repository'});continue}
       // A mandate may set aside a result whose acceptance checks are no longer on record.
@@ -291,7 +308,14 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(bench&&options.externalReview){blocked.push({id:t.id,reason:'provider',provider:'antigravity',tier:'sensitive'});continue}
       // The owner may have switched the workshop off for this mandate.
       if(bench==='write'&&options.mandate?.workshop===false&&roles.includes(t.owner)){blocked.push({id:t.id,reason:'workshop',provider:entry.provider,tier:'sensitive'});continue}
-      const maker=bench==='write'&&ctx.info.providers.includes(entry.provider)?entry.provider:'sonnet'
+      const {google,opus}=options.mandate??{}
+      const strong=!!opus&&usable('opus',ctx.info),fast=google&&usable(google,ctx.info)?google:''
+      const again=!!options.mandate&&(entry.revisions??0)>0
+      // One answer for the correction and the review. A folder or a project's own material stays with Claude too.
+      const shut=!fast||!!bench||closed({task:t,parents,brief:ctx.brief,material,also:[...agreed(ctx).flat(),...outcome(parents,record.items),...votes.map(v=>v.finding),...roles.flatMap(role=>noted(selected(t,role,records)))]})||
+        !!barrier(id,record.items,[t.id,...parents.map(p=>p.id)])
+      const maker=options.mandate?corrector({author:entry.provider,strong,google:fast,shut,again}):
+        bench==='write'&&ctx.info.providers.includes(entry.provider)?entry.provider:'sonnet'
       const reviewer=options.externalReview?agyProvider():'sonnet'
       if(options.externalReview){
         const hold=!reviewer||!ctx.info.providers.includes(reviewer)?'provider':
@@ -302,14 +326,15 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         }
       }
       // Prefer a reviewer from another provider. Risky work stays off this choice.
-      const google=options.mandate?.google
-      const author=roles.includes(t.owner)?'sonnet':entry.provider
-      const second=!bench&&google&&!author.startsWith('agy:')&&ctx.info.providers.includes(google)&&!risky(t,ctx.brief)?google:''
-      const approach=!!options.mandate&&roles.includes(t.owner)&&(entry.revisions??0)>0
+      const chosen=options.mandate&&judge({author:roles.includes(t.owner)?maker:entry.provider,strong,google:fast,shut:shut||risky(t,ctx.brief),records:scores})
+      const provider=role=>role===t.owner?maker:!chosen?bench&&role==='ui-ux-designer'?maker:role==='code-reviewer'?reviewer:'sonnet':
+        // How a page looks is judged by the strongest eye, whoever made it.
+        bench&&role==='ui-ux-designer'&&strong?'opus':chosen.provider
+      const approach=again&&roles.includes(t.owner)
       for(const role of roles){
         if(queue.length>=options.claudeLimit){blocked.push({id:t.id,reason:'budget',provider:'sonnet',tier:'sensitive'});break}
         const fix=role===t.owner
-        queue.push({id:t.id,owner:role,extend,memory:selected(t,role,records),provider:fix||bench&&role==='ui-ux-designer'?maker:second||(role==='code-reviewer'?reviewer:'sonnet'),...(bench?{workshop:fix?bench:'read',...sourced}:{}),...(options.mandate?{strict:true}:{}),...(approach&&fix?{approach}:{}),tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
+        queue.push({id:t.id,owner:role,extend,memory:selected(t,role,records),provider:provider(role),...(!fix&&chosen?.why&&provider(role)===chosen.provider?{why:chosen.why}:{}),...(fix&&again&&maker!==entry.provider?{why:'failed'}:{}),...(bench&&claude(provider(role))?{workshop:fix?bench:'read',...sourced}:{}),...(options.mandate?{strict:true}:{}),...(approach&&fix?{approach}:{}),tier:'sensitive',review:true,fix,ciFix:!!failed&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
           title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,extend,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
           fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance,...agreed(ctx)])})
       }
@@ -389,11 +414,12 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const inputs=dependencies(tasks,state.items)
       ensure(inputs.stale(next.task)===row.refresh,"changed")
       inputs.verify(next.task)
+      const shown=row.provider.startsWith('agy:')?worded:undefined
       const body=materials(id,entry,sensitive)
       const refs=parents.map(p=>{
         const receipt=state.items.find(e=>e.id===p.id)
         ensure(receipt||!acceptedAs(p.result),'changed')
-        return p.id+' (board: '+p.status+')\n'+(receipt?materials(id,receipt,sensitive):p.result)
+        return p.id+' (board: '+p.status+')\n'+(receipt?materials(id,receipt,sensitive,shown):p.result)
       })
       return {body,refs}
     }
@@ -424,8 +450,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         findings:findings.map(v=>({from:v.role,finding:v.finding}))}):
         reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!/^fonts\//.test(name)),pictures),parts,findings,testing,checks)+(entry.notes?.includes(unfinished)?cutShort:'')+decided+notes
     }else{
-      prompt=reviewPrompt({...row,grow},ctx.task,entry,body,refs,findings,testing,checks)+decided+notes
-      ensure(prompt.length<=48000,'limit')
+      prompt=reviewPrompt({...row,grow,room:room(row.provider)},ctx.task,entry,body,refs,findings,testing,checks)+decided+notes
+      ensure(prompt.length<=room(row.provider),'limit')
     }
     ensure(safe(prompt),'unsafe')
     const roomEvent=(actor,kind,text,lead)=>{
@@ -455,6 +481,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     checkCurrent()
     if(!row.fix){
       const vote={role:row.owner,provider:row.provider,...verdict(raw,outputGuard(row.memory,sensitive))}
+      // An approval that names a real fault used to lose it. While a correction is still allowed, the work goes back.
+      if(!row.strict||testing)delete vote.defects
+      else if(vote.defects&&vote.verdict==='approve'&&(entry.revisions??0)<json('office/company.json').maxRetries)vote.verdict='changes'
       const lead=vote.verdict==='changes'||changes?ctx.task.owner:pending[1]??ctx.task.owner
       roomEvent(row.owner,'assessment',vote.verdict+' · '+vote.finding,lead)
       entry.signature=signature
@@ -498,7 +527,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     delete entry.policy
     if(row.extend)entry.extended=true
     entry.earlier=keepVersion(entry)
-    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:made?row.provider:'sonnet',at:Date.now(),votes:[],signature:'',
+    Object.assign(entry,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:row.provider,at:Date.now(),votes:[],signature:'',
       ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,effort:state.effort}:{})})
     persist(id,state)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder+(output.summary.startsWith('Report only.')?'\n'+output.summary:''),row.owner)
@@ -584,14 +613,21 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       // Never transfer a retry to a shared bot. Apply the current risk rules and budget again.
       const routing=target?{...options,shared:false,ciBenchmark:false,opus:false,
         antigravity:options.antigravity===true&&!/^(agy|local):/.test(target.provider)}:options
-      const inside=!!options.mandate&&!!bench
-      const decision=model==='smart'&&!copy?planSmart({...t,acceptance:state.acceptance},state.info.providers,inside?{...routing,antigravity:false,helper:''}:{...routing,helper:options.mandate?.helper},used,[
+      let decision=model==='smart'&&!copy&&!options.mandate?planSmart({...t,acceptance:state.acceptance},state.info.providers,routing,used,[
         state.brief,...agreed(state).flat(),employee?.persona,memory?.summary,...state.outcomes.map(row=>row.result),
         ...state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4).map(e=>e.text)
       ]):null
-      if(inside&&decision&&claude(decision.provider)){
-        decision.provider=bench==='write'&&options.opus&&state.info.providers.includes('opus')?'opus':decision.provider==='haiku'?'sonnet':decision.provider
-        if(decision.policy)decision.policy={rule:'workshop',call:used+1,limit:options.claudeLimit}
+      // Under a mandate the orchestrator picks the maker by job, plan, difficulty and record.
+      if(options.mandate&&!copy){
+        const {google,helper,opus}=options.mandate,task={...t,acceptance:state.acceptance}
+        const parents=[...new Set([...t.after,...tested(t,tasks)])].map(id=>tasks.find(x=>x.id===id))
+        const hold=google||helper?barrier(id,record.items,parents.map(p=>p.id)):''
+        const also=[...agreed(state).flat(),...noted(memory),...outcome(parents,record.items),...state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4).map(e=>e.text)]
+        const pick=choose({task,strong:!!opus&&usable('opus',state.info),google:bench!=='write'&&google&&usable(google,state.info)?google:'',helper:bench?'':helper,
+          shut:closed({task,parents,brief:state.brief,material,also})||hold==='private',long:hold==='long',
+          failed:target&&target.reason!=='provider'?target.attempts+1:0,back:!!target&&!claude(target.provider),records:results()})
+        decision={tier:classify(task),provider:pick.provider,hold:used>=options.claudeLimit&&claude(pick.provider)?'budget':'',
+          policy:{rule:'staff',why:pick.why,...(claude(pick.provider)?{call:used+1,limit:options.claudeLimit}:{})}}
       }
       const provider=copy?'saved':decision?.provider??(model==='planned'?route(t):model==='antigravity'?(agyProvider()||'antigravity'):model)
       const tier=copy?'reuse':decision?.tier??'fixed'
@@ -619,7 +655,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const writable=employee.tools.includes('Write')||employee.tools.includes('Edit')
       const payload=copy?last.text:JSON.stringify(input)
       check(safe(payload)&&payload.length<=8000,400)
-      queue.push({id:t.id,owner:t.owner,title:t.title,provider,tier,...(bench&&claude(provider)&&(bench==='read'||inside)?{workshop:bench,...sourced}:{}),
+      queue.push({id:t.id,owner:t.owner,title:t.title,provider,tier,...(bench&&claude(provider)&&(bench==='read'||options.mandate)?{workshop:bench,...sourced}:{}),
         ...(target?{retry:{previous:target.provider,attempt:target.attempts+1,cap,reason:target.reason}}:{}),
         ...(balance&&entry.workload&&!copy?{workload:entry.workload}:{}),...(decision?.policy?{policy:decision.policy}:{}),...(decision?.benchmark?{benchmark:decision.benchmark}:{}),after:t.after,payload,writable,memory,
         fingerprint:tag([t,state.brief,state.room,employee,state.acceptance,...agreed(state)])})
@@ -917,7 +953,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
                 if(isFont(file.path))continue
                 const content=readOutput(id,entry,index)
                 ensure(safe(content),'unsafe')
-                excerpts.push({path:entry.files[index].path,text:content})
+                excerpts.push({path:entry.files[index].path,text:item.provider.startsWith('agy:')?worded({path:file.path,content}):content})
               }
               parents.push({task:dep,boardStatus:board().tasks.find(t=>t.id===dep)?.status,summary:entry.summary,excerpts})
             }else{
@@ -934,7 +970,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
             ensure(!sensitiveContext([item.payload,memoryPrompt(item.memory),JSON.stringify(parents)]),'unsafe')
           }
           const prompt=item.workshop==='write'?firstPrompt({owner:item.owner,payload:item.payload,parents,memory:memoryPrompt(item.memory)}):render()
-          ensure((header+prompt).length<=48000,'limit')
+          ensure((header+prompt).length<=room(item.provider),'limit')
           ensure(safe(header+prompt),'unsafe')
           current()
           ensure(!isPaused(item.provider),'cooldown')

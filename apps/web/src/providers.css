@@ -22,3 +22,8 @@
 .benchmark-row .provider-heading {margin-top:6px}
 .benchmark-row a {color:var(--accent);font-size:.85rem}
 @media(max-width:570px){.provider-intro button{width:100%}.provider-item,.provider-choice{padding:15px}}
+.maker-records {margin-top:22px}
+.maker-records .provider-list {margin-top:12px}
+.maker-records dl {margin:0;display:grid;gap:6px}
+.maker-records dl div {display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:6px}
+.maker-records dd {margin:0;font-weight:700}

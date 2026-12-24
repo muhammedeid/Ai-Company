@@ -13,7 +13,7 @@ A text-only task gives one reply of about 3500 characters. Nobody sees the page,
 3. The Office collects the files and applies the usual checks: allowed types, sizes, safe names and private memory.
 4. The Office opens each page in Chrome or Edge and takes pictures on desktop (1440 wide) and phone (390 wide), with two early pictures of the motion. It also reports missing files, script errors, sideways scrolling and blocked addresses. It measures small points too: a missing title, description, favicon or link preview, text under 11 pixels, controls that are hard to touch and pale text.
 5. The same employee sees the pictures and the report, then improves the files. One task uses at most 3 requests. A correction changes only what its findings name, and gets another round only when the Office finds a fault.
-6. Reviewers read the same folder without writing. The designer judges how a page looks.
+6. Reviewers read the same folder without writing. The designer judges how a page looks. Sonnet usually builds and Opus judges the look when the owner allowed it. A named defect sends the page back.
 7. Tests, build, GitHub and the owner's decisions work as before.
 
 When a later round fails, the last good version is kept.

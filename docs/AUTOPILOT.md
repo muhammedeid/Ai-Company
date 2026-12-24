@@ -50,8 +50,10 @@ browser when they open its preview.
 
 - Every acceptance criterion has evidence.
 - Automatic checks pass. Missing evidence never counts as a pass.
-- An independent reviewer approves, from a different provider than the author
-  when one is available. [Round 1](COMPARISON-P5.md) supports using both.
+- An independent reviewer approves, from another model than the author when one is
+  allowed. [Round 1](COMPARISON-P5.md) supports using both providers.
+- A reviewer lists real faults as `DEFECT:` lines. An approval with such a line sends the work
+  back while corrections are left. After that the owner sees the open remarks.
 - The task is not in a category reserved for the owner.
 - Tests that cover the work report no open defect.
 - Revisions stay within the existing limit. A repeated failure changes the
@@ -76,8 +78,46 @@ browser when they open its preview.
    to the developer twice, four builds passed, and the last one ran six acceptance checks in the
    real build. The owner made one decision, to accept a small defect. A real acceptance check that
    fails has not been seen yet. That path is tested only with stand-in replies.
-3. **Learn.** Use accepted, revised and failed work to choose the provider for each
-   kind of task.
+3. **Learn. Built, tested with stand-in replies only.** The planner names a maker for each task
+   with a reason. The Office keeps a record of real results per provider, and both read it.
+   Better quality is not proven yet. It needs a new project to measure.
+
+## Who makes what
+
+| Work | Usual maker |
+|---|---|
+| Idea, plan, look direction, architecture, security | Claude Opus |
+| Building interfaces and services | Claude Sonnet |
+| Work the plan marks as hard, or a request that failed twice | Claude Opus |
+| Documents, test steps and a second idea for the look | Antigravity (Google) |
+| Review | Another model than the maker |
+| Private data, security, money or attached material, under a mandate | Claude only |
+
+- The plan can choose another maker for a task. The owner sees the maker and the reason
+  before saving, and can change the route.
+- `apps/api/src/staffing.mjs` holds the limits that a plan cannot cross. Antigravity writes text
+  only: it never builds in the workshop, decides direction or gets private work.
+- Without the owner's permission for Opus or Antigravity, or when Antigravity does not
+  answer, Sonnet does the work. The decision log gives the reason.
+- The maker keeps its own correction. After a rejected correction Opus takes over.
+- In a workshop only Claude can open the folder and the pictures. Opus reviews what Sonnet
+  made, and the reverse. This is another model, not another company.
+- Antigravity writes documents about a workshop delivery from its files as text, without styles
+  and drawings. A delivery that is too long for it goes to Sonnet.
+- One check decides whether mandate work may go to Antigravity, for drafts, corrections and
+  reviews. It reads the job, the titles and acceptance of the task and its inputs, the brief,
+  agreed decisions, memory, change notes and recent messages. In finished files it looks only for a plain mark such
+  as "confidential", because ordinary code also says "login". It works on words, so a private
+  subject behind a vague title or inside a file can be missed.
+- Planning is separate. The owner picks and approves both models there, and Antigravity is the
+  suggested reviewer. Pick Claude when the idea itself is private.
+- The owner's own model writes ordinary documents only, never work that this check holds back.
+
+The record covers the last 30 days on this computer: accepted tasks, accepted the first time,
+returns, defects, usual time, and what each reviewer caught or missed. It holds numbers only and
+is shown under Settings, AI providers. Antigravity gets no documents after four tasks with less
+than half accepted the first time. It gets no reviews after five that caught nothing while at
+least two faults were found later. It gets that work again when these results are older than 30 days.
 
 ## Approved limits
 
@@ -93,7 +133,7 @@ browser when they open its preview.
   mandate lasts seven days. After a restart it waits for the owner to continue.
 - The orchestrator requires at least one independent review, even for roles that
   normally need none. With Antigravity allowed and connected, it reviews ordinary
-  work that Claude wrote. Risky work stays on Claude.
+  text that Claude wrote, unless its record is weak. Risky work stays on Claude.
 - A test or evidence task that covers a developer's work returns its defects as a list,
   not only as text. Open defects go back to the developer, then the work is reviewed
   and tested again. Each round uses about four requests.

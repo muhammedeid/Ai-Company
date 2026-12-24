@@ -1,6 +1,8 @@
 import {ancestors,reviewers} from './reviews.mjs'
 import {reserved} from './mandate.mjs'
 import {criteriaLimit} from '../../../scripts/common.mjs'
+import {makers,usual} from './staffing.mjs'
+import {fontList} from './fonts.mjs'
 
 // What the planner is told, what it may answer, and what the Office checks by itself.
 const coders=['frontend-developer','backend-developer','mobile-developer']
@@ -49,13 +51,20 @@ export function understandPrompt({brief,lang,workshop,material,examples=[]}){
   ].join('\n')
 }
 
-const shape='{"stack":{"choice":"...","reason":"...","alternative":"..."},"tasks":[{"title":"...","owner":"...","acceptance":"...","reason":"...","after":[]}],"later":["..."]}'
-const rules=(staff,workshop)=>[
+const shape='{"stack":{"choice":"...","reason":"...","alternative":"..."},"look":[],"tasks":[{"title":"...","owner":"...","maker":"...","acceptance":"...","reason":"...","after":[]}],"later":["..."]}'
+// The planner is the strongest model, so it assigns the work and decides the look. Building is usually done by another one.
+const staffing=(workshop,records)=>[
+  'maker: which model does the task. "opus" is the strongest and the slowest: use it for a decision, for a ui-ux-designer task, and for a part where a mistake is likely or expensive, such as difficult logic, a complex drawing or sign-in. "sonnet" is fast and builds normal interfaces and services well. "google" writes documentation, test steps and other text, never code, design or anything with private data, sign-in or payments. Judge the difficulty of the work itself, not the words in its title. Most plans need opus for one task at most.',
+  ...(Object.keys(records).length?['Results of these models in finished work here. "first" counts tasks accepted without a correction, "returned" counts corrections, "missed" counts faults that a reviewer let through, "minutes" is the usual time. Their jobs differ, so compare with care: '+JSON.stringify(records)]:[]),
+  'look: '+(workshop?'when a developer makes an interface and no ui-ux-designer task comes first, decide its direction here, because the developer follows it. Two lines, each up to 400 characters. First: the idea behind the look, taken from this subject, with exact colours and typefaces. Second: the layout, the one memorable moment that belongs only to this subject, and how it moves on desktop and phone. Commit to one direction that a strong studio would show to its client. Otherwise an empty list. The supplied typefaces are:\n'+fontList:'an empty list.')
+]
+const rules=(staff,workshop,records)=>[
   'Return raw JSON only: '+shape,
   'stack: the technology you choose, why it fits this idea, and one alternative with its cost. Up to 200 characters each. Respect a technology that the idea names. Otherwise prefer the smallest one that the build can check, without packages when the platform is enough. If a needed part cannot be checked by the build, say so in the reason.',
   'tasks: 3 to 12, only what this idea needs. Fewer is better. Order them so that "after" holds earlier zero-based indexes.',
-  'title: starts with the thing to deliver and is specific to this idea. acceptance: results that a reviewer can check, with a real example value and one failure case. reason: why this role and this size. One line each. Title and reason stay under 200 characters, acceptance under 500.',
+  'title: starts with the thing to deliver and is specific to this idea. acceptance: results that a reviewer can check, with a real example value and one failure case. reason: why this role and this maker fit the work. One line each. Title and reason stay under 200 characters, acceptance under 500.',
   'owner: one of '+staff.join(', ')+'. Give code to the developer roles. Scripts, tools, bots and services belong to backend-developer.',
+  ...staffing(workshop,records),
   'Settle shared names, fields and rules in one early task when two or more tasks depend on them. Skip that for a single small deliverable. Give that task to business-analyst. Work of software-architect waits for the owner, so use it only for a service contract. Do not add a task that chooses technology, because you choose it here.',
   'End with qa-engineer. Its "after" lists every code task, screens included, so that the finished product is tested. For Node or .NET the code task also delivers its automatic tests and the project file that runs them.',
   ...(workshop?['Few tasks is not a small product. Carry every wish of the owner about look, motion, feeling and quality into the title or acceptance of the design and interface tasks, in the owner\'s words. Never reduce it to a simple page. A developer who makes everything alone needs no separate task for shared names.']:[]),
@@ -66,27 +75,28 @@ const rules=(staff,workshop)=>[
 const request=s=>[data('Idea',s.brief),...source(s),data('Answers from the owner',s.answers.map(a=>({question:a.question,answer:a.answer})))].join('\n')
 
 export function planPrompt(s,staff,problem=''){
-  return ['You are the project planner. Turn the idea into a plan that this company can really deliver.',facts(s.workshop),rules(staff,s.workshop),
+  return ['You are the project planner. Turn the idea into a plan that this company can really deliver.',facts(s.workshop),rules(staff,s.workshop,s.records??{}),
     ...(problem?['Your previous answer could not be used: '+problem+' Return the whole plan again.']:[]),language(s.lang),request(s)].join('\n')
 }
 
 export function reviewPrompt(s,notes){
   return ['You are an independent reviewer. Another planner wrote this plan. Find what would make the project fail or disappoint its owner.',facts(s.workshop),
     'Check: every need in the idea and the answers has a task, or is listed under later; nothing important is hidden there. Each task fits one delivery. '+
-    'Each task lists every task whose files it needs. The role fits the work. Acceptance can be checked and proves the idea, not only that a file exists. '+
+    'Each task lists every task whose files it needs. The role fits the work, and the maker fits its difficulty. Acceptance can be checked and proves the idea, not only that a file exists. '+
     'The technology fits the idea and the build. Sign-in, personal data and payments are stated openly. Nothing is there that nobody asked for.',
     'Return raw JSON only: {"verdict":"approve","findings":[]} or {"verdict":"changes","findings":["..."]}. Up to 6 findings, most serious first, each under 200 characters, naming the task number from 1 and what to change. '+
     'Never ask to remove the qa-engineer task or to limit it to a part of the code. '+
     'Ask for changes only for a real problem. Taste, wording and optional extras are not findings.',
+    ...(s.plan.look?.length?['Add "idea" to the JSON: one different direction for the look, in one line of up to 400 characters, that would make this product more memorable than the direction in the plan. It is a second opinion, not a finding, so it never changes the verdict.']:[]),
     language(s.lang),request(s),data('Plan',s.plan),...(notes.length?[data('Already found by automatic checks',notes)]:[]),
     ...(unsaid(s)?['The answers mention security, access, payments or private data, and no task does. Decide whether a task has to state it.']:[])].join('\n')
 }
 
 export function improvePrompt(s,staff){
   if(s.left.length)return ['You are the project planner. The company checked your corrected plan by its own rules, and these points are still open. Fix every one and change nothing else.',
-    facts(s.workshop),rules(staff,s.workshop),language(s.lang),request(s),data('Your plan',s.plan),data('Still open',s.left)].join('\n')
+    facts(s.workshop),rules(staff,s.workshop,s.records??{}),language(s.lang),request(s),data('Your plan',s.plan),data('Still open',s.left)].join('\n')
   return ['You are the project planner. An independent reviewer read your plan. Fix each finding and keep what was right. If a finding of the reviewer is wrong, keep your choice and say why in the reason of that task. The company rules are never wrong.',
-    facts(s.workshop),rules(staff,s.workshop),language(s.lang),request(s),data('Your plan',s.plan),...(s.notes.length?[data('Company rules that are broken',s.notes)]:[]),data('Findings of the reviewer',s.findings)].join('\n')
+    facts(s.workshop),rules(staff,s.workshop,s.records??{}),language(s.lang),request(s),data('Your plan',s.plan),...(s.idea?[data('A second idea for the look, from the reviewer. Take it, or a part of it, into "look" only if it is stronger than yours',s.idea)]:[]),...(s.notes.length?[data('Company rules that are broken',s.notes)]:[]),data('Findings of the reviewer',s.findings)].join('\n')
 }
 
 export function readJson(raw){
@@ -122,13 +132,15 @@ export function readUnderstanding(raw,known=[]){
 export function readPlan(raw,staff){
   const value=readJson(raw),stack=value.stack??{}
   const plan={stack:{choice:short(stack.choice,220),reason:short(stack.reason,220),alternative:short(stack.alternative,220)},
-    later:list(value.later,120).slice(0,most.later),tasks:[]}
+    look:list(value.look,420).slice(0,2),later:list(value.later,120).slice(0,most.later),tasks:[]}
   if(!plan.stack.choice||!plan.stack.reason)throw Error('The technology or its reason is missing.')
   if(!Array.isArray(value.tasks)||value.tasks.length<2||value.tasks.length>most.tasks)throw Error('Use 3 to 12 tasks.')
   // Every fault is named at once, because the plan is written again only one time.
   const faults=[]
   plan.tasks=value.tasks.map((t,i)=>{
     const row={title:flat(t?.title),owner:t?.owner,acceptance:flat(t?.acceptance),reason:short(t?.reason,220),after:t?.after??[]}
+    // A missing or unknown maker is not worth another request.
+    row.maker=makers.includes(t?.maker)?t.maker:usual(row)
     const at='Task '+(i+1)+': '
     for(const [key,limit] of [['title',220],['acceptance',criteriaLimit]])if(!row[key]||row[key].length>limit)faults.push(at+key+' must have 1 to '+limit+' characters, and it has '+row[key].length+'.')
     if(!row.reason)faults.push(at+'the reason is missing.')
@@ -144,7 +156,7 @@ export function readPlan(raw,staff){
 export function readVerdict(raw){
   const value=readJson(raw),findings=list(value.findings,220).slice(0,most.findings)
   if(!['approve','changes'].includes(value.verdict)||value.verdict==='changes'&&!findings.length)throw Error('The verdict is missing.')
-  return {verdict:value.verdict,findings}
+  return {verdict:value.verdict,findings,idea:short(value.idea,420)}
 }
 
 const board=tasks=>tasks.map((t,i)=>({...t,id:'T'+i,status:'todo',after:t.after.map(n=>'T'+n)}))
@@ -202,9 +214,11 @@ function problems({tasks},brief,lang,workshop){
 }
 
 // The lines that every employee and reviewer of the project will read.
-export function decisions({lang,answers,plan}){
+export function decisions({lang,answers,plan,idea,kept}){
   const ar=lang==='ar'
   return [(ar?'التقنية: ':'Technology: ')+plan.stack.choice,
+    ...(plan.look??[]).map(text=>short((ar?'اتجاه الشكل: ':'Look: ')+text,455)),
+    ...(idea&&kept&&plan.look?.length?[short((ar?'فكرة تانية للشكل، استخدمها لو أقوى: ':'Second idea for the look, use it only where it is stronger: ')+idea,455)]:[]),
     ...answers.map(a=>a.question+' '+a.answer),
     ...(plan.later.length?[short((ar?'برا النسخة دي: ':'Not in this version: ')+plan.later.join(ar?'، ':', '),440)]:[])]
 }
