@@ -258,7 +258,7 @@ Use api, web, mobile, devops or fullstack. Templates assign roles and dependenci
 
 ## Start work
 
-See the [master plan](docs/MASTER_PLAN.md), [execution queue](docs/IMPLEMENTATION_PLAN.md), [worker handoff](docs/HANDOFF.md), [board guide](office/board/README.md) and [safety boundaries](docs/SECURITY.md). Use `node scripts/company.mjs next` to see the current queue.
+See the [roadmap](docs/ROADMAP.md) for the current order of work, the [master plan](docs/MASTER_PLAN.md), [execution queue](docs/IMPLEMENTATION_PLAN.md), [worker handoff](docs/HANDOFF.md), [board guide](office/board/README.md) and [safety boundaries](docs/SECURITY.md). Use `node scripts/company.mjs next` to see the current queue.
 
 For Instinct setup, read [the Instinct guide](docs/INSTINCT.md) and run `node scripts/check-instinct.mjs`.
 

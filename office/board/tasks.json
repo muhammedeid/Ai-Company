@@ -900,8 +900,88 @@
       "owner": "devops-engineer",
       "title": "Make branch previews work on Cloudflare for uploaded sites",
       "after": [],
-      "status": "waiting",
-      "reason": "The setting is written and tested. Waiting for one real preview build on Cloudflare, which the owner must approve."
+      "status": "done",
+      "result": "The Office writes the setting that branch previews need. Two real preview builds passed on Cloudflare after it was added, where the same branches had failed before. The preview pages themselves were not opened by us."
+    },
+    {
+      "id": "T058",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Carry out the owner's change after a build that failed or used all its attempts",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T059",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Keep or explain an answer given while another project runs, and clear the saved-answer note",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T060",
+      "project": "company",
+      "owner": "qa-engineer",
+      "title": "Cover manual corrections with a note, a note during a run, and an older site that gets the preview setting",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T061",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Run the whole test suite on Windows and Linux for the work branch",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T062",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Use every control of a delivered page on desktop and phone before a review",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T063",
+      "project": "company",
+      "owner": "qa-engineer",
+      "title": "Run the tester's checks on this computer before an upload or a review",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T064",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Let the maker continue its own workshop session in the next round",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T065",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Show on the decision card what was tried, what was not and what is open",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T066",
+      "project": "company",
+      "owner": "project-manager",
+      "title": "Measure the Office against one strong session on the shift handover idea",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T067",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Give small work a short path with the same checks",
+      "after": [],
+      "status": "todo"
     }
   ]
 }

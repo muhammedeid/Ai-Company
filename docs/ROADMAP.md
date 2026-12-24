@@ -1,0 +1,141 @@
+# Roadmap
+
+Written on 2026-12-24 for branch `Devopus5.6`. This file sets the order of work and the reason for it. The board holds the live status, and [the review log](OFFICE-REVIEW.md) records what is finished. The release gates in [the delivery plan](MASTER_PLAN.md) still apply.
+
+## The idea
+
+The owner sends an idea in plain words and gets back a finished result that a senior team would sign. The strongest model decides the direction and the plan. The model that fits the job builds it. A model that did not build it checks it. The Office tries it out, then puts it in the owner's own repository with the evidence. The owner decides direction, money and release, and needs no expertise in the technology.
+
+It is for someone who is strong in one field and needs finished work in the others.
+
+## What it has to beat
+
+The rival is one chat with a strong model. That chat made a good page from one request in about six minutes. The Office earns its place only with things that a chat does not give:
+
+| The owner gets | One chat | The Office today | Still missing |
+| --- | --- | --- | --- |
+| A check by a model that did not do the work | No | Yes | Reviewers read and look. Nobody presses the buttons. |
+| Proof that it works | The owner finds out alone | Opens each page, photographs it, builds it on GitHub | A real try before the review, shown in plain words |
+| The right model for each job | The owner guesses | Built | Proof that the result is better |
+| Work that is larger than one conversation | Starts to forget | Tasks, decisions, lessons and versions are kept | Larger projects in parts that already work |
+| A release | Copy and paste | Private repository, build, preview | Pipeline, run guide and way back as part of the delivery |
+
+## Where it stands
+
+Read from the decision logs of six finished live projects, 24 tasks in total:
+
+| Measure | Result |
+| --- | --- |
+| AI requests, planning not included | 131, about 5.5 for each task |
+| Tasks accepted without a correction | 12 of 24 |
+| Corrections | 33. A colleague asked for 14, the owner for 8, the build for 1. The other 10 repeated work because an earlier task had changed. |
+| Working time | 227 minutes: 86 for first versions, 108 for corrections, 20 for reviews, 12 for builds |
+| Waiting for the owner | 920 minutes. Part of it was the preparation of live sessions. |
+| Against one chat | Compared twice on the same idea. The owner called both results good and chose neither. |
+
+What this says:
+
+1. **Correcting takes longer than creating.** A fault that the Office finds by itself, before a review, is the cheapest one.
+2. **Small work pays for a large process.** The planner is told to use 3 to 12 tasks, so one page never gets a short path.
+3. **Decisions wait for the owner.** They have to be few, clear and easy to reach.
+4. **Nothing shows yet that several models beat one.** The whole idea depends on that answer.
+
+Repeated work looks worse than it is. Six of the ten could be traced. Four were a tester or a reviewer checking again after a fix, which is needed. Two were a page written again because another page changed, and later planning rules already prevent that.
+
+## Order of work
+
+A phase starts when the one before it is finished. Every item names its evidence.
+
+### Phase 1. Nothing the owner says or pays for is lost
+
+No AI requests. These are known faults.
+
+| Item | Done when |
+| --- | --- |
+| A change that the owner asks for after a failed build is carried out, also when the build used all its attempts | A test fails without the fix. The change runs before anything else. |
+| An answer given while another project runs is kept, or the screen says why it cannot be | No click ends in an unexplained error, in both languages |
+| "Your answer is saved" goes away when the answer was used, and says what happens when the team is paused | Seen on the screen in each state |
+| A task whose board and delivery record disagree after a crash repairs itself (T047) | A test stops the save at each point and the task continues |
+| The paths that no test covers yet: a manual correction with a note, a note during a run, an older site that gets the preview setting | Tests exist and pass |
+| The whole test suite runs on Windows and Linux for this branch | A passing run on the current commit. The last one was 39 commits before this file, and the owner works on Windows. |
+
+### Phase 2. The Office tries the work before anyone judges it
+
+No extra AI requests. The faults go to the maker in a round that is already paid for.
+
+| Item | Done when |
+| --- | --- |
+| Use the page like a visitor: every button, link, menu, tab and field, on desktop and phone, with mouse and keyboard | A page with planted faults is reported exactly, and a good page gets no false report |
+| Open it from disk as well as from a server | A page that works only on a server is reported |
+| Run the tester's checks on this computer before an upload or a review | A failing check returns to the maker without an upload |
+| The maker continues its own session in the next round, instead of reading everything again | The second round is measurably shorter on the same work |
+| The decision card says what was tried, what was not, and what is still open | The owner can decide without opening the code |
+
+### Phase 3. Prove it against one chat
+
+Uses AI requests. The owner approves the exact number first.
+
+The same idea is built twice from the same text: once by the Office, once by one session of the strongest model. The owner sees both without knowing which is which. We record the choice, faults, requests and time. The idea is a page for on-call shift handover: open problems, the last deployment and what needs follow-up. It is from the owner's field, so the owner can judge it, and it uses invented data.
+
+The rule is written before the result:
+
+| Result | What follows |
+| --- | --- |
+| The owner picks the Office, and its result has no working fault | Phase 5 next. Phase 4 lowers the cost beside it. |
+| The owner cannot choose | The process costs more for the same result. Phase 4 comes first. |
+| The owner picks the single session | Small interfaces go to one strong maker by default. The Office keeps the check, the try and the release, and has to win on larger work in phase 5. |
+
+One project is a signal, not proof. It is repeated on a different kind of project before anyone claims that the Office is better.
+
+### Phase 4. Fit the process to the job
+
+| Item | Done when |
+| --- | --- |
+| A short path for small work: one maker, the Office's own checks, one independent review | A one-page idea finishes in at most 8 requests, planning included, with the same checks |
+| Two ideas from two providers and a third that judges, only where the look decides and the owner allows it | The chosen idea beats the single one in a blind choice |
+| The orchestrator picks the path and says why | The reason is on the plan before the owner approves it |
+
+### Phase 5. Larger projects
+
+| Item | Done when |
+| --- | --- |
+| Work in parts: each part can be used, and the checks of earlier parts run again | A project of three parts finishes without breaking an earlier one |
+| Interfaces with a build step, such as React with Vite, are tried in the workshop | Their pages are photographed and used like plain pages |
+| One service with a database, from the owner's field | It is built, tested and measured again with the rule of phase 3 |
+| A release kit in every delivery: pipeline, preview, run guide, health check and way back | The owner, who knows this field best, accepts it without rewriting it |
+
+### Phase 6. Everyday use
+
+| Item | Done when |
+| --- | --- |
+| Decisions reach the owner's phone | One decision is made from a phone, on a hosting choice that the owner approved |
+| Merge into `main` | The owner decides after phase 3, with a passing Windows run |
+| Smaller source files, and no unused packages or one-time scripts | `worker.mjs` and `Worker.tsx` are split, and the unused parts are connected or removed |
+| The remaining release cards, P25 to P32 | Each card has its evidence |
+
+## Targets
+
+They are checked again after every live project. When a number does not move, the plan changes.
+
+| Measure | Now | Target |
+| --- | --- | --- |
+| Tasks accepted without a correction | 12 of 24 | 7 of 10 |
+| Requests for a small project | 15 to 29, planning not included | At most 8, planning included |
+| Working faults still there after the reviewers approved | Two in the last trial. The reviewers had mentioned both and approved. | None |
+| Decisions that the owner makes in one project | 3 on average, 7 at most | At most 3 |
+| Blind choice against one strong session | No winner twice | The Office in 2 of 3 |
+
+## Not now
+
+More providers, more decoration, native phone apps, a link to design tools and video lessons. None of them moves a number above.
+
+## What needs the owner
+
+| When | Decision |
+| --- | --- |
+| Phase 1 | Whether the hosted Windows and Linux checks may run for this branch |
+| Phase 3 | The number of requests, then the blind choice |
+| Phase 4 | Whether small work takes the short path by default |
+| Phase 6 | Where the Office is hosted, and the merge |
+
+Everything else is decided by the coordinator and recorded on the board.

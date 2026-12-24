@@ -31,4 +31,4 @@ Use a synthetic build-status API as the first pilot. Preview its tasks, review a
 
 Count accepted tasks by route, verification failures, owner waiting time, elapsed time, retries, tokens when reported and additional spend. Target 80% of routine implementation on lightweight models as a hypothesis. Revisit with measured samples. Never substitute estimated zero for unavailable usage.
 
-See [implementation cards](IMPLEMENTATION_PLAN.md) and [architecture](ARCHITECTURE.md).
+The current order of work and its measured targets are in [the roadmap](ROADMAP.md). See also [implementation cards](IMPLEMENTATION_PLAN.md) and [architecture](ARCHITECTURE.md).
