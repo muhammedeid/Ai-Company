@@ -124,7 +124,7 @@ export function PlanSummary({s,t,tasks,busy,edited,again}:{s:PlanSession;t:Trans
     open:t('فيه ملاحظات على الخطة والتعديل ما وصلش. راجعها قبل ما تحفظ.','The plan has open findings and the improved version did not arrive. Read them before you save.'),
     missing:t('مراجعة الخطة ما وصلتش. محدش راجعها غيرك.','The check of this plan did not arrive. Nobody else has reviewed it.')
   }
-  const kinds:Record<string,string>={access:t('أمان وصلاحيات','security or access'),database:t('قاعدة بيانات','database'),operations:t('تشغيل أو نشر','operations'),
+  const kinds:Record<string,string>={design:t('شكل التصميم','the design direction'),access:t('أمان وصلاحيات','security or access'),database:t('قاعدة بيانات','database'),operations:t('تشغيل أو نشر','operations'),
     technology:t('اختيار تقنية','technology'),sensitive:t('أمان أو دفع أو بيانات خاصة','security, payments or private data')}
   // One row for each reason. A word in the idea holds every task back, so it is said once.
   const held=Object.values((s.owner??[]).reduce<Record<string,{kind:string;word?:string;from?:string;tasks:number[]}>>((all,o)=>{

@@ -90,3 +90,9 @@ The same authentication, limits and error responses apply. No endpoint here crea
 - POST /v1/planner/preview splits a brief by its words. It accepts only `ai:false` and sends nothing.
 - GET /v1/planner/session returns the current planning session, or `phase:"idle"`. POST to the same path starts one with the planner fields, `ai:true`, `consent:true` and `models:{plan,review}`, and returns 202. It returns 409 for a model that is not connected or while another session is working. POST /answer, /again and /drop below it take the `ticket`. See [smart planning](PLANNING.md).
 - POST /v1/planner/commit saves an approved plan. A plan from a session also needs `session` with its ticket, and returns 412 when the session or the board has changed.
+
+## Workshop
+
+- `POST /v1/worker/:id/pictures` with `task` and `folder` returns the pictures of one delivery as data URLs. It needs the Office session.
+- `POST /v1/worker/:id/mandate` accepts `workshop:true` with `action:"start"`. It returns 409 when no browser is found or when Claude Code does not pass the folder check.
+- `mandate.offer.workshop` is `ready`, `browser` (no browser) or `program` (the folder check failed).

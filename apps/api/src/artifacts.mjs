@@ -5,7 +5,7 @@ import { root } from '../../../scripts/common.mjs'
 import { credentials } from './credentials.mjs'
 
 const device=/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
-const ext=/\.(md|markdown|txt|json|js|mjs|ts|tsx|jsx|css|html?|cs|csproj|sql|ps1|py|yml|yaml|xml|sh|scss|http|csv|vue|tsproj)$/i
+const ext=/\.(md|markdown|txt|json|js|mjs|ts|tsx|jsx|css|html?|cs|csproj|sql|ps1|py|yml|yaml|xml|sh|scss|http|csv|vue|tsproj|svg)$/i
 export function ensure(ok,reason='invalid-output'){
   if(!ok)throw new Error(reason)
 }
@@ -24,7 +24,7 @@ export function safeName(name){
 
 // The short summary is display metadata. Validate text before shortening it
 // so a sensitive suffix cannot be hidden beyond the card's character limit.
-function handoff(value,sensitive){
+export function handoff(value,sensitive){
   const text=typeof value==='string'?value:
     Array.isArray(value)&&value.every(v=>typeof v==='string')?value.join('\n'):''
   ensure(clean(text,sensitive),'unsafe')
@@ -47,6 +47,9 @@ function defectList(value,sensitive){
     return {...(typeof task==='string'&&/^T\d+$/.test(task)?{task}:{}),text:text.replace(/\s+/gu,' ').trim().slice(0,400).replace(/[\uD800-\uDBFF]$/u,'')}
   })
 }
+
+// A workshop file may be a full stylesheet or a script. One text reply stays much smaller.
+export const largestFile=262144
 
 export function parseFiles(raw,canWrite,sensitive,testing=false){
   ensure(clean(raw,sensitive),'unsafe')
@@ -125,7 +128,7 @@ export function readOutput(id,entry,index){
   const name=parts.pop()
   const dest=join(directory([...entry.folder.split('/'),...parts]),name)
   const st=lstatSync(dest)
-  ensure(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=32768,'path')
+  ensure(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=largestFile,'path')
   const content=readFileSync(dest,'utf8')
   ensure(hash(content)===file.hash,'modified')
   return content

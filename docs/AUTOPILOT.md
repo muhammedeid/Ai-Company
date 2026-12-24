@@ -167,6 +167,10 @@ type 99.9 and expect 43.2. The build runs them in a real browser on every review
 - They do not judge looks or cover a project that needs a server or a build step. If the
   tester lists none, the task card says that the build only opened the page.
 
+## Workshop
+
+With the workshop on, designers and developers write real files and see pictures of the page before they deliver. The owner approves the design direction first. See [WORKSHOP.md](WORKSHOP.md).
+
 ## Page preview
 
 "Try the page" runs a delivered HTML page with its own CSS and JavaScript at phone and

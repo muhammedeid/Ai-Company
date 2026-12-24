@@ -32,7 +32,7 @@
 .worker fieldset[hidden]{display:none}
 @media(max-width:520px){.mandate-row button,.mandate>.primary,.mandate-pause>.primary{flex:1 1 auto;justify-self:stretch}}
 .mandate article[data-settled]{border-inline-start-color:var(--accent)}
-.mandate-defects{margin:4px 0;padding-inline-start:22px;overflow-wrap:anywhere}
+.mandate-defects{margin:4px 0;padding-inline:22px;overflow-wrap:anywhere}
 .mandate-defects li+li{margin-top:4px}
 .mandate-build b{font-weight:600}
 .mandate-form>.worker-choice{max-width:none}

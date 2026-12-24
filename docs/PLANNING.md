@@ -54,6 +54,8 @@ looks for words in the brief and the task, so a task that hides personal data be
 title can be missed. When the owner's answers mention a protected subject and no task does,
 the reviewer is told and the screen says so.
 
+With a workshop, the planner is also told that one frontend developer owns the whole interface, that a design direction comes first when people will look at the result, and that the owner's wishes about look and motion stay in the tasks. More than one frontend task is reported as a problem. The estimate adds one improvement round and one look review for a page.
+
 ## Quick split without AI
 
 This option looks for words in the brief and fills a fixed template. It is a rough start that

@@ -2,26 +2,29 @@ import {useState} from 'react'
 import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {PagePreview} from './PagePreview'
+import {Pictures,type Picture} from './Pictures'
 import './mandate.css'
 
 type Vote={role:string;provider?:string;verdict:string;finding:string}
 export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;publish?:boolean;retest?:boolean;unrun?:boolean;tests?:Check[];checks?:string}
 type Check={about:string;steps:{do:string;id:string;text?:string}[]}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;tests?:number;failed?:number;from?:string[];by?:{role:string;provider?:string}[]}
-export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
-  limit?:number;used?:number;antigravity?:boolean;opus?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
-type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[]}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
-  send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>}
+export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
+  limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[]}
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+  send:(body:object)=>Promise<boolean>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;step?:{round:number;act:string}}
 
-const decisions=['technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven']
+const decisions=['design','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven']
 const coders=['frontend-developer','backend-developer','mobile-developer']
 const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?id.slice(6):id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
-export function Mandate({value,items,project,data,t,busy,occupied,send,open,page}:Props){
+export function Mandate({value,items,project,data,t,busy,occupied,send,open,page,pictures,step}:Props){
   const [requests,limit]=useState(value.offer.requests)
   const [antigravity,google]=useState(true)
   const [opus,strong]=useState(true)
   const [own,helper]=useState('')
+  const [bench,arrange]=useState(true)
+  const able=value.offer.workshop==='ready'
   const hub=value.offer.github
   const [upload,choose]=useState(value.github??hub.mode)
   const [repo,rename]=useState(value.repo||hub.name)
@@ -35,6 +38,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   const cap=value.limit??0
   const amounts=[10,20,30].map(n=><option key={n} value={n}>{n}</option>)
   const why:Record<string,[string,string]>={
+    design:[t('اتجاه التصميم','The design direction'),t('ده الشكل اللي الواجهة كلها هتتبني عليه. افتحه، واعتمده لو عاجبك أو اكتب إيه يتغير.','The whole interface is built on this look. Open it, then accept it or say what should change.')],
     technology:[t('اختيار تقني للمشروع','A technology choice'),t('هيأثر على التكلفة والتشغيل بعد كده. اقرا الاختيار والبديل قبل ما تعتمده.','It affects cost and operations later. Read the choice and the alternative before you accept.')],
     access:[t('قرار أمان أو صلاحيات','A security or access decision'),t('مين يدخل وعلى إيه قرارك إنت.','Who can reach what is your decision.')],
     database:[t('قرار قاعدة بيانات','A database decision'),t('تغيير البيانات صعب يرجع. راجع خطوات الرجوع.','Data changes are hard to undo. Check the recovery steps.')],
@@ -63,7 +67,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     failures:t('تلات محاولات ورا بعض فشلوا. شوف السجل قبل ما تكمّل.','Three runs in a row failed. Read the log before you continue.'),
     changed:t('حاجة اتغيرت أثناء الشغل. راجع اللوحة وكمّل.','Something changed during the work. Check the board, then continue.')
   }
-  const failed:Record<string,string>={unchecked:t('التقرير رجع من غير اختبارات القبول','the report came back without its acceptance tests'),readonly:t('الموظف رجّع كود، ودوره تقرير بس','the employee returned code, but the role only writes reports'),provider:t('المزوّد مردّش','the provider did not answer'),repeat:t('نفس الخطوة فشلت مرتين','the same step failed twice'),
+  const failed:Record<string,string>={program:t('Claude Code على الجهاز ما نجحش في اختبار العزل','Claude Code on this computer did not pass the folder check'),workshop:t('التسليم ده اتعمل في ورشة، والورشة مقفولة في التفويض ده','this delivery was made in a workshop, which is off in this mandate'),files:t('ملفات الورشة ما ينفعش تتسلم','the workshop files cannot be delivered'),unchecked:t('التقرير رجع من غير اختبارات القبول','the report came back without its acceptance tests'),readonly:t('الموظف رجّع كود، ودوره تقرير بس','the employee returned code, but the role only writes reports'),provider:t('المزوّد مردّش','the provider did not answer'),repeat:t('نفس الخطوة فشلت مرتين','the same step failed twice'),
     revisions:t('التعديلات المسموحة خلصت','the allowed revisions are used'),dependencies:t('مهمة قبلها ناقصة','an earlier task is unfinished'),
     unchanged:t('رجّع نفس الملفات من غير تعديل','it returned the same files'),changed:t('المهمة اتغيرت أثناء الشغل','the task changed during the work'),
     capacity:t('في مهام مفتوحة كتير. اقفل واحدة الأول','too many tasks are open. Finish one first'),inactive:t('الموظف موقوف','the employee is suspended'),
@@ -153,6 +157,9 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
   const tryButton=(item?:Item)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={'ask-preview-'+item.id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
   const trial=(item?:Item)=>item&&showing===item.folder&&<PagePreview key={item.folder} name={item.files[sheet(item)]!} t={t} load={()=>page(item.id,item.folder,sheet(item))}
     onIssue={text=>{write(item.id);say(text)}}/>
+  const seen=(item?:Item)=>item&&!!item.pictures?.length&&<Pictures key={item.folder} list={item.pictures} load={()=>pictures(item.id,item.folder)} t={t} name={title(item.id)}/>
+  const effort=(item?:Item)=>item?.workshop&&item.effort&&<p className="mandate-build" data-testid={'effort-'+item.id}><b>{t('الورشة:','Workshop:')}</b> {t('طلبات آخر نسخة ','requests for this revision ')}<bdi>{item.effort.requests}</bdi>{t('، وخطوات ',', steps ')}<bdi>{item.effort.turns}</bdi>
+    {!item.pictures?.length&&item.files.some(f=>/\.html?$/i.test(f))&&t('. الصفحة ما اتصورتش، فمحدش شاف شكلها.','. No picture was taken, so nobody saw how the page looks.')}</p>
   const left=tasks.some(x=>x.status!=='done')
   const fresh=state==='none'||state==='paused'&&value.reason==='expired'||state==='finished'&&left
 
@@ -161,19 +168,22 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
     <p>{value.reason==='expired'?paused.expired:t('توافق مرة واحدة، وهو يوزّع الشغل ويراجعه ويصلّحه، ويرجعلك في القرارات المهمة بس.','Approve once. It assigns, reviews and fixes the work, and returns to you only for important decisions.')}</p>
     <dl>
       <div><dt>{t('يقرر لوحده','It decides')}</dt><dd>{t('الترتيب والموظف والموديل، والمراجعة، وترجيع عيوب الاختبار للمبرمج، وقبول المستندات اللي مراجع مستقل وافق عليها.','Order, employee and model, reviews, returning test defects to the developer, and accepting documents that an independent reviewer approved.')}</dd></div>
-      <div><dt>{t('يرجعلك فيه','It asks you')}</dt><dd>{t('اختيار التقنية، الأمان والصلاحيات والدفع والبيانات، والكود اللي مالوش بناء ناجح.','Technology, security, access, payments and data, and code without a passing build.')}</dd></div>
+      <div><dt>{t('يرجعلك فيه','It asks you')}</dt><dd>{t('شكل التصميم، واختيار التقنية، والأمان والصلاحيات والدفع والبيانات، والكود اللي مالوش بناء ناجح.','The design direction, technology, security, access, payments and data, and code without a passing build.')}</dd></div>
       <div><dt>{t('ميعملوش أبدًا','It never')}</dt><dd>{terms.github==='off'?t('رفع أو دمج أو نشر أو حذف أو صرف، ولا يبعت لبوت مشترك.','Pushes, merges, deploys, deletes, spends, or sends to a shared bot.'):
         t('دمج أو نشر أو حذف أو صرف، ولا يرفع لأي مكان غير المستودع الخاص ده، ولا يبعت لبوت مشترك.','Merges, deploys, deletes, spends, uploads anywhere except this private repository, or sends to a shared bot.')}</dd></div>
     </dl>
     <div className="mandate-form">
       <label>{t('أقصى عدد طلبات','Request limit')}<select data-testid="mandate-limit" value={requests} onChange={e=>limit(Number(e.target.value))}>{amounts}</select></label>
+      <label className="worker-choice"><input type="checkbox" data-testid="mandate-workshop" checked={able&&bench} disabled={!able} onChange={e=>arrange(e.target.checked)}/>{t('ورشة: المصمم والمبرمجين يكتبوا ملفات حقيقية ويشوفوا صور الصفحة ويحسّنوها. جودة أعلى واستهلاك أكبر من اشتراكك.','Workshop: the designer and developers write real files, see pictures of the page and improve it. Better quality, and it uses more of your plan.')}</label>
+      {able?bench&&<small>{t('Claude بيكتب جوه فولدر المهمة في المشروع بس، من غير أوامر ولا إنترنت. المكتب بيتأكد من ده على جهازك قبل ما يبدأ.','Claude writes only inside the task folder of this project, with no commands and no internet. The Office checks this on your computer before it starts.')}</small>:
+        <small role="alert" data-testid="mandate-workshop-off">{value.offer.workshop==='program'?t('برنامج Claude Code على جهازك ما نجحش في اختبار إنه يفضل جوه الفولدر، فالورشة مقفولة. حدّثه وافتح المكتب تاني.','Claude Code on this computer did not pass the check that it stays inside its folder, so the workshop is off. Update it, then restart the Office.'):t('الورشة محتاجة Chrome أو Edge على الجهاز عشان تصوّر الصفحات.','The workshop needs Chrome or Edge on this computer to photograph pages.')}</small>}
       <label className="worker-choice"><input type="checkbox" data-testid="mandate-google" checked={antigravity} onChange={e=>google(e.target.checked)}/>{t('استخدم Antigravity مع Claude لو متوصل، عشان المراجع يبقى من شركة تانية.','Use Antigravity with Claude when connected, so the reviewer comes from another provider.')}</label>
-      <label className="worker-choice"><input type="checkbox" data-testid="mandate-opus" checked={opus} onChange={e=>strong(e.target.checked)}/>{t('استخدم Opus للقرارات المعمارية والأمنية. بيستهلك أكتر من اشتراكك.','Use Opus for architecture and security. It uses more of your plan.')}</label>
+      <label className="worker-choice"><input type="checkbox" data-testid="mandate-opus" checked={opus} onChange={e=>strong(e.target.checked)}/>{t('استخدم Opus للتصميم والبرمجة في الورشة، وللقرارات المعمارية والأمنية. بيستهلك أكتر من اشتراكك.','Use Opus for design and code in the workshop, and for architecture and security. It uses more of your plan.')}</label>
       {value.offer.local.length>0&&<label>{t('مين يكتب المستندات والاختبارات العادية','Who writes ordinary documents and tests')}<select data-testid="mandate-local" value={own} onChange={e=>helper(e.target.value)}>
         <option value="">{t('المزوّدين المتصلين','The connected providers')}</option>{value.offer.local.map(id=><option key={id} value={id}>{id.slice(6)}{value.offer.cloud.includes(id)?t(' (على سيرفرات برا جهازك)',' (runs outside this computer)'):''}</option>)}</select></label>}
       {hub.mode==='off'?<p>{t('الكود هيتراجع بالقراءة بس. عشان يتبني ويتجرّب تلقائي، اربط GitHub من الإعدادات الأول.','Code is only read by reviewers. To build and test it automatically, connect GitHub in Settings first.')}</p>:uploadFields}
     </div>
-    <button className="primary" data-testid="mandate-start" disabled={busy||occupied} onClick={()=>send({action:'start',requests,antigravity,opus,local:own,...terms,scope:value.offer.scope,consent:true})}>
+    <button className="primary" data-testid="mandate-start" disabled={busy||occupied} onClick={()=>send({action:'start',requests,antigravity,opus,workshop:able&&bench,local:own,...terms,scope:value.offer.scope,consent:true})}>
       {t('موافق، ابدأ','Approve and start')}</button>
     <small>{t('الموافقة لمدة ','Valid for ')}{value.offer.days}{t(' أيام، للمشروع ده بمهامه الحالية بس. تقدر توقفه في أي وقت.',' days, for this project and its current tasks only. Stop it at any time.')}</small>
   </section>
@@ -186,6 +196,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       {state==='active'&&<button disabled={busy} data-testid="mandate-stop" onClick={()=>send({action:'stop'})}>{t('وقّف المنسق','Stop the orchestrator')}</button>}
     </div>
     <label className="mandate-meter">{t('الطلبات','Requests')} <bdi>{used} / {cap}</bdi><progress max={cap||1} value={used}/></label>
+    {step&&state==='active'&&<p className="mandate-step" role="status" data-testid="mandate-step">{step.act==='look'?t('المكتب بيفتح الصفحة ويصوّرها.','The Office is opening the page and taking pictures.'):step.round===1?t('الموظف بيكتب الملفات في الورشة. ده بياخد دقايق.','The employee is writing files in the workshop. This takes minutes.'):t('الموظف شاف النتيجة وبيحسّنها. جولة ','The employee saw the result and is improving it. Round ')+step.round+'.'}</p>}
     {state==='paused'&&<div className="mandate-pause"><p>{paused[value.reason??'']??value.reason}</p>
       {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={requests} onChange={e=>limit(Number(e.target.value))}>{amounts}</select>
         <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests})}>{t('زوّد الطلبات','Add requests')}</button></div>:
@@ -209,6 +220,8 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
           {votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)}
           {settled&&!['code','unproven'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
           {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{text}</li>)}</ol>}
+          {['design','code','publish','stuck','unproven','sensitive'].includes(ask.kind)&&<>{effort(item)}{seen(item)}</>}
+          {item&&!!item.notes?.length&&<ul className="mandate-defects" data-testid={'notes-'+ask.task}>{item.notes.map((text,i)=><li key={i} dir="auto"><bdi>{text}</bdi></li>)}</ul>}
           {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish||ask.retest)&&build(item)}
           {ask.unrun&&ask.kind!=='unproven'&&<p>{t('اختبارات القبول دي ما اتشغلتش على النسخة دي.','These acceptance tests did not run on this revision.')}</p>}
           {item&&proof(item,ask.tests)}
@@ -219,14 +232,14 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
             {(ask.publish||ask.kind==='publish')&&<button className={ask.kind==='publish'?'primary':undefined} disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{ask.detail?t('جرّب الرفع تاني','Try the upload again'):t('ارفعها وابنيها','Upload and build it')}</button>}
             {ask.kind==='build'&&value.uploads?.[ask.folder]&&<button disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{t('شوف البناء تاني','Check the build again')}</button>}
             {ask.kind==='publish'&&!item?.ci&&<button disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها من غير بناء','Accept without a build')}</button>}
-            {['code','publish','stuck','unproven'].includes(ask.kind)&&tryButton(item)}
+            {['design','code','publish','stuck','unproven'].includes(ask.kind)&&tryButton(item)}
             {settled&&<button className="primary" disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها','Accept')}</button>}
             {ask.retest&&<button disabled={busy} data-testid={'ask-retest-'+ask.task} onClick={()=>send({action:'retest',task:ask.task,folder:ask.folder})}>{t('الاختبار نفسه غلط','The test itself is wrong')}</button>}
             {again&&<button className="primary" disabled={busy} data-testid={'ask-retry-'+ask.task} onClick={()=>send({action:'retry',task:ask.task})}>{t('جرّب تاني','Try again')}</button>}
             {ask.folder&&!['held','sql'].includes(ask.kind)&&<button disabled={busy} aria-expanded={writing===ask.task} data-testid={'ask-revise-'+ask.task} onClick={()=>mark(ask.task)}>{t('اطلب تعديل','Ask for a change')}</button>}
             {ask.folder&&<button data-testid={'ask-files-'+ask.task} onClick={()=>open(ask.task)}>{t('شوف الملفات','See the files')}</button>}
           </div>
-          {['code','publish','stuck','unproven'].includes(ask.kind)&&trial(item)}
+          {['design','code','publish','stuck','unproven'].includes(ask.kind)&&trial(item)}
           {correction(ask.task,ask.folder)}
         </article>
       })}
@@ -236,6 +249,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send,open,page
       <div className="mandate-asks">{list.map(item=><article key={item.id} data-settled="true">
         <strong><bdi>{title(item.id)}</bdi></strong>
         {reviewed(item)}
+        {effort(item)}{seen(item)}
         {build(item)}
         {proof(item)}
         <div className="mandate-row">{tryButton(item)}<button data-testid={'done-files-'+item.id} onClick={()=>open(item.id)}>{t('شوف الملفات','See the files')}</button>

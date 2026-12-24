@@ -8,6 +8,7 @@ import { claudeModel } from './claude.mjs'
 import { agyProvider } from './antigravity.mjs'
 import { localProviders } from './local-models.mjs'
 import { gatewayFor } from './chat.mjs'
+import { findBrowser } from './camera.mjs'
 import { createPlanning, planLimit } from './plan-session.mjs'
 import { flat, unmarked, ownerTasks, requests, unsaid } from './plan-rules.mjs'
 import { clean as usable } from './artifacts.mjs'
@@ -105,7 +106,7 @@ function connected() {
     ...(google ? [google] : []), ...localProviders()]
 }
 
-export function registerPlanner(app, { check, text, sensitive, transport, key:wrapperKey, executeClaude, ask, models = connected }) {
+export function registerPlanner(app, { check, text, sensitive, transport, key:wrapperKey, executeClaude, ask, models = connected, workshop = () => !!findBrowser() }) {
   const key = randomBytes(32)
   const gateway = gatewayFor(app)
   ask ??= options => gateway.request({ ...options, consent:true, artifactContext:true, planning:true, transport, key:wrapperKey, executeClaude })
@@ -200,7 +201,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       summary,questions,answers,failure,again:Boolean(resume) && used < planLimit }
     if (phase !== 'ready') return base
     return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,later:s.plan.later,
-      requests:requests(s.plan.tasks,brief),owner:ownerTasks(s.plan.tasks,brief),
+      requests:requests(s.plan.tasks,brief,s.workshop),owner:ownerTasks(s.plan.tasks,brief,s.workshop),
       plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request)) }
   }
   function held(body,...keys) {
@@ -218,7 +219,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     const usable = models()
     check(usable.includes(chosen.plan) && usable.includes(chosen.review),409)
     check(!planning.busy(),409)
-    return reply.code(202).send(view(planning.begin(input,{ ...chosen })))
+    return reply.code(202).send(view(planning.begin({ ...input,workshop:workshop() && models().some(id => id === 'opus' || id === 'sonnet') },{ ...chosen })))
   })
   app.post(place + '/answer',(req,reply) => {
     const s = held(req.body,'answers')

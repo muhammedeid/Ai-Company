@@ -1,7 +1,7 @@
 import type {Translate} from './dashboard/Projects'
 
 export type Policy={
-  rule:'ciSample'|'shared'|'local'|'plan'|'opus'|'routine'|'risk'|'standard'
+  rule:'ciSample'|'shared'|'local'|'plan'|'opus'|'routine'|'risk'|'standard'|'workshop'
   call?:number
   limit?:number
   evidence?:{passed:number;total:number}
@@ -18,6 +18,7 @@ export function RouteReason({policy,t,batch=false}:{policy?:Policy;t:Translate;b
     opus:t('تم تفعيل Opus للمهام الحرجة.','Opus is enabled for critical decisions.'),
     routine:t('Haiku متاح لمهمة روتينية.','Haiku is available for routine work.'),
     risk:t('قاعدة المخاطر بتوجّه المهمة دي لـ Sonnet.','Risk policy routes this task to Sonnet.'),
+    workshop:t('بيشتغل في ورشة: ملفات حقيقية وصور للصفحة وجولة تحسين.','Works in a workshop: real files, pictures of the page and a round of improvement.'),
     standard:t('Sonnet هو الاختيار الافتراضي حسب القواعد الحالية.','Sonnet is the default under the current rules.')
   }
   const s=policy.sample

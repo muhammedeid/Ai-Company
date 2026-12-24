@@ -1,0 +1,7 @@
+.pictures-tools,.pictures-tools>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pictures-tools{justify-content:space-between;margin-bottom:10px}
+.pictures-tools bdi{font-variant-numeric:tabular-nums}
+.pictures figure{margin:0;display:grid;gap:8px;justify-items:center}
+.pictures img{display:block;max-width:100%;max-height:72vh;width:auto;height:auto;border:1px solid var(--line);background:var(--bg)}
+.pictures figcaption{font-size:.9rem;color:var(--muted);overflow-wrap:anywhere}
+.pictures .pictures-tools button[aria-pressed=true]{background:var(--ink);color:var(--paper)}

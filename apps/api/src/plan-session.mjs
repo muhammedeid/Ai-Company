@@ -32,7 +32,7 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
         if(s.phase==='repairing')throw error
         return settle(s,'repairing',{problem:error.message})
       }
-      settle(s,'checking',{problem:'',notes:inspect(s.plan,s.brief,s.lang)})
+      settle(s,'checking',{problem:'',notes:inspect(s.plan,s.brief,s.lang,s.workshop)})
     },
     checking(s,raw){
       const {verdict,findings}=parse(readVerdict,raw)
@@ -42,11 +42,11 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     },
     improving(s,raw){
       const plan=parse(text=>readPlan(text,staff()),raw)
-      const open=inspect(plan,s.brief,s.lang)
+      const open=inspect(plan,s.brief,s.lang,s.workshop)
       // One more round when the company's own rules are still broken. It uses what is left of the same limit.
       if(open.length&&!s.left.length&&s.used<planLimit)return settle(s,'improving',{plan,left:open})
       // A second round that made things worse is not used.
-      if(s.left.length&&burden(plan,s.brief)>burden(s.plan,s.brief))return settle(s,'ready',{review:'improved',open:s.left})
+      if(s.left.length&&burden(plan,s.brief,s.workshop)>burden(s.plan,s.brief,s.workshop))return settle(s,'ready',{review:'improved',open:s.left})
       settle(s,'ready',{plan,review:'improved',open})
     }
   }

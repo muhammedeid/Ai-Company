@@ -1,10 +1,12 @@
 // Server policy. An adapter is never selected by a client command or file path.
-const define=(id,transport,shared=false)=>Object.freeze({
-  id,transport,shared,mode:id==='local-reuse'?'reuse':'text',
-  maxCalls:id==='local-reuse'?0:1,commandAccess:false,workspaceWrite:false
+const define=(id,transport,shared=false,calls=1)=>Object.freeze({
+  id,transport,shared,mode:id==='local-reuse'?'reuse':calls>1?'files':'text',
+  maxCalls:id==='local-reuse'?0:calls,commandAccess:false,workspaceWrite:calls>1
 })
 const local=define('local-reuse','local')
 const claude=define('claude-restricted','cli')
+const workshop=define('claude-workshop','cli',false,3)
+const reading=define('claude-reading','cli')
 const agy=define('antigravity-plan','cli')
 const own=define('local-model','http')
 const instinct=define('instinct-shared','http',true)
@@ -22,5 +24,5 @@ export function executionFor(provider,requested='auto'){
 }
 
 export function planQueue(queue){
-  return queue.map(row=>({...row,execution:executionFor(row.provider)}))
+  return queue.map(row=>({...row,execution:row.workshop&&executionFor(row.provider)===claude?row.workshop==='write'?workshop:reading:executionFor(row.provider)}))
 }

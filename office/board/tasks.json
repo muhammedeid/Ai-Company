@@ -768,6 +768,15 @@
       "after": [],
       "status": "done",
       "result": "One missed GitHub answer repeats the upload once, and a stop in the pause wins. Planner avoids needless links. 444 tests and web journey pass, independent review approved. Effect in a live run: not verified."
+    },
+    {
+      "id": "T043",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Give code tasks a workshop: real files, screenshots and improvement rounds",
+      "after": [],
+      "status": "done",
+      "result": "Makers write real files, see desktop and phone pictures and improve them; the owner approves the design first. 458 tests, web journey and a stand-in rehearsal with a real browser pass; review approved. Real-model quality, effort and Windows: not verified."
     }
   ]
 }

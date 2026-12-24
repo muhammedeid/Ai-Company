@@ -33,3 +33,5 @@ date | who | lesson | saved in
 2026-12-23 | Owner | Run the demo yourself, let me watch, and explain exactly what happens. Do not ask me to do the clicking. | CLAUDE.md and office/skills/document-operation/SKILL.md
 
 2026-12-23 | Owner | Acceptance criteria run as real checks in every build. A wrong result returns to the developer before I am asked. | docs/AUTOPILOT.md, office/skills/test-acceptance/SKILL.md and apps/api/src/acceptance.mjs
+
+2026-12-23 | Owner | The finished page was worse than ordinary. One chat with a strong model would do better, so I cannot depend on the company. The product must reach a professional level, judged by eye. | CLAUDE.md, docs/WORKSHOP.md, office/skills/implement-view/SKILL.md, office/skills/design-flow/SKILL.md and apps/api/src/workshop.mjs

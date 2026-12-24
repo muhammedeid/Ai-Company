@@ -1,0 +1,122 @@
+import {copyFileSync,existsSync,lstatSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import {join} from 'node:path'
+import {clean,directory,ensure,handoff,largestFile,projectId,safeName} from './artifacts.mjs'
+import {isFont,readFont,wantedFonts} from './fonts.mjs'
+import {again} from './workshop-rules.mjs'
+
+// A workshop is a folder where one employee writes real files, sees pictures of the result and improves it.
+// The Office creates it, reads the result and removes it. Only checked files become a delivery.
+export const makers=['frontend-developer','backend-developer','mobile-developer','ui-ux-designer']
+export const rounds=3
+const most={files:60,total:3000000}
+const own=['pictures','reference']
+const picture=/^\d-(desktop|phone)-\w{1,3}\.jpg$/
+export const isPage=name=>/\.html?$/i.test(name)
+export const pagesOf=files=>files.map(f=>f.path).filter(isPage).sort((a,b)=>Number(/^index\.html?$/i.test(b))-Number(/^index\.html?$/i.test(a))||a.split('/').length-b.split('/').length||a.localeCompare(b))
+
+const gallery=(id,folder)=>['projects',id,'pictures',folder.slice(-36)]
+function list(id,entry){
+  return (entry.pictures??[]).filter(p=>picture.test(p.name)&&existsSync(join(directory(gallery(id,entry.folder)),p.name)))
+}
+export function savePictures(id,folder,bench,pictures){
+  if(!pictures.length)return []
+  const to=directory(gallery(id,folder),true)
+  for(const {name} of pictures)copyFileSync(join(bench.folder,'pictures',name),join(to,name))
+  return pictures
+}
+export function readPictures(id,entry){
+  if(!entry.pictures?.length)return []
+  return list(id,entry).map(p=>({...p,data:'data:image/jpeg;base64,'+readFileSync(join(directory(gallery(id,entry.folder)),p.name)).toString('base64')}))
+}
+
+export function openBench(id,task,sensitive){
+  ensure(projectId(id)&&/^T\d+$/.test(task),'path')
+  const parent=directory(['projects',id,'workshop'],true)
+  // One job runs at a time. Anything here was left behind by an Office that stopped.
+  for(const name of readdirSync(parent))rmSync(join(parent,name),{recursive:true,force:true,maxRetries:5,retryDelay:100})
+  const base=['projects',id,'workshop',task+'-'+randomUUID()],folder=directory(base,true)
+  const taken=new Set(),shared=[]
+  const put=(prefix,files)=>{
+    for(const {path,content} of files){
+      // Fonts are large and never edited, so the Office adds them at the end.
+      if(isFont(path))continue
+      ensure(safeName(path),'path')
+      const parts=[...prefix,...path.split('/')],name=parts.pop()
+      writeFileSync(join(directory([...base,...parts],true),name),content,{flag:'wx',mode:0o600})
+    }
+  }
+  const pictures=(prefix,entry)=>{
+    const found=entry.pictures?.length?list(id,entry):[]
+    if(found.length){
+      const to=directory([...base,...prefix,'pictures'],true)
+      for(const {name} of found)copyFileSync(join(directory(gallery(id,entry.folder)),name),join(to,name))
+    }
+    return found
+  }
+  return {folder,parts:base,
+    start:files=>put([],files),
+    show:entry=>pictures([],entry),
+    // Another employee's delivery. `code` files are published beside the new ones.
+    refer(entry,files,code){
+      put(['reference',entry.id],files)
+      if(code)for(const file of files){taken.add(file.path.toLowerCase());shared.push(file)}
+      return {files:files.map(f=>f.path).filter(name=>!isFont(name)),pictures:pictures(['reference',entry.id],entry).length}
+    },
+    shared:()=>shared,
+    collect(){
+      const files=[],problems=[]
+      let total=0
+      const walk=parts=>{
+        for(const row of readdirSync(join(folder,...parts),{withFileTypes:true})){
+          const path=[...parts,row.name].join('/')
+          if(!parts.length&&own.includes(row.name)||isFont(path))continue
+          if(row.isDirectory()){if(parts.length<6)walk([...parts,row.name]);else problems.push(path+': the folder is too deep.');continue}
+          const file=join(folder,...parts,row.name),{size,nlink}=lstatSync(file)
+          if(!row.isFile()||nlink!==1){problems.push(path+': only ordinary files are allowed.');continue}
+          if(!safeName(path)||/^(ci|\.github|\.claude)\//i.test(path)||/(^|\/)claude(\.local)?\.md$/i.test(path)){problems.push(path+': this name, place or file type is not accepted. Use letters, digits, hyphens and underscores and an ordinary text source file, or remove it.');continue}
+          if(taken.has(path.toLowerCase())){problems.push(path+': another task already delivers this path. Use its file and remove this one.');continue}
+          if(size>largestFile){problems.push(path+': larger than '+largestFile/1024+' KB. Split it.');continue}
+          const content=readFileSync(file,'utf8').replace(/^\uFEFF/u,'')
+          if(!content.trim()){problems.push(path+': the file is empty.');continue}
+          if(content.includes('\uFFFD')){problems.push(path+': the file is not plain UTF-8 text.');continue}
+          if(!clean(content,sensitive)){problems.push(path+': contains something that looks like a credential, a value assigned to a name such as password, secret or token, or a hidden control character. Remove it or rename the variable.');continue}
+          total+=content.length
+          files.push({path,content})
+        }
+      }
+      walk([])
+      if(files.length>most.files)problems.push('There are '+files.length+' files. Deliver at most '+most.files+'.')
+      if(total>most.total)problems.push('The files are too large together. Stay under '+most.total/1000000+' MB.')
+      if(!files.length&&!problems.length)problems.push('No file was written. Write the delivery into the working folder.')
+      return {files:files.sort((a,b)=>a.path.localeCompare(b.path)),problems}
+    },
+    close(){rmSync(folder,{recursive:true,force:true,maxRetries:8,retryDelay:150})}
+  }
+}
+
+// Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request.
+export async function craft({bench,first,ask,shoot,more,step=()=>{}}){
+  let prompt=first,looked=false,best
+  for(let round=1;;round++){
+    step({round,act:'build'})
+    let text
+    try{text=await ask(prompt)}
+    // A later round that fails never loses a version that was already complete.
+    catch(error){if(best&&['provider','program'].includes(error.message))break;throw error}
+    const {files,problems}=bench.collect(),pages=pagesOf(files)
+    const added=wantedFonts(files).filter(name=>!bench.shared().some(f=>f.path===name)).map(path=>({path,content:readFont(path)}))
+    let view={pictures:[],findings:[]}
+    if(!problems.length&&pages.length){
+      step({round,act:'look'})
+      view=await shoot([...bench.shared(),...files,...added],pages)
+    }
+    if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:view.findings,rounds:round}
+    const see=view.pictures.length>0&&!looked
+    if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!see)break
+    looked||=see
+    prompt=again({problems:[...problems,...view.findings],pictures:view.pictures})
+  }
+  ensure(best,'files')
+  return best
+}

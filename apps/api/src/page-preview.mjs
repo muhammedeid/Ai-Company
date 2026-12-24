@@ -1,8 +1,8 @@
 import {randomUUID} from 'node:crypto'
 
 const types={html:'text/html',htm:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript',json:'application/json',
-  txt:'text/plain',csv:'text/plain',xml:'text/xml'}
-const kindOf=name=>types[name.split('.').at(-1).toLowerCase()]
+  svg:'image/svg+xml',txt:'text/plain',csv:'text/plain',xml:'text/xml'}
+export const kindOf=name=>types[name.split('.').at(-1).toLowerCase()]
 
 // Runs inside the delivered page. It only reports measurements to the Office window.
 const probe=`(()=>{

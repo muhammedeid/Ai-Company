@@ -1,5 +1,6 @@
 // Office Antigravity integration v1
 import type {WorkerService} from '../rooms/Worker'
+import type {Picture} from '../rooms/Pictures'
 import type {RoomService,RoomPreview} from '../rooms/Room'
 export type Project={id:string;brief:string;decisions?:string[];name?:string;repo?:string;archived?:boolean}
 export type Membership={id:string;participants:string[];lead:string}
@@ -108,6 +109,7 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
    async preview(id,config){return (await request<Awaited<ReturnType<WorkerService['preview']>>>(base(id)+'/preview',token,'POST',config)).data},
    async action(id,action,body){return (await request<Awaited<ReturnType<WorkerService['status']>>>(base(id)+'/'+action,token,'POST',body)).data},
    async file(id,task,index){return (await request<{content:string}>(base(id)+'/files/'+encodeURIComponent(task)+'/'+index,token)).data.content},
+   async pictures(id,task,folder){return (await request<{pictures:Picture[]}>(base(id)+'/pictures',token,'POST',{task,folder})).data.pictures},
    async page(id,task,folder,index){return (await request<{url:string}>(base(id)+'/page',token,'POST',{task,folder,index})).data.url}
  },
  rooms:{

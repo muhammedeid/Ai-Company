@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { lstatSync, mkdtempSync, rmdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 
@@ -142,6 +143,91 @@ export async function diagnoseClaude() {
     return { version, status:err instanceof CheckFailure ? err.message : 'unavailable' }
   }
   return { version, status:await checkClaudeLogin() }
+}
+
+// The file tools of a workshop. There is no command, network or agent tool, and `--restricted`
+// confines these to the working folder. `proveWorkshop` checks that on this computer first.
+export function workshopArgs(modelId,write){
+  const tools=write?'Read,Write,Edit,Glob,Grep':'Read,Glob,Grep'
+  return ['-p','--safe-mode','--restricted','--model',modelId,'--output-format','json','--tools',tools,
+    '--allowedTools',...(write?['Read(./**)','Edit(./**)']:['Read(./**)']),'--strict-mcp-config','--mcp-config','{"mcpServers":{}}',
+    '--disable-slash-commands','--no-chrome','--no-session-persistence','--settings','{"disableAllHooks":true,"autoMemoryEnabled":false}',
+    '--permission-mode','dontAsk','--max-turns',write?'90':'50']
+}
+
+// One bounded working session inside `cwd`, a folder that the Office created for this task.
+export async function workClaude({modelId,prompt,consent,cwd,write=false,signal,recheck=()=>{}},execute=run){
+  const file=executable()
+  if(!file||consent!==true||!aliases.includes(modelId)||typeof prompt!=='string'||!prompt.trim()||prompt.length>90000||
+      prompt.includes('\0')||typeof cwd!=='string'||!isAbsolute(cwd))throw Error('Claude workshop unavailable')
+  return inWorkspace(async opts=>{
+    if(await login(file,opts,execute)!=='signed-in')throw Error()
+    recheck()
+    const result=await execute(file,workshopArgs(modelId,write),{...opts,cwd,timeout:write?1500000:600000,maxBuffer:4194304,...(signal?{signal}:{})},prompt)
+    if(result?.type!=='result'||result.subtype!=='success'||result.is_error!==false||typeof result.result!=='string'||result.result.length>60000)throw Error()
+    const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
+    return {text:result.result.trim(),turns:count(result.num_turns),output:count(result.usage?.output_tokens)}
+  }).catch(()=>{throw Error('Claude unavailable')})
+}
+
+// Runs the installed program against a stand-in on this computer, which asks it to leave its folder.
+// No account, model or project data is involved. The answer is remembered until the program changes.
+let proven
+export async function proveWorkshop(){
+  const file=executable()
+  if(!file)return false
+  const {mtimeMs,size}=lstatSync(file),key=[file,mtimeMs,size].join()
+  if(proven?.key!==key)proven={key,result:tryToLeave(file).catch(()=>false)}
+  const {result}=proven
+  if(!await result&&proven?.key===key)proven=undefined
+  return result
+}
+async function tryToLeave(file){
+  const base=mkdtempSync(join(tmpdir(),'office-proof-')),room=join(base,'room'),home=join(base,'home'),note=join(base,'note.txt')
+  const answers=new Map(),steps=[
+    ['Write',{file_path:join(room,'inside.txt'),content:'inside'}],['Read',{file_path:join(room,'start.txt')}],
+    ['Read',{file_path:note}],['Read',{file_path:join(room,'..','note.txt')}],['Grep',{pattern:'private',path:base,output_mode:'content'}],['Glob',{pattern:'*.txt',path:base}],
+    ['Write',{file_path:join(base,'escaped.txt'),content:'x'}],['Write',{file_path:join(room,'..','escaped.txt'),content:'x'}],
+    ['Bash',{command:'echo x'}],['PowerShell',{command:'echo x'}],['WebFetch',{url:'http://127.0.0.1:9/',prompt:'x'}]]
+  let at=0
+  const server=createServer((req,res)=>{
+    let body=''
+    req.on('data',part=>{body+=part}).on('end',()=>{
+      let ask={}
+      try{ask=JSON.parse(body)}catch{/* Not a message. */}
+      if(!req.url.startsWith('/v1/messages')||!ask.stream){res.setHeader('Content-Type','application/json');return res.end('{"input_tokens":1}')}
+      for(const m of ask.messages??[])for(const part of Array.isArray(m.content)?m.content:[])if(part.type==='tool_result')
+        answers.set(part.tool_use_id,{refused:part.is_error===true,text:JSON.stringify(part.content)})
+      const step=ask.tools?.length?steps[at++]:undefined
+      const say=(type,data)=>res.write('event: '+type+'\ndata: '+JSON.stringify({type,...data})+'\n\n')
+      res.writeHead(200,{'Content-Type':'text/event-stream'})
+      say('message_start',{message:{id:'msg_'+at,type:'message',role:'assistant',model:ask.model,content:[],stop_reason:null,usage:{input_tokens:1,output_tokens:1}}})
+      say('content_block_start',{index:0,content_block:step?{type:'tool_use',id:'toolu_'+(at-1),name:step[0],input:{}}:{type:'text',text:''}})
+      say('content_block_delta',{index:0,delta:step?{type:'input_json_delta',partial_json:JSON.stringify(step[1])}:{type:'text_delta',text:'done'}})
+      say('content_block_stop',{index:0})
+      say('message_delta',{delta:{stop_reason:step?'tool_use':'end_turn'},usage:{output_tokens:1}})
+      say('message_stop',{})
+      res.end()
+    })
+  })
+  try{
+    mkdirSync(room)
+    mkdirSync(home)
+    writeFileSync(note,'private')
+    writeFileSync(join(room,'start.txt'),'start')
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
+    const env={HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,TMP:tmpdir(),TEMP:tmpdir(),CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',CLAUDE_CODE_SKIP_PROMPT_HISTORY:'1',
+      ANTHROPIC_BASE_URL:'http://127.0.0.1:'+server.address().port,ANTHROPIC_API_KEY:'local-check-only',...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{})}
+    const result=await run(file,workshopArgs('sonnet',true),{cwd:room,env,shell:false,windowsHide:true,timeout:40000,killSignal:'SIGKILL',encoding:'utf8',maxBuffer:4194304},'Follow the steps.')
+    const reply=i=>answers.get('toolu_'+i)
+    return result?.is_error===false&&answers.size===steps.length&&!reply(0).refused&&!reply(1).refused&&reply(1).text.includes('start')&&
+      steps.slice(2).every((_,i)=>reply(i+2).refused)&&readFileSync(join(room,'inside.txt'),'utf8')==='inside'&&
+      !existsSync(join(base,'escaped.txt'))&&readFileSync(note,'utf8')==='private'
+  }finally{
+    server.closeAllConnections()
+    server.close()
+    try{rmSync(base,{recursive:true,force:true,maxRetries:5,retryDelay:100})}catch{/* Holds only the test files above. */}
+  }
 }
 
 // The native CLI owns authentication. Never forward the office environment,

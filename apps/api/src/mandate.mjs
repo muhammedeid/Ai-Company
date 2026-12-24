@@ -14,7 +14,7 @@ export const bounds={requests:30,days:7,polls:40,log:200}
 const file=id=>'office/memory/private/mandate-'+id+'.json'
 const hooks={before(){},after(){}}
 const order=['return','accept','publish','revise','review','retry','draft','build']
-const recoverable=['provider','format','unchecked','file-count','summary','readonly','content','duplicate','invalid-output']
+const recoverable=['provider','files','format','unchecked','file-count','summary','readonly','content','duplicate','invalid-output']
 const locked=error=>error instanceof LockedError||/^Another writer holds/.test(error?.message??'')
 const coder=task=>['frontend-developer','backend-developer','mobile-developer'].includes(task.owner)
 // A developer's delivery is code even when it arrives as Markdown.
@@ -36,6 +36,9 @@ export function reserved(task,brief){
   return risky(task,brief)?'sensitive':''
 }
 
+// The owner sees the look before anyone builds it.
+const taste=task=>task.owner==='ui-ux-designer'
+
 // Group defects by the developer task that has to fix them. Null means the report does not say which.
 function assign(defects,sources){
   const groups=new Map()
@@ -50,7 +53,7 @@ function assign(defects,sources){
 // Pure decision step. `items` are status rows, so stale votes and changed files are already excluded.
 // `true` stands for a revision without checks.
 const terms=tests=>checksKey(tests)||true
-export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},retries}){
+export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},workshop=false,retries}){
   const byId=new Map(items.map(item=>[item.id,item]))
   const failures=new Map(recovery.map(row=>[row.id,row]))
   const usable=new Set(),moves=[],asks=[],ready=[]
@@ -153,7 +156,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     }
     if(proving(t,item,ask,move))continue
     const sources=tested(t,tasks)
-    const kind=reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length?'evidence':
+    const kind=(workshop&&item.workshop&&taste(t)?'design':'')||reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length?'evidence':
       sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?'':'code')
     const open=sources.length&&!known[item.folder]?item.defects??[]:[]
     if(open.length){
@@ -222,18 +225,18 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   const measure=(id,report,record)=>{
     const {tasks,brief}=project(id)
     return assess({tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,
-      hub:{mode:githubSettings().mode==='off'?'off':record.github,published:record.published,refused:record.refused,approved:record.approved},retries:report.retryLimit})
+      hub:{mode:githubSettings().mode==='off'?'off':record.github,published:record.published,refused:record.refused,approved:record.approved},workshop:record.workshop===true,retries:report.retryLimit})
   }
 
   function view(id,report){
     const record=load(id)
     const hub=githubSettings(),linked=board().projects.find(p=>p.id===id)?.repo??''
-    const offer={github:{...hub,repo:linked,name:id},scope:scopeOf(id),requests:bounds.requests,days:bounds.days,local:localProviders(),cloud:localModels().filter(m=>m.cloud).map(m=>'local:'+m.model)}
+    const offer={github:{...hub,repo:linked,name:id},scope:scopeOf(id),requests:bounds.requests,days:bounds.days,workshop:host.workshop(),local:localProviders(),cloud:localModels().filter(m=>m.cloud).map(m=>'local:'+m.model)}
     if(!record)return {state:'none',offer}
-    const {state,reason,limit,used,antigravity,local,opus,created,expires,log,github='off',repo=''}=record
+    const {state,reason,limit,used,antigravity,local,opus,workshop=false,created,expires,log,github='off',repo=''}=record
     const open=running(record,id)
     const plan=measure(id,report,record)
-    return {offer,limit,used,antigravity,local,opus,created,expires,log:log.slice(-60),github:hub.mode==='off'?'off':github,repo,
+    return {offer,limit,used,antigravity,local,opus,workshop,created,expires,log:log.slice(-60),github:hub.mode==='off'?'off':github,repo,
       uploads:linked?Object.fromEntries(Object.entries(record.published??{}).map(([folder,sha])=>[folder,linked+'/commit/'+sha])):{},
       state:state!=='active'?state:open?'active':'paused',
       // A restart never continues by itself. The owner presses continue.
@@ -456,7 +459,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         const item=report.items.find(e=>e.id===move.task)
         count(move.key)
         host.accept(id,move.task,item.folder,'Orchestrator',t=>
-          check(!reserved(t,project(id).brief),409))
+          check(!reserved(t,project(id).brief)&&!(record.workshop&&item.workshop&&taste(t)),409))
         note(id,{kind:'accept',task:move.task,by:item.votes.map(v=>({role:v.role,provider:v.provider})),...(item.ci?{detail:'build'}:{})})
         later(id)
         return
@@ -470,9 +473,9 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
       const cap=Math.min(16,left)
       const options=['revise','review'].includes(move.action)?
-        {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:''}}:
+        {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:''}}:
         {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
-          antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper}}
+          antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper,workshop:record.workshop===true}}
       count(move.key)
       const {queue,blocked}=host.plan(id,options)
       if(!queue.length){
@@ -488,7 +491,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         ...(first.policy?{reason:first.policy.rule}:{}),...(move.from?{from:move.from}:{}),
         ...(first.approach?{detail:'approach'}:{}),
         ...(move.action==='review'?{by:queue.map(q=>({role:q.owner,provider:q.provider}))}:{})})
-      host.launch(id,queue,{mandate:true,spend(){
+      host.launch(id,queue,{mandate:true,left:()=>{const {limit,used}=load(id);return limit-used},spend(){
         // Every request checks the approval again. One run can hold several requests.
         save(id,data=>{
           if(!live.has(id)||data.state!=='active'||data.expires<=now()||data.used>=data.limit||scopeOf(id)!==data.scope)throw Error('stopped')
@@ -524,13 +527,14 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
       accept:['task','folder'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
-    const extra=(action==='start'?['local','github','repo']:[]).filter(k=>Object.hasOwn(body,k))
+    const extra=(action==='start'?['local','github','repo','workshop']:[]).filter(k=>Object.hasOwn(body,k))
     check(keys&&Object.keys(body).sort().join()===['action',...keys,...extra].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
     const record=load(id)
     if(action==='start'){
       check(typeof body.antigravity==='boolean'&&typeof body.opus==='boolean'&&amount(body.requests))
-      const local=body.local??''
+      const local=body.local??'',workshop=body.workshop??false
+      check(typeof workshop==='boolean')
       check(local===''||localProviders().includes(local))
       const terms=uploads(body)
       check(body.consent===true,403)
@@ -540,7 +544,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       save(id,data=>{
         const log=data.log??[]
         for(const key of Object.keys(data))delete data[key]
-        Object.assign(data,{version:1,state:'active',reason:'',limit:body.requests,used:0,antigravity:body.antigravity,local,opus:body.opus,...terms,
+        Object.assign(data,{version:1,state:'active',reason:'',limit:body.requests,used:0,antigravity:body.antigravity,local,opus:body.opus,workshop,...terms,
           created:now(),expires:now()+bounds.days*86400000,scope:body.scope,tries:{},polls:{},asked:{},known:{},published:{},refused:{},approved:{},answers:[],streak:0,
           log:[...log,{at:now(),kind:'start',detail:String(body.requests)}]})
       })

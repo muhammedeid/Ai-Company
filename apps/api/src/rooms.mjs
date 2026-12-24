@@ -92,7 +92,7 @@ function instruction({ task, acceptance, brief, decisions, outcomes, room, staff
   return prepared
 }
 
-export function registerRooms(app, { check, tag, sensitive, transport, key, executeClaude, readBuild, mandateOptions, uploadDelivery }) {
+export function registerRooms(app, { check, tag, sensitive, transport, key, executeClaude, readBuild, mandateOptions, workshop, uploadDelivery }) {
   const {request:requestText}=gatewayFor(app)
   const previews = new Set()
   let busy = false
@@ -155,7 +155,7 @@ export function registerRooms(app, { check, tag, sensitive, transport, key, exec
     return { task, acceptance, brief, decisions, outcomes, archived, staff, file, room, info:{ ...room, providers, remaining, revision, start, suggestion } }
   }
 
-  const workerBusy=registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,readBuild,mandateOptions,uploadDelivery,occupied:()=>busy||checking})
+  const workerBusy=registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,readBuild,mandateOptions, workshop, uploadDelivery,occupied:()=>busy||checking})
 
   async function submit(req, preview) {
     const body = req.body

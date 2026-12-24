@@ -15,8 +15,8 @@ export function createGateway(adapters,clock=()=>performance.now()){
     const id=provider==='instinct'?'instinct':provider.startsWith('agy:')?'antigravity':provider.startsWith('local:')?'local':'claude'
     return ['paused','probing'].includes(circuit(id).state)
   }
-  function wrap(id){
-    const row={attempts:0,active:0,failures:0,totalMs:0,streak:0,until:0,probing:false,epoch:0}
+  function wrap(id,adapter=adapters[id]){
+    const row=stats.get(id)??{attempts:0,active:0,failures:0,totalMs:0,streak:0,until:0,probing:false,epoch:0}
     stats.set(id,row)
     return async(...args)=>{
       const start=clock()
@@ -34,7 +34,7 @@ export function createGateway(adapters,clock=()=>performance.now()){
       row.attempts++
       row.active++
       try{
-        const result=await adapters[id](...args)
+        const result=await adapter(...args)
         if(epoch===row.epoch&&!stale){
           row.streak=0
           row.until=0
@@ -57,10 +57,12 @@ export function createGateway(adapters,clock=()=>performance.now()){
     }
   }
   const request=textDispatcher({claude:wrap('claude'),instinct:wrap('instinct'),antigravity:wrap('antigravity'),local:wrap('local')})
+  // Workshop sessions share the pause and the counts of the same account.
+  const work=wrap('claude',adapters.work)
   function snapshot(id){
     const {attempts,active,failures,totalMs}=stats.get(id)
     const completed=attempts-active
     return {attempts,active,failures,meanMs:completed?Math.round(totalMs/completed):null}
   }
-  return {request,snapshot,circuit,isPaused}
+  return {request,work,snapshot,circuit,isPaused}
 }
