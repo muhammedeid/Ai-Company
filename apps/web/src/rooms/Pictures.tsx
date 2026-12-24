@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
 import type {Translate} from '../dashboard/Projects'
+import {apart} from './findings.mjs'
 import './pictures.css'
 
 // `by` names the control that was pressed just before the picture was taken.
@@ -24,9 +25,9 @@ export function Pictures({list,load,name,t,like}:{list:Omit<Picture,'data'>[];lo
   // Open on the settled page. The two early motion shots stay one step back.
   const now=Math.min(at??Math.max(0,shown.findIndex(p=>!/-0[ab]\.jpg$/.test(p.name))),shown.length-1),picture=shown[now]
   const place=(p:Picture)=>{
-    const step=p.name.replace(/\.jpg$/,'').split('-').at(-1),by=p.by?'\u2068“'+p.by+'”\u2069':''
-    return p.page+' · '+(step==='0a'?t('أول ما فتحت','just after loading'):step==='0b'?t('بعد نص ثانية','half a second later'):
-      step==='u1'?t('بعد ملء الخانات','after filling the fields')+(by&&t(' والضغط على ',' and pressing ')+by):
+    const step=p.name.replace(/\.jpg$/,'').split('-').at(-1),by=p.by&&t('«','“')+apart(p.by)+t('»','”')
+    return apart(p.page)+' · '+(step==='0a'?t('أول ما فتحت','just after loading'):step==='0b'?t('بعد نص ثانية','half a second later'):
+      step==='u1'?t('بعد ملء الخانات','after filling the fields')+(by?t(' والضغط على ',' and pressing ')+by:''):
       step==='u2'?by?t('بعد الضغط على ','after pressing ')+by:t('بعد استخدام الصفحة','after using the page'):t('مكان ','position ')+step)
   }
   return <details className="pictures" data-testid="pictures" onToggle={e=>show(e.currentTarget.open)}>
@@ -38,7 +39,7 @@ export function Pictures({list,load,name,t,like}:{list:Omit<Picture,'data'>[];lo
           <bdi>{now+1} / {shown.length}</bdi>
           <button type="button" disabled={now>=shown.length-1} data-testid="pictures-next" onClick={()=>go(now+1)}>{t('اللي بعدها','Next')}</button></div>
       </div>
-      <figure><img src={picture.data} alt={name+', '+place(picture)} data-view={view}/><figcaption><bdi>{place(picture)}</bdi></figcaption></figure>
+      <figure><img src={picture.data} alt={name+', '+place(picture)} data-view={view}/><figcaption>{place(picture)}</figcaption></figure>
       {like&&<Like {...{like,t}}/>}</>}
   </details>
 }

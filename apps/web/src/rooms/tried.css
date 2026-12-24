@@ -1,0 +1,8 @@
+.tried{padding:12px 14px;border-radius:10px;background:var(--mint);border-inline-start:3px solid var(--accent);overflow-wrap:anywhere}
+.tried[data-state=open],.tried[data-state=none]{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,var(--paper))}
+.mandate .tried p{margin:0}
+div.tried{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.tried ul{margin:0;padding-inline-start:20px}
+.tried li+li{margin-top:4px}
+.mandate-tests span[data-stop=true]{color:var(--ink);font-weight:600}
+.mandate-tests .tried-met{color:var(--warn)}

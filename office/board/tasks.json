@@ -945,7 +945,8 @@
       "owner": "frontend-developer",
       "title": "Use every control of a delivered page on desktop and phone before a review",
       "after": [],
-      "status": "doing"
+      "status": "waiting",
+      "reason": "Separate review of the whole phase"
     },
     {
       "id": "T063",
@@ -953,7 +954,8 @@
       "owner": "qa-engineer",
       "title": "Run the tester's checks on this computer before an upload or a review",
       "after": [],
-      "status": "todo"
+      "status": "waiting",
+      "reason": "Separate review of the whole phase"
     },
     {
       "id": "T064",
@@ -969,7 +971,7 @@
       "owner": "frontend-developer",
       "title": "Show on the decision card what was tried, what was not and what is open",
       "after": [],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "T066",

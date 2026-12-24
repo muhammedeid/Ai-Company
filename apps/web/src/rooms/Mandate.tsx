@@ -3,17 +3,18 @@ import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {PagePreview} from './PagePreview'
 import {Pictures,type Picture} from './Pictures'
+import {Checks,TriedSummary,wasTried} from './Tried'
+import {finding,type Check,type Tried} from './findings.mjs'
 import {whys} from '../RouteReason'
 import './mandate.css'
 
 type Vote={role:string;provider?:string;verdict:string;finding:string}
 export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;publish?:boolean;retest?:boolean;unrun?:boolean;tests?:Check[];checks?:string}
-type Check={about:string;steps:{do:string;id:string;text?:string}[]}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;tests?:number;failed?:number;from?:string[];by?:{role:string;provider?:string}[]}
 export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[];turn?:boolean;closing?:boolean}
 type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
-type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
   send:(body:object)=>Promise<string>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;step?:{round:number;act:string}}[]}
 
 const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven','remarks']
@@ -71,6 +72,11 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     uncertain:[t('طلب اتبعت ونتيجته مش معروفة','A request was sent and its outcome is unknown'),t('ممكن يكون اتحسب من حصتك. لو تعيده هيتحسب طلب جديد.','It may have counted against your quota. Trying again uses another request.')],
     held:[t('المهمة متوقفة لسبب تاني','The task is on hold'),t('افتحها وشوف السبب.','Open it to see the reason.')]
   }
+  // The same questions about a version that the Office has already used on this computer.
+  const ran:Record<string,[string,string]>={
+    code:[t('كود اتراجع واتجرّب على جهازك بس','Reviewed code that ran only on this computer'),t('مفيش بناء على GitHub للنسخة دي. افتحها واستخدمها قبل ما تعتمدها.','GitHub has not built this revision. Open it and use it before you accept.')],
+    unproven:[t('اختبارات القبول ما اتشغلتش على GitHub للنسخة دي','The acceptance tests did not run on GitHub for this revision'),t('هناك الصفحة اتفتحت بس. شوف نتيجة جهازك تحت، وجرّبها بنفسك أو اطلب تعديل.','The build only opened the page. See what this computer found below, then try it yourself or ask for a change.')]
+  }
   const paused:Record<string,string>={
     owner:t('إنت وقفته. مفيش طلبات بتتبعت.','You stopped it. Nothing is being sent.'),
     requests:t('الطلبات المتفق عليها خلصت. زوّدها لو عايزه يكمّل.','The agreed requests are used up. Add more to continue.'),
@@ -97,7 +103,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     github:t('GitHub مردّش أو رفض العملية. اتأكد من الإنترنت وجرّب تاني.','GitHub did not answer or refused. Check the connection and try again.')}
   // Names for what the build check found. Other codes keep their technical name.
   const builds:Record<string,string>={acceptance:t('الصفحة مش بتعمل المطلوب في اختبار القبول','the page does not do what an acceptance test expects'),'page-overflow':t('الصفحة بتتحرك بالعرض على الموبايل أو الكمبيوتر','the page scrolls sideways on a phone or computer'),
-    'page-error':t('الصفحة بتطلع خطأ وهي بتفتح','the page throws an error while it opens'),'page-empty':t('الصفحة بتفتح فاضية','the page opens empty'),
+    'page-error':t('الصفحة بتطلع خطأ وهي بتفتح أو وهي شغالة','the page throws an error while it opens or works'),'page-empty':t('الصفحة بتفتح فاضية','the page opens empty'),
     'page-missing':t('في ملف الصفحة محتاجاه ومش موجود','the page needs a file that is missing'),'page-syntax':t('في ملف JavaScript مكسور','a JavaScript file is broken'),
     'not-covered':t('في ملف كود مفيش فحص بيوصله','no check reaches one of the code files')}
   const unreadable=t('الرد جه بشكل مش مفهوم','the reply could not be read')
@@ -166,19 +172,15 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     linked?t('متعملش. النسخة دي ما اترفعتش.','none. This revision was not published.'):t('متعملش. المشروع مش مربوط بمستودع GitHub.','none. This project is not linked to a GitHub repository.')}
     {!item.ciLink&&value.uploads?.[item.folder]&&<> <a href={value.uploads[item.folder]} target="_blank" rel="noopener noreferrer">{t('النسخة على GitHub','The revision on GitHub')} ↗</a></>}
     {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
-  // What the browser did on the page, in the tester's words.
-  const steps=(check:Check)=>check.steps.map((s,i)=>{
-    const text=<bdi>{t('«','“')}<bdi>{s.text}</bdi>{t('»','”')}</bdi>,id=<bdi>{s.id}</bdi>
-    return <span key={i}>{i>0&&t('، ',', ')}{s.do==='type'?s.text?<>{t('اكتب','type')} {text} {t('في','in')} {id}</>:<>{t('فضّي','clear')} {id}</>:
-      s.do==='click'?<>{t('دوس','click')} {id}</>:<>{s.do==='shows'?t('لازم يظهر','must show'):t('مينفعش يظهر','must not show')} {text} {t('في','in')} {id}</>}</span>
-  })
   const proof=(item:Item,pending?:Check[])=>{
-    const ran=!pending&&!!item.ciRan&&(item.ci==='passed'||!!item.ciFailed?.length)
-    const list=ran?item.tests:pending??item.checks
-    return !!list?.length&&<details className="mandate-tests" data-testid={'tests-'+item.id} open={!!pending||!!item.ciFailed?.length}><summary>{t('اختبارات القبول','Acceptance tests')} ({list.length})</summary>
-      <ol>{list.map((check,i)=><li key={i} data-failed={ran&&item.ciFailed?.includes(i+1)}><span dir="auto">{check.about}</span>{ran&&(item.ci==='passed'||item.ciFailed?.includes(i+1))&&<b> · {item.ci==='passed'?t('نجح','passed'):t('فشل','failed')}</b>}<small>{steps(check)}</small></li>)}</ol></details>
+    const ran=!pending&&!!item.ciRan&&(item.ci==='passed'||!!item.ciFailed?.length),same=(c:Check)=>JSON.stringify([c.page,c.steps])
+    // The list that waits for an upload is shown exactly as it will be sent, with what this computer already knows about it.
+    const list=ran?item.tests:pending?.map(c=>({...item.proof?.find(x=>same(x)===same(c)),...c}))??item.proof??item.checks
+    return !!list?.length&&<Checks id={item.id} list={list} built={ran?item.ci==='passed'?'passed':'failed':undefined} failed={item.ciFailed} open={!!pending} t={t}/>
   }
-  const opinions=(votes:Vote[])=>votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{v.finding}</span></p>)
+  // The Office writes some points of the tester's list itself, one to a line.
+  const words=(v:Vote)=>v.role!=='tester'?v.finding:v.finding.split('\n').map(line=>line.replace(/^(\d+\. )?([^]*)$/,(_,no='',text)=>no+finding(text,t))).join('\n')
+  const opinions=(votes:Vote[])=>votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{words(v)}</span></p>)
   const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
   const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1
   const tryButton=(item?:Item,id='ask-preview-'+item?.id)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
@@ -261,21 +263,21 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     {asks.length>0&&<div className="mandate-asks">
       <h4>{t('محتاج قرارك في','Your decision is needed on')} {asks.length}</h4>
       {asks.map(ask=>{
-        const [head,reason]=why[ask.kind]??[ask.kind,'']
         const item=items.find(e=>e.id===ask.task)
+        const [head,reason]=(wasTried(item)?ran[ask.kind]:undefined)??why[ask.kind]??[ask.kind,'']
         const votes=item?.votes??[]
         const settled=decisions.includes(ask.kind)
         const again=['uncertain','stuck'].includes(ask.kind)&&(!ask.folder||ask.detail==='repeat')
         return <article key={ask.task} data-testid={'ask-'+ask.task} data-kind={ask.kind}>
           <strong><bdi>{title(ask.task)}</bdi></strong>
           <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??(item?.ci==='failed'?t('البناء فشل: ','The build failed: ')+(builds[ask.detail]??ask.detail):unreadable)})</>}{ask.kind==='publish'&&(ask.detail?refused[ask.detail]??refused.github:t('وافق على رفع النسخة دي عشان تتبني.','Approve this upload to build it.'))}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
+          {item&&<TriedSummary item={item} t={t} asking/>}
           {opinions(votes)}
           {settled&&!['code','unproven','remarks'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
-          {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{text}</li>)}</ol>}
+          {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{finding(text,t)}</li>)}</ol>}
           {['design','look','code','publish','stuck','unproven','remarks','sensitive'].includes(ask.kind)&&<>{effort(item)}{seen(item)}</>}
-          {item&&!!item.notes?.length&&<ul className="mandate-defects" data-testid={'notes-'+ask.task}>{item.notes.map((text,i)=><li key={i} dir="auto"><bdi>{text}</bdi></li>)}</ul>}
           {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish||ask.retest)&&build(item)}
-          {ask.unrun&&ask.kind!=='unproven'&&<p>{t('اختبارات القبول دي ما اتشغلتش على النسخة دي.','These acceptance tests did not run on this revision.')}</p>}
+          {ask.unrun&&ask.kind!=='unproven'&&<p>{t('اختبارات القبول دي ما اتشغلتش على GitHub للنسخة دي.','These acceptance tests did not run on GitHub for this revision.')}</p>}
           {item&&proof(item,ask.tests)}
           {item&&(ask.publish||ask.kind==='publish')&&<p>{t('هيترفع لـ ','Uploads to ')}<bdi>{shortName(hub.repo)||hub.account+'/'+(value.repo||hub.name)}</bdi>: <bdi>{item.files.join(', ')}</bdi></p>}
           <div className="mandate-row">
@@ -315,6 +317,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       <div className="mandate-asks">{list.map(item=><article key={item.id} data-settled="true">
         <strong><bdi>{title(item.id)}</bdi></strong>
         {reviewed(item)}
+        <TriedSummary item={item} t={t}/>
         {effort(item)}{seen(item)}
         {build(item)}
         {proof(item)}
