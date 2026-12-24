@@ -2,13 +2,16 @@ import { existsSync, statSync } from 'node:fs'
 import { read as fresh, names, slug, requireThat, json, line, path } from './common.mjs'
 
 // Every status request checks the whole team, and opening some thirty files each time is slow on Windows.
-// A file is read again as soon as its time or size changes.
+// A file is read again as soon as its time or size changes. Two edits within one tick of the clock look the same,
+// so a text that was read right after an edit is not trusted the next time.
 const kept = new Map()
 function read(rel) {
-  const { mtimeMs, ctimeMs, size } = statSync(path(rel))
-  const version = [mtimeMs, ctimeMs, size].join()
-  if (kept.get(rel)?.version !== version) kept.set(rel, { version, text:fresh(rel) })
-  return kept.get(rel).text
+  const at = Date.now(), { mtimeMs, ctimeMs, size } = statSync(path(rel))
+  const version = [mtimeMs, ctimeMs, size].join(), old = kept.get(rel)
+  if (old?.version === version && old.at - Math.max(mtimeMs, ctimeMs) > 100) return old.text
+  const text = fresh(rel)
+  kept.set(rel, { version, at, text })
+  return text
 }
 
 function field(source, key) {

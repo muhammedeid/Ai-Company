@@ -937,7 +937,7 @@
       "owner": "devops-engineer",
       "title": "Run the whole test suite on Windows and Linux for the work branch",
       "after": [],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "T062",
@@ -980,7 +980,7 @@
       "owner": "project-manager",
       "title": "Measure the Office against one strong session on the shift handover idea",
       "after": [],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "T067",

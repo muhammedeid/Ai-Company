@@ -65,6 +65,9 @@ const alone='<meta http-equiv="Content-Security-Policy" content="connect-src fil
 // this computer, also other programs on this computer, which Chrome would reach directly by default.
 export const only=(...origins)=>['--proxy-server=http://127.0.0.1:9','--proxy-bypass-list=<-loopback>;'+origins.map(o=>o.slice(7)).join(';')]
 
+// The settings of this computer do not decide how a page is judged. Movement is on until somebody asks for less.
+export const moving={features:[{name:'prefers-reduced-motion',value:'no-preference'}]}
+
 // files: [{path,content}] that the pages may load.
 export async function openSite({files,browser=findBrowser(),signal,limit=100000}){
   if(!browser)throw Error('browser-missing')
@@ -124,7 +127,7 @@ export async function openSite({files,browser=findBrowser(),signal,limit=100000}
         if(home){
           const name=decoded(url.slice(home.length).replace(/[?#].*$/s,''))
           if(name!=='favicon.ico'&&!byName.has(name===''||name.endsWith('/')?name+'index.html':name))say('missing file: '+name)
-        }else if(disk&&url.startsWith('file:'))say('missing file: '+decoded(url.slice(7))+'. Use a path that starts from the page, without a slash at its beginning')
+        }else if(disk&&url.startsWith('file:'))say('missing file: '+decoded(url.slice(7)).replace(/^\/[a-z]:(?=\/)/i,'')+'. Use a path that starts from the page, without a slash at its beginning')
         else say('asks for an outside address, which never loads: '+url.slice(0,120),{leaves:resourceType==='Document'})
         void ask(home?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(home?{}:{errorReason:resourceType==='Document'?'Aborted':'BlockedByClient'})}).catch(()=>{})
       }else if(method==='Log.entryAdded'&&(params.entry.source==='security'||disk&&params.entry.level==='error'))say('blocked: '+params.entry.text)
@@ -135,6 +138,7 @@ export async function openSite({files,browser=findBrowser(),signal,limit=100000}
     await ask('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:scale,mobile})
     if(mobile)await ask('Emulation.setTouchEmulationEnabled',{enabled:true})
     await ask('Emulation.setFocusEmulationEnabled',{enabled:true})
+    await ask('Emulation.setEmulatedMedia',moving)
     return it
   }
   return {tab,origin,async close(){

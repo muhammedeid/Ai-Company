@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto'
 import child from 'node:child_process'
 import {syncBuiltinESMExports} from 'node:module'
 import {cpSync,existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs'
-import {dirname,join} from 'node:path'
+import {dirname,join,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
 import {path} from '../scripts/common.mjs'
@@ -28,14 +28,15 @@ async function fixture(t,rows,{shots=()=>[],used=()=>({}),trial=()=>({}),browser
   if(material){mkdirSync(join(root,'projects/studio/material'),{recursive:true});writeFileSync(join(root,'projects/studio/material/source.md'),material)}
   const load=file=>import(pathToFileURL(join(root,file)).href),flow=await load('scripts/workflow.mjs')
   flow.initializeWorkspace()
-  writeFileSync(join(root,'claude'),'fake')
-  Object.assign(process.env,{AI_COMPANY_ENABLE_CLAUDE:'1',AI_COMPANY_CLAUDE_PATH:join(root,'claude')})
+  const cli=join(root,process.platform==='win32'?'claude.exe':'claude')
+  writeFileSync(cli,'fake')
+  Object.assign(process.env,{AI_COMPANY_ENABLE_CLAUDE:'1',AI_COMPANY_CLAUDE_PATH:cli})
   const token=randomBytes(32).toString('hex'),headers={host:'127.0.0.1:4317',authorization:'Bearer '+token},calls=[],looks=[]
   const behavior={make:()=>({'index.html':'<link href="fonts/cairo.css" rel="stylesheet"><h1 id="title">v'+calls.length+'</h1>','css/site.css':'h1{color:red}'}),read:()=>'APPROVE\nLooks right',text:role=>JSON.stringify({summary:'Draft',files:[{path:'docs/'+role+'.md',content:'# '+role}]})}
   const executeClaude=async(_,args,opts,input)=>{
     if(args[0]==='auth')return {loggedIn:true,authMethod:'claude.ai'}
     const tools=args[args.indexOf('--tools')+1],role=input.match(/Role: ([a-z-]+)/)?.[1]
-    const call={tools,role,input,model:args[args.indexOf('--model')+1],cwd:opts.cwd,seen:tools?readdirSync(opts.cwd,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>join(f.parentPath,f.name).slice(opts.cwd.length+1)).sort():[]}
+    const call={tools,role,input,model:args[args.indexOf('--model')+1],cwd:opts.cwd,seen:tools?readdirSync(opts.cwd,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>join(f.parentPath,f.name).slice(opts.cwd.length+1).replaceAll(sep,'/')).sort():[]}
     calls.push(call)
     let result
     if(tools.includes('Write')){
@@ -199,7 +200,7 @@ test('the plan gives a hard part to Opus, and Sonnet builds the rest',async t=>{
 
 for(const material of ['','# CV\n\nPrivate facts'])test('Google writes the guide from workshop files as text'+(material?', but never for a project with source material':''),async t=>{
   const {root,calls,behavior,start,rest,act,until}=await fixture(t,[['frontend-developer',[],'Lunch page'],['technical-writer',['T001'],'Guide']],{brief:'Team lunch page',material})
-  const exe=join(root,'agy'),sent=[]
+  const exe=join(root,process.platform==='win32'?'agy.exe':'agy'),sent=[]
   writeFileSync(exe,'mock')
   Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
   delete process.env.AI_COMPANY_AGY_HOLD

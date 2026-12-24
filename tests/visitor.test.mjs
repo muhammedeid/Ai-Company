@@ -1,6 +1,6 @@
 import {describe,it} from 'node:test'
 import assert from 'node:assert/strict'
-import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
@@ -73,6 +73,17 @@ describe('the Office uses a page like a visitor',{skip:!findBrowser(),concurrenc
       {path:'100%.html',content:'<h1>All</h1>'},{path:'part%.svg',content:'<svg xmlns="http://www.w3.org/2000/svg"/>'}])
     exactly(faults,[/^"Idle" \(button#idle\) does nothing/,/^opened from disk, without a server: missing file: \/part%\.svg\. Use a path/])
     assert.deepEqual([tried.desktop.fields,tried.phone.fields,tried.cut],[1,1,undefined])
+  })
+  it('shows a page with its movement, also on a computer that asks for less of it',{skip:process.platform==='win32'},async t=>{
+    const folder=mkdtempSync(path('visitor-calm-')),browser=join(folder,'chrome')
+    t.after(()=>rmSync(folder,{recursive:true,force:true}))
+    writeFileSync(browser,'#!/bin/sh\nexec "'+findBrowser()+'" --force-prefers-reduced-motion "$@"\n',{mode:0o755})
+    const site=await openSite({files:page('<!doctype html><title>x</title>'),browser})
+    try{
+      const tab=await site.tab({width:400,height:300})
+      await tab.open('index.html')
+      assert.equal(await tab.value("matchMedia('(prefers-reduced-motion: reduce)').matches"),false)
+    }finally{await site.close()}
   })
   it('says that a part was not tried when its own helper breaks off',async()=>{
     const breaks=[(ask,method,params)=>ask(method,{...params,expression:'missing()'}),()=>Promise.reject(Object.assign(Error('camera'),{answered:true}))]

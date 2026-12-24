@@ -1,5 +1,5 @@
 import {setTimeout as delay} from 'node:timers/promises'
-import {screens} from './browser.mjs'
+import {moving,screens} from './browser.mjs'
 import {helper,outside} from './visitor-page.mjs'
 
 // Uses a delivered page as a person does: presses every control, fills every field, walks through it with the
@@ -312,12 +312,12 @@ function enter({site,page,view,names,memo,tried,first,patience,fault,hint,keep})
   // Some visitors switch movement off. Words that wait for an effect must not stay hidden from them.
   async function motion(){
     await fresh()
-    const usual=new Set((await call('walk')??[]).map(x=>x.key)),media=features=>tab.ask('Emulation.setEmulatedMedia',{features})
-    await media([{name:'prefers-reduced-motion',value:'reduce'}])
+    const usual=new Set((await call('walk')??[]).map(x=>x.key)),media=set=>tab.ask('Emulation.setEmulatedMedia',set)
+    await media({features:[{name:'prefers-reduced-motion',value:'reduce'}]})
     await fresh()
     const missing=(await call('walk')??[]).filter(x=>!usual.has(x.key))
     if(missing.length)once('with reduced motion these words never appear: '+missing.slice(0,3).map(x=>x.about).join(', '))
-    await media([])
+    await media(moving)
     tried.motion=true
   }
 
@@ -354,9 +354,9 @@ export async function tryPages({site,files,pages,fault,hint,keep=async()=>{},dis
   }
   // Two visitors work side by side: one with a mouse, and one with a finger who then takes the keyboard.
   await Promise.all([
-    (async()=>{for(const at of pages.keys())await visit(at,screens.desktop,[['fields',8000],['controls',15000]])})(),
+    (async()=>{for(const at of pages.keys())await visit(at,screens.desktop,[['fields',8000],['controls',20000]])})(),
     (async()=>{for(const at of pages.keys()){
-      await visit(at,screens.phone,[['fields',4000],['controls',12000]])
+      await visit(at,screens.phone,[['fields',4000],['controls',18000]])
       await visit(at,screens.desktop,[['keyboard'],...(still?[['motion']]:[]),...(disk?[['disk']]:[])])
     }})()])
   return tried

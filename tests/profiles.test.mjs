@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
@@ -78,4 +79,28 @@ test('private profile preview, approval, synchronization and suspension', async 
   const restore = await request(200,original,next.headers.etag)
   await request(200,original,restore.headers.etag,true)
   assert.equal(setTask(task.id,'doing').status,'doing')
+})
+
+test('an edit within one tick of the clock counts, and a file that rests is opened once', async t => {
+  const root = mkdtempSync(path('profiles-')), real = { ...fs }
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); rmSync(root, { recursive:true, force:true }) })
+  for (const file of ['scripts','office/company.json','office/routing.json','office/agents','office/skills']) {
+    cpSync(path(file), join(root,file), { recursive:true })
+  }
+  const { baseTeam } = await import(pathToFileURL(join(root,'scripts/team.mjs')).href)
+  const role = join(root,'office/agents/backend-developer.md'), saved = readFileSync(role,'utf8')
+  const name = () => baseTeam().get('backend-developer').role
+  let time = Date.now() + 60000, opened = 0
+  t.mock.method(fs, 'statSync', (...all) => Object.assign(real.statSync(...all), { mtimeMs:time, ctimeMs:time }))
+  t.mock.method(fs, 'readFileSync', (...all) => { opened++; return real.readFileSync(...all) })
+  syncBuiltinESMExports()
+  for (const word of ['Two','Six']) {
+    writeFileSync(role, saved.replace(/- Display name: .*/, '- Display name: ' + word))
+    assert.equal(name(), word)
+  }
+  time -= 120000
+  assert.equal(name(), 'Six')
+  opened = 0
+  assert.equal(name(), 'Six')
+  assert.equal(opened, 0)
 })

@@ -36,6 +36,7 @@ This happens before any review, on both screens. It uses no AI request and usual
 - The reviewers and the tester get what is still open as facts.
 - The decision card starts with the open points in the owner's language. It also says what was tried and what still needs the owner's eye.
 - When the tester's checks arrive, the Office runs them at once. A failed check means that the page or the check is wrong, so the tester looks once more with the result. This second look is one request of the mandate, inside its limit. What still fails goes back to the developer before a review or an upload. The reviewer also reads every check that the tester changed or removed and that the page does not pass.
+- Movement is switched on for the pictures and the trial, even when this computer asks for less of it.
 - When a part of the trial breaks off, the reviewer and the card say that only a part of the page was tried. A line whose words look like a credential keeps its place and loses its words.
 
 It does not judge the look or the wording. It does not drag, draw, choose files, follow a story over several pages or use another browser. It presses at most 60 controls on each screen, and the card says how many were left. The planted faults that it must find are in `tests/fixtures/visitor/faults.html`. A sound page beside it must stay without a report.
