@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cpSync,mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {path} from '../scripts/common.mjs'
@@ -208,6 +208,33 @@ test('a role suspended during planning keeps the plan readable, and unsaid risks
   assert.equal(team().get('frontend-developer').active,false)
   v=o.read()
   assert.equal(v.plan.tasks[1].owner,'project-manager')
+})
+
+test('source material reaches every planning step and stays off the board',async t=>{
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(),approve])
+  const material='خبرة 4 سنين\r\nLeads "releases" for clinics'
+  for(const wrong of ['x'.repeat(20001),'password: hunter2',7])await assert.rejects(o.start({material:wrong}),/400/)
+  assert.equal(o.sent.length,0)
+  await o.start({material})
+  const v=await o.settled()
+  assert.equal(v.phase,'ready')
+  assert.equal(o.sent.length,3)
+  for(const {prompt} of o.sent)assert.ok(prompt.includes('Source material from the owner')&&prompt.includes('خبرة 4 سنين\\nLeads'))
+  assert.equal(v.material,material.length-1)
+  assert.ok(!JSON.stringify(v).includes('Leads'))
+  const file=join(o.root,'projects',input.id,'material/source.md')
+  assert.ok(!existsSync(file))
+  await o.commit(v)
+  assert.equal(readFileSync(file,'utf8'),material.replace('\r',''))
+  assert.ok(!JSON.stringify(o.board()).includes('Leads'))
+  // Another project that took the name first keeps its own text.
+  o.replies.push('{"summary":"x","questions":[]}',plan(),approve)
+  await o.start({id:'second',material:'Other text'})
+  const late=await o.settled()
+  const {reviseTasks}=await import(pathToFileURL(join(o.root,'scripts/workflow.mjs')).href)
+  reviseTasks(data=>data.projects.push({id:'second',brief:'Taken'}))
+  await assert.rejects(o.commit(o.read()),/409/)
+  assert.ok(late.material&&!existsSync(join(o.root,'projects/second/material')))
 })
 
 test('through the real API, decisions reach the employee, can be edited and survive a backup check',async t=>{

@@ -13,7 +13,7 @@ import {planPrompt,understandPrompt,inspect,requests,ownerTasks} from '../apps/a
 import {firstPrompt,revisePrompt,again} from '../apps/api/src/workshop-rules.mjs'
 
 const png=Buffer.from('ffd8ffd9','hex')
-async function fixture(t,rows,{shots=()=>[],browser='/browser',brief='Studio portfolio site'}={}){
+async function fixture(t,rows,{shots=()=>[],browser='/browser',brief='Studio portfolio site',material=''}={}){
   const root=mkdtempSync(path('workshop-')),env={...process.env}
   let api
   t.after(async()=>{process.env=env;try{await api?.close();await delay(30)}finally{rmSync(root,{recursive:true,force:true})}})
@@ -22,6 +22,7 @@ async function fixture(t,rows,{shots=()=>[],browser='/browser',brief='Studio por
   mkdirSync(join(root,'office/board'))
   const tasks=rows.map(([owner,after,title],i)=>({id:'T00'+(i+1),project:'studio',owner,title,status:'todo',after,route:'claude-standard',modelId:'sonnet',acceptance:'Shows the work',rationale:'Testing'}))
   writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[{id:'studio',brief}],tasks}))
+  if(material){mkdirSync(join(root,'projects/studio/material'),{recursive:true});writeFileSync(join(root,'projects/studio/material/source.md'),material)}
   const load=file=>import(pathToFileURL(join(root,file)).href),flow=await load('scripts/workflow.mjs')
   flow.initializeWorkspace()
   writeFileSync(join(root,'claude'),'fake')
@@ -258,4 +259,21 @@ test('a plan for the workshop keeps one interface with one developer and brings 
   const split=[...tasks.slice(0,2),row('frontend-developer',[1],'Animations'),row('qa-engineer',[1,2],'Check the site')]
   assert.match(inspect({tasks:split},s.brief,'en',true)[0],/one developer|One developer/)
   assert.deepEqual(inspect({tasks:split},s.brief,'en',false),[])
+})
+
+test('everyone in the workshop opens the source material of the owner, and it is not delivered',async t=>{
+  const {calls,behavior,start,rest}=await fixture(t,[['business-analyst',[],'Page content'],['frontend-developer',['T001'],'Portfolio site']],{material:'Four years of releases'})
+  behavior.read=({role,input})=>role==='business-analyst'&&!input.includes('First line exactly')?'# Page content\n\nFour years':'APPROVE\nGood'
+  await start()
+  const state=await rest()
+  assert.ok(calls.length>=4)
+  assert.deepEqual(calls.map(c=>c.seen.includes('reference/material.md')),calls.map(()=>true))
+  for(const role of ['business-analyst','frontend-developer','code-reviewer','ui-ux-designer'])
+    assert.match(calls.find(c=>c.role===role)?.input??role,/reference\/material\.md: source material from the owner/)
+  assert.ok(state.items.every(e=>!e.files.some(f=>f.includes('material'))))
+  // Without the workshop the owner did not agree to send it.
+  const other=await fixture(t,[['frontend-developer',[],'Portfolio site']],{material:'Four years of releases'})
+  await other.start({workshop:false})
+  await other.rest()
+  assert.ok(other.calls.length>0&&other.calls.every(c=>!c.tools&&!c.input.includes('Four years')))
 })

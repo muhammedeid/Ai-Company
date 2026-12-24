@@ -68,6 +68,9 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     manual:t('اختار مسؤول لكل مهمة بنفسك.','Choose each task owner yourself.'),
     auto:t('التوزيع وعدد المهام ثابتين. تقدر تعدّل التفاصيل.','Assignments and task count are fixed. Details stay editable.')
   }
+  const [material,supply]=useState('')
+  const [refused,refuse]=useState(false)
+  const extra=material.trim()?' والمواد':''
   const locked=draft.mode==='auto'
   const issues:Record<string,string>={
     '400':t('راجع الحقول والتبعيات وصيغة النموذج.','Check the fields, dependencies and model ID.'),
@@ -77,6 +80,12 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     replaced:t('الخطة اتغيّرت من نافذة تانية. دي النسخة الجديدة، راجعها قبل الحفظ.','The plan was changed in another window. This is the new version. Review it before saving.'),
     lost:t('المكتب نسي جلسة التخطيط دي، غالبًا لأنه اتقفل. انسخ اللي محتاجه وابدأ التخطيط من جديد.','The Office no longer has this planning session, usually after a restart. Copy what you need and plan again.'),
     '503':t('الخدمة غير متاحة. جرّب التقسيم السريع.','Service unavailable. Try the quick split.')
+  }
+  async function load(file?:File){
+    if(!file)return
+    const text=file.size>80000?'':await file.text().catch(()=>'')
+    refuse(!text.trim()||text.length>20000||/[\0\uFFFD]/.test(text))
+    if(text.trim()&&text.length<=20000&&!/[\0\uFFFD]/.test(text)){supply(text);change({})}
   }
   function change(patch:Partial<Draft>){
     fail('')
@@ -143,7 +152,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
   async function submit(){
     if(busy||working||done||review&&!approved||!review&&draft.ai&&!draft.consent)return
     if(!review&&smart&&service){
-      const body={...draft,brief:draft.brief.trim(),lang:t('ar','en')==='ar'?'ar' as const:'en' as const,models}
+      const body={...draft,brief:draft.brief.trim(),lang:t('ar','en')==='ar'?'ar' as const:'en' as const,models,...(material.trim()?{material}:{})}
       return drive(()=>service.start(body))
     }
     wait(true)
@@ -155,6 +164,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
         const {request,revision,tasks}=review
         const result=await client.planner.commit({...request,revision,tasks,approved:true,...(review.session?{session:review.session.ticket}:{})})
         follow(undefined)
+        supply('')
         finish(result.id)
         saved(result.id)
       } else {
@@ -229,6 +239,15 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
               [t('موبايل','Mobile'),t('تطبيق موبايل لحجز المواعيد بالعربي والإنجليزي مع API لتأكيد الحجز.','Build a bilingual mobile booking app with an API to confirm reservations.')]
             ].map(([label,brief])=><button type="button" key={label} onClick={()=>change({brief})}>{label}</button>)}
           </div>}
+          {smart&&<details className="plan-options" data-testid="planner-material-box"><summary>{t('مواد المشروع (اختياري)','Source material (optional)')}{material.trim()&&<span>&nbsp;· <bdi>{material.length}</bdi> {t('حرف','characters')}</span>}</summary>
+            <label>{t('الصق هنا محتوى حقيقي للمشروع، زي سيرة ذاتية أو وصف منتج أو نصوص موقع قديم','Paste real content for the project, such as a CV, a product description or the text of an old site')}
+              <textarea rows={8} dir="auto" data-testid="planner-material" maxLength={20000} value={material} onChange={e=>{supply(e.target.value);refuse(false);change({})}}/>
+              <small dir="ltr">{material.length} / 20000</small></label>
+            <label>{t('أو اختار ملف نصي ‎.txt أو ‎.md','Or choose a .txt or .md file')}
+              <input type="file" accept=".txt,.md,text/plain,text/markdown" data-testid="planner-material-file" onChange={e=>{void load(e.target.files?.[0]);e.target.value=''}}/></label>
+            {refused&&<p role="alert">{t('الملف لازم يكون نص لحد 20000 حرف. لو عندك PDF أو Word، انسخ النص منه والصقه.','The file must be text of up to 20,000 characters. For a PDF or Word file, copy its text and paste it.')}</p>}
+            <small>{t('بيتبعت مع الوصف للي بيخططوا، وبيقراه Claude في الورشة. النص نفسه بيتحفظ في فولدر المشروع على جهازك بس. الخطة ممكن تلخّص حاجات منه، فراجعها قبل الحفظ. شيل منه أي حاجة مش عايزها توصل للموديل.','It is sent with the brief to the planners, and Claude reads it in the workshop. The text itself is kept only in the project folder on this computer. The plan may summarize parts of it, so read the plan before you save it. Remove anything you do not want a model to read.')}</small>
+          </details>}
           <label>{t('معرّف المشروع','Project ID')}
             <input data-testid="planner-id" dir="ltr" placeholder="mobile-launch" required pattern={'[a-z][a-z0-9\\x2d]{0,47}'} maxLength={48}
               value={draft.id} onChange={e=>change({id:e.target.value})}/>
@@ -263,8 +282,8 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
             <PlanModelsForm t={t} list={list} value={models} limit={session?.limit??6} change={value=>{choose(value);change({})}}/>
             <label><input type="checkbox" data-testid="planner-consent" checked={draft.consent} onChange={e=>change({consent:e.target.checked})}/>
               <span>{models.plan===models.review?
-                t('موافق أبعت الوصف وإجاباتي لـ'+modelName(models.plan,t)+' من حسابي في حدود العدد ده.','I agree to send the brief and my answers to '+modelName(models.plan,t)+' through my account, within this limit.'):
-                t('موافق أبعت الوصف وإجاباتي لـ'+modelName(models.plan,t)+' و'+modelName(models.review,t)+' من حسابي في حدود العدد ده.','I agree to send the brief and my answers to '+modelName(models.plan,t)+' and '+modelName(models.review,t)+' through my account, within this limit.')}</span></label>
+                t('موافق أبعت الوصف'+extra+' وإجاباتي لـ'+modelName(models.plan,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+' and my answers to '+modelName(models.plan,t)+' through my account, within this limit.'):
+                t('موافق أبعت الوصف'+extra+' وإجاباتي لـ'+modelName(models.plan,t)+' و'+modelName(models.review,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+' and my answers to '+modelName(models.plan,t)+' and '+modelName(models.review,t)+' through my account, within this limit.')}</span></label>
           </div>}
           {alert}
           <button className="primary" data-testid="planner-preview" disabled={!draft.id||!draft.brief.trim()||smart&&!draft.consent}>
@@ -274,6 +293,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
           <div className="plan-actions">
             <strong><bdi>{review.request.id}</bdi> · {review.tasks.length} {t('مهام','tasks')}</strong>
             <span>{strategies[draft.strategy]} · {modes[draft.mode]}</span>
+            {!!review.session?.material&&<span data-testid="planner-material-kept">{t('مواد المشروع: ','Source material: ')}<bdi>{review.session.material}</bdi> {t('حرف، هتتحفظ على جهازك','characters, kept on this computer')}</span>}
             <button type="button" data-testid="planner-edit" onClick={()=>{if(review.session)leave();else{show(undefined);approve(false);fail('')}}}>
               {t('رجوع وحذف المعاينة','Discard preview and edit brief')}</button>
           </div>

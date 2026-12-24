@@ -36,6 +36,21 @@ really deliver, and an independent reviewer checks the plan before the owner see
 - The screen names the word that sends a task back to the owner. A word in the idea holds
   every task, even when it is only an example such as a service called payments.
 
+## Source material
+
+The idea is one short line. Real content, such as a CV, a product description or old page copy,
+goes in "Source material": up to 20,000 characters, pasted or loaded from a `.txt` or `.md` file.
+
+- Each planning request includes it, so the consent names it.
+- Saving the plan writes it to `projects/<id>/material/source.md` on this computer. Git ignores that
+  folder. The plan may summarize parts of it, so read the plan before saving. The planner is told to keep
+  names and contact details out of the tasks.
+- With the workshop on, everyone who works on the project opens it as `reference/material.md`.
+  Facts in the delivery must come from it. Reviewers check that. All work and reviews of such a project
+  then go to Claude, because only Claude can open the folder.
+- Text that looks like a credential is refused. A project without the workshop does not use it
+  after planning.
+
 ## Agreed decisions
 
 Saving stores the technology, the owner's answers and what was left for later on the project.

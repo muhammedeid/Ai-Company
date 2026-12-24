@@ -777,6 +777,15 @@
       "after": [],
       "status": "done",
       "result": "Makers write real files, see desktop and phone pictures and improve them; the owner approves the design first. 458 tests, web journey and a stand-in rehearsal with a real browser pass; review approved. Real-model quality, effort and Windows: not verified."
+    },
+    {
+      "id": "T044",
+      "project": "company",
+      "owner": "software-architect",
+      "title": "Give a project its owner's source material",
+      "after": [],
+      "status": "done",
+      "result": "Owner pastes up to 20,000 characters; planners get it as data and workshop staff open it as a file. It stays off the board and is sent only with the workshop on. 459 tests and web journey pass, four review findings fixed, review approved. Live run: not verified."
     }
   ]
 }

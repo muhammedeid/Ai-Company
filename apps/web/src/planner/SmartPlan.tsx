@@ -9,14 +9,14 @@ export type PlanSession={
   phase:'idle'|'understanding'|'questions'|'planning'|'repairing'|'checking'|'improving'|'ready'|'failed'
   limit:number; ticket:string; used:number; models:PlanModels; request:PlanRequest
   summary:string; questions:PlanQuestion[]; answers:{question:string;answer:string}[]
-  failure:''|'provider'|'format'|'limit'; again:boolean
+  failure:''|'provider'|'format'|'limit'; again:boolean; material?:number
   review?:'approved'|'improved'|'open'|'missing'; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
   stack?:{choice:string;reason:string;alternative:string}; later?:string[]
   requests?:number; owner?:{index:number;kind:string;word?:string;from?:'task'|'idea'}[]; plan?:PlanPreview
 }
 export type PlanSessionService={
   read():Promise<PlanSession>
-  start(body:PlanRequest&{models:PlanModels}):Promise<PlanSession>
+  start(body:PlanRequest&{models:PlanModels;material?:string}):Promise<PlanSession>
   answer(ticket:string,answers:string[]):Promise<PlanSession>
   again(ticket:string):Promise<PlanSession>
   drop(ticket:string):Promise<PlanSession>

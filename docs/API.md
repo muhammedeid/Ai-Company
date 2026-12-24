@@ -91,6 +91,10 @@ The same authentication, limits and error responses apply. No endpoint here crea
 - GET /v1/planner/session returns the current planning session, or `phase:"idle"`. POST to the same path starts one with the planner fields, `ai:true`, `consent:true` and `models:{plan,review}`, and returns 202. It returns 409 for a model that is not connected or while another session is working. POST /answer, /again and /drop below it take the `ticket`. See [smart planning](PLANNING.md).
 - POST /v1/planner/commit saves an approved plan. A plan from a session also needs `session` with its ticket, and returns 412 when the session or the board has changed.
 
+## Source material
+
+- `POST /v1/planner/session` accepts an optional `material` text of up to 20,000 characters. The session view returns only its length.
+
 ## Workshop
 
 - `POST /v1/worker/:id/pictures` with `task` and `folder` returns the pictures of one delivery as data URLs. It needs the Office session.

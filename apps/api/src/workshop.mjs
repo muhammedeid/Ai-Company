@@ -30,7 +30,7 @@ export function readPictures(id,entry){
   return list(id,entry).map(p=>({...p,data:'data:image/jpeg;base64,'+readFileSync(join(directory(gallery(id,entry.folder)),p.name)).toString('base64')}))
 }
 
-export function openBench(id,task,sensitive){
+export function openBench(id,task,sensitive,material=''){
   ensure(projectId(id)&&/^T\d+$/.test(task),'path')
   const parent=directory(['projects',id,'workshop'],true)
   // One job runs at a time. Anything here was left behind by an Office that stopped.
@@ -54,7 +54,8 @@ export function openBench(id,task,sensitive){
     }
     return found
   }
-  return {folder,parts:base,
+  if(material)put(['reference'],[{path:'material.md',content:material}])
+  return {folder,parts:base,material:!!material,
     start:files=>put([],files),
     show:entry=>pictures([],entry),
     // Another employee's delivery. `code` files are published beside the new ones.

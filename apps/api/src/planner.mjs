@@ -9,9 +9,10 @@ import { agyProvider } from './antigravity.mjs'
 import { localProviders } from './local-models.mjs'
 import { gatewayFor } from './chat.mjs'
 import { findBrowser } from './camera.mjs'
+import { materialLimit,saveMaterial } from './material.mjs'
 import { createPlanning, planLimit } from './plan-session.mjs'
 import { flat, unmarked, ownerTasks, requests, unsaid } from './plan-rules.mjs'
-import { clean as usable } from './artifacts.mjs'
+import { clean as usable,clean as acceptable } from './artifacts.mjs'
 
 const inputs = ['id','brief','lang','strategy','mode','ai','consent']
 const columns = ['title','owner','acceptance','reason','after']
@@ -198,7 +199,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     if (!s) return { phase:'idle',limit:planLimit }
     const { ticket,id,brief,lang,strategy,mode,phase,used,models:chosen,summary,questions,answers,failure,resume } = s
     const base = { ticket,phase,used,limit:planLimit,models:chosen,request:{ id,brief,lang,strategy,mode,ai:true,consent:true },
-      summary,questions,answers,failure,again:Boolean(resume) && used < planLimit }
+      summary,questions,answers,failure,again:Boolean(resume) && used < planLimit,material:s.material.length }
     if (phase !== 'ready') return base
     return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,later:s.plan.later,
       requests:requests(s.plan.tasks,brief,s.workshop),owner:ownerTasks(s.plan.tasks,brief,s.workshop),
@@ -211,15 +212,19 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     return s
   }
   app.get(place,() => view(planning.current()))
-  app.post(place,(req,reply) => {
-    const { models:chosen,...body } = req.body ?? {}
+  // Room for the source material in Arabic. The other routes keep their small limit.
+  app.post(place,{ bodyLimit:131072 },(req,reply) => {
+    const { models:chosen,material:given = '',...body } = req.body ?? {}
     check(body.ai === true)
     const { input } = open(body)
+    check(typeof given === 'string')
+    const material = unmarked(given).replace(/^\uFEFF/u,'').replace(/\r\n?/g,'\n').trim()
+    check(material.length <= materialLimit && (!material || acceptable(material,sensitive)))
     exact(chosen,['plan','review'])
     const usable = models()
     check(usable.includes(chosen.plan) && usable.includes(chosen.review),409)
     check(!planning.busy(),409)
-    return reply.code(202).send(view(planning.begin({ ...input,workshop:workshop() && models().some(id => id === 'opus' || id === 'sonnet') },{ ...chosen })))
+    return reply.code(202).send(view(planning.begin({ ...input,material,workshop:workshop() && models().some(id => id === 'opus' || id === 'sonnet') },{ ...chosen })))
   })
   app.post(place + '/answer',(req,reply) => {
     const s = held(req.body,'answers')
@@ -256,7 +261,11 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       const state = snapshot(data,input)
       check(Array.isArray(tasks) && tasks.length <= 16 && tasks.every(t => t && typeof t === 'object'))
       check(state.revision(tasks) === revision,412)
-      return rows(tasks,state,false)
+      const approvedRows = rows(tasks,state,false)
+      check(!data.projects.some(p => p.id === input.id),409)
+      // Saved first, so a project never starts without the text that its plan was made from.
+      saveMaterial(input.id,s?.material ?? '')
+      return approvedRows
     },s ? planning.decisions(s) : [])
     if (s) planning.drop()
     return reply.code(201).send(result)
