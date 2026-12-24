@@ -35,3 +35,7 @@ date | who | lesson | saved in
 2026-12-23 | Owner | Acceptance criteria run as real checks in every build. A wrong result returns to the developer before I am asked. | docs/AUTOPILOT.md, office/skills/test-acceptance/SKILL.md and apps/api/src/acceptance.mjs
 
 2026-12-23 | Owner | The finished page was worse than ordinary. One chat with a strong model would do better, so I cannot depend on the company. The product must reach a professional level, judged by eye. | CLAUDE.md, docs/WORKSHOP.md, office/skills/implement-view/SKILL.md, office/skills/design-flow/SKILL.md and apps/api/src/workshop.mjs
+
+2026-12-24 | Owner | Both the company portfolio and the one-request version are good. Keep the second as a reference for later portfolios, with new ideas and variety, and make production better in every respect. | docs/WORKSHOP.md, apps/api/src/examples.mjs, apps/api/src/plan-rules.mjs, apps/api/src/workshop-rules.mjs and office/skills/design-flow/SKILL.md
+
+2026-12-24 | Trial | A small correction must stay small. The workshop asked for a full improvement after three small fixes. | apps/api/src/workshop.mjs and docs/WORKSHOP.md

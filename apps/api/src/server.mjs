@@ -1,5 +1,6 @@
 import { refine } from './refine.mjs'
 import { registerLocalModels } from './local-models.mjs'
+import { registerExamples } from './examples.mjs'
 import { registerGithub } from './github.mjs'
 import { registerBackup } from './backup.mjs'
 import { registerRooms } from './rooms.mjs'
@@ -135,6 +136,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
   registerPlanner(app, { check, text, sensitive, transport, key, executeClaude, ...(workshop?.browser ? { workshop:() => !!workshop.browser() } : {}) })
   registerChat(app, { check, text, now, transport, key, sensitive })
   registerLocalModels(app, { check, safe:value => !sensitive(value) && !credentials.test(value) && !secrets.test(value) })
+  registerExamples(app, { check, sensitive, ...(workshop?.camera ? { camera:workshop.camera } : {}) })
   registerProfiles(app, check, tag, sensitive)
   registerActivity(app, { check, tag, text, now })
   registerBackup(app, { check, busy:batchBusy })

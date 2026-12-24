@@ -156,8 +156,10 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     }
     if(proving(t,item,ask,move))continue
     const sources=tested(t,tasks)
+    // Without an approved direction nobody has shown the owner how it looks. A passing build cannot answer that.
+    const unseen=item.workshop&&coder(t)&&item.files.some(name=>/\.html?$/i.test(name))&&![...ancestors(t,tasks)].some(id=>taste(tasks.find(x=>x.id===id)))
     const kind=(workshop&&item.workshop&&taste(t)?'design':'')||reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length?'evidence':
-      sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?'':'code')
+      sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?unseen?'look':'':'code')
     const open=sources.length&&!known[item.folder]?item.defects??[]:[]
     if(open.length){
       const fixes=assign(open,sources)
@@ -172,12 +174,12 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     // A build costs no AI request, so it runs before the paid tests of the same code.
     if(kind==='code'&&mode==='auto'&&buildable&&coder(t)&&!refused[item.folder]&&t.after.every(id=>done.has(id))){send(t,item,ask,move);continue}
     // Reviewed work that only lacks a build can feed the next task. Owner choices cannot.
-    if(!kind||kind==='code')usable.add(t.id)
+    if(['','code','look'].includes(kind))usable.add(t.id)
     ready.push({t,kind,ask,move})
   }
   // Finished code waits for the tests that cover it, unless those tests are stopped themselves.
   const before=new Map(tasks.map(t=>[t.id,ancestors(t,tasks)]))
-  const waits=({t,kind})=>developer(t)&&['','code'].includes(kind)
+  const waits=({t,kind})=>developer(t)&&['','code','look'].includes(kind)
   const settle=({t,kind,ask,move})=>{
     const item=byId.get(t.id),open=checkable(item)&&coder(t)&&['code','sensitive'].includes(kind)&&item.ci!=='passed'
     // Sensitive code is uploaded only after the owner approves that revision.

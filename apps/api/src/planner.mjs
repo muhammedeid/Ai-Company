@@ -10,6 +10,7 @@ import { localProviders } from './local-models.mjs'
 import { gatewayFor } from './chat.mjs'
 import { findBrowser } from './camera.mjs'
 import { materialLimit,saveMaterial } from './material.mjs'
+import { chooseExamples,examples as shelf,limits as shelfLimits } from './examples.mjs'
 import { createPlanning, planLimit } from './plan-session.mjs'
 import { flat, unmarked, ownerTasks, requests, unsaid } from './plan-rules.mjs'
 import { clean as usable,clean as acceptable } from './artifacts.mjs'
@@ -195,6 +196,8 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
   })
 
   const place = '/v1/planner/session'
+  // Examples reach only the workshop, because their pictures are opened there.
+  const seen = on => ({ workshop:on,examples:on ? shelf().map(({ id,name,note }) => ({ id,name,note })) : [] })
   function view(s) {
     if (!s) return { phase:'idle',limit:planLimit }
     const { ticket,id,brief,lang,strategy,mode,phase,used,models:chosen,summary,questions,answers,failure,resume } = s
@@ -202,6 +205,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       summary,questions,answers,failure,problem:failure === 'format' ? s.problem : '',again:Boolean(resume) && used < planLimit,material:s.material.length }
     if (phase !== 'ready') return base
     return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,later:s.plan.later,
+      ...(s.workshop ? { examples:s.examples.filter(e => shelf().some(x => x.id === e.id)),chosen:(s.chosen ?? []).filter(id => shelf().some(e => e.id === id)) } : {}),
       requests:requests(s.plan.tasks,brief,s.workshop),owner:ownerTasks(s.plan.tasks,brief,s.workshop),
       plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request)) }
   }
@@ -224,7 +228,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     const usable = models()
     check(usable.includes(chosen.plan) && usable.includes(chosen.review),409)
     check(!planning.busy(),409)
-    return reply.code(202).send(view(planning.begin({ ...input,material,workshop:workshop() && models().some(id => id === 'opus' || id === 'sonnet') },{ ...chosen })))
+    return reply.code(202).send(view(planning.begin({ ...input,material,...seen(workshop() && models().some(id => id === 'opus' || id === 'sonnet')) },{ ...chosen })))
   })
   app.post(place + '/answer',(req,reply) => {
     const s = held(req.body,'answers')
@@ -247,7 +251,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
   app.post(place + '/drop',req => { held(req.body); planning.drop(); return view() })
 
   app.post('/v1/planner/commit',{ bodyLimit:49152 },(req,reply) => {
-    const { session,...body } = req.body ?? {}
+    const { session,examples:liked,...body } = req.body ?? {}
     const input = request(body,true)
     const { approved,revision,tasks } = body
     // A plan from an AI is saved together with the decisions that the owner saw next to it.
@@ -255,6 +259,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     if (input.ai) check(s?.phase === 'ready' && s.ticket === session &&
       ['id','brief','lang','strategy','mode'].every(k => s[k] === input[k]),412)
     else check(session === undefined)
+    check(liked === undefined || s?.workshop && Array.isArray(liked) && liked.length <= shelfLimits.chosen && new Set(liked).size === liked.length && liked.every(id => typeof id === 'string' && s.examples.some(e => e.id === id)))
     check(approved === true,403)
     check(typeof revision === 'string' && /^[a-f0-9]{64}$/.test(revision))
     const result = commitPlan(input.id,input.brief,data => {
@@ -265,6 +270,8 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       check(!data.projects.some(p => p.id === input.id),409)
       // Saved first, so a project never starts without the text that its plan was made from.
       saveMaterial(input.id,s?.material ?? '')
+      // One that was deleted since the plan was made is left out.
+      chooseExamples(input.id,(liked ?? []).filter(id => shelf().some(e => e.id === id)))
       return approvedRows
     },s ? planning.decisions(s) : [])
     if (s) planning.drop()

@@ -1013,3 +1013,24 @@ test('every page keeps its own acceptance checks, also in a manual revision',asy
   const item=(await until(s=>!s.occupied&&s.items.find(e=>e.id==='T002').folder!==before)).items.find(e=>e.id==='T002')
   assert.equal(item.checks.length,1)
 })
+
+test('a workshop page without an approved design waits for the owner after its tests, and never blocks them',()=>{
+  const row=(id,owner,after,status='waiting')=>({id,owner,after,status,title:'Lunch '+id,acceptance:'Works',...(status==='waiting'?{reason:'Review f'+id}:{})})
+  const votes=[{role:'code-reviewer',verdict:'approve'}]
+  const page={id:'T001',folder:'fT001',files:['index.html'],required:[],votes,ci:'passed',workshop:2}
+  const report={id:'T002',folder:'fT002',files:['docs/test.md'],required:[],votes,defects:[]}
+  const run=(tasks,items,extra={})=>{const r=assess({tasks,brief:'Lunch',items,recovery:[],workshop:true,...extra});return [r.moves.map(m=>[m.action,m.task]),r.asks.map(a=>[a.task,a.kind])]}
+  const site=[row('T001','frontend-developer',[]),row('T002','qa-engineer',['T001'],'todo')],tested=[site[0],row('T002','qa-engineer',['T001'])]
+  // The tester starts first, so the owner sees a page that was tested.
+  assert.deepEqual(run(site,[page]),[[['draft','T002']],[]])
+  assert.deepEqual(run(tested,[page,report])[1],[['T001','look']])
+  // Also when a later mandate has the workshop switched off.
+  assert.deepEqual(run(tested,[page,report],{workshop:false})[1],[['T001','look']])
+  // A page from a text reply, and one built on an approved design, are accepted by the build as before.
+  assert.deepEqual(run(tested,[{...page,workshop:undefined},report])[0],[['accept','T001']])
+  const designed=[row('T000','ui-ux-designer',[],'done'),{...tested[0],after:['T000']},tested[1]]
+  assert.deepEqual(run(designed,[page,report]),[[['accept','T001']],[]])
+  // Recorded checks still run on the page before the owner is asked.
+  const checks=[{task:'T001',page:'index.html',about:'title',steps:[{do:'shows',id:'title'}]}]
+  assert.deepEqual(run(tested,[page,{...report,checks}],{hub:{mode:'auto',published:{fT001:'a'}}})[0],[['publish','T001']])
+})

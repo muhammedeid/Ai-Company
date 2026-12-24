@@ -13,6 +13,7 @@ import {Home} from './home/Home'
 import {useBatchAlerts} from './home/useBatchAlerts'
 import {AlertSetting,BatchAlerts,systemAlert} from './home/BatchAlerts'
 import {Backup} from './settings/Backup'
+import {Examples} from './settings/Examples'
 import {LocalModels} from './settings/LocalModels'
 import {Github} from './settings/Github'
 import {Backdrop,Station} from './employees/Studio'
@@ -246,6 +247,7 @@ function Workspace({client,initial,controls,lock,t}:Session & {controls:ReactNod
  {page==='settings'&&client.providers&&<Providers service={client.providers} t={t} value={roomDefault} select={setRoomDefault}/>}
  {page==='settings'&&client.github&&<Github service={client.github} t={t}/>}
  {page==='settings'&&client.local&&<LocalModels service={client.local} t={t}/>}
+ {page==='settings'&&client.examples&&<Examples service={client.examples} t={t}/>}
  {page==='settings'&&<div className="settings-grid"><div><article className="company-settings"><form onSubmit={e=>{
  e.preventDefault()
  announce(false)

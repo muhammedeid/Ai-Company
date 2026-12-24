@@ -11,7 +11,7 @@ export type PlanSession={
   summary:string; questions:PlanQuestion[]; answers:{question:string;answer:string}[]
   failure:''|'provider'|'format'|'limit'; again:boolean; problem?:string; material?:number
   review?:'approved'|'improved'|'open'|'missing'; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
-  stack?:{choice:string;reason:string;alternative:string}; later?:string[]
+  stack?:{choice:string;reason:string;alternative:string}; later?:string[]; examples?:{id:string;name:string;note:string}[]; chosen?:string[]
   requests?:number; owner?:{index:number;kind:string;word?:string;from?:'task'|'idea'}[]; plan?:PlanPreview
 }
 export type PlanSessionService={
@@ -115,7 +115,7 @@ export function PlanQuestions({s,t,busy,send,stop}:{s:PlanSession;t:Translate;bu
 }
 
 // Cost and owner decisions describe the plan as it arrived, so they are hidden once a task changes.
-export function PlanSummary({s,t,tasks,busy,edited,again}:{s:PlanSession;t:Translate;tasks:PlanTask[];busy:boolean;edited:boolean;again:()=>void}){
+export function PlanSummary({s,t,tasks,busy,edited,again,liked,like}:{liked:string[];like:(ids:string[])=>void;s:PlanSession;t:Translate;tasks:PlanTask[];busy:boolean;edited:boolean;again:()=>void}){
   const same=tasks.length===s.plan?.tasks.length&&tasks.every((x,i)=>['title','owner','acceptance'].every(k=>x[k as 'title']===s.plan?.tasks[i][k as 'title']))
   const [sure,confirm]=useState(false)
   const states={
@@ -125,7 +125,7 @@ export function PlanSummary({s,t,tasks,busy,edited,again}:{s:PlanSession;t:Trans
     open:t('فيه ملاحظات على الخطة والتعديل ما وصلش. راجعها قبل ما تحفظ.','The plan has open findings and the improved version did not arrive. Read them before you save.'),
     missing:t('مراجعة الخطة ما وصلتش. محدش راجعها غيرك.','The check of this plan did not arrive. Nobody else has reviewed it.')
   }
-  const kinds:Record<string,string>={design:t('شكل التصميم','the design direction'),access:t('أمان وصلاحيات','security or access'),database:t('قاعدة بيانات','database'),operations:t('تشغيل أو نشر','operations'),
+  const kinds:Record<string,string>={look:t('شكل الصفحة النهائي','how the finished page looks'),design:t('شكل التصميم','the design direction'),access:t('أمان وصلاحيات','security or access'),database:t('قاعدة بيانات','database'),operations:t('تشغيل أو نشر','operations'),
     technology:t('اختيار تقنية','technology'),sensitive:t('أمان أو دفع أو بيانات خاصة','security, payments or private data')}
   // One row for each reason. A word in the idea holds every task back, so it is said once.
   const held=Object.values((s.owner??[]).reduce<Record<string,{kind:string;word?:string;from?:string;tasks:number[]}>>((all,o)=>{
@@ -141,6 +141,10 @@ export function PlanSummary({s,t,tasks,busy,edited,again}:{s:PlanSession;t:Trans
         {s.stack?.alternative&&<dd dir={dirOf(s)}><small>{t('البديل:','Alternative:')} {s.stack.alternative}</small></dd>}</div>
       {s.answers.length>0&&<div><dt>{t('إجاباتك','Your answers')}</dt>{s.answers.map((a,i)=><dd dir={dirOf(s)} key={i}>{a.question} <b>{a.answer}</b></dd>)}</div>}
       {!!s.later?.length&&<div><dt>{t('مؤجل لنسخة تانية','Left for a later version')}</dt><dd><ul>{s.later.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></dd></div>}
+      {!!s.examples?.length&&<div data-testid="planner-examples"><dt>{t('مستوى الشغل المطلوب','The level to reach')}</dt>
+        <dd>{t('الفريق هيشوف صور الشغل ده ويعمل حاجة مختلفة في نفس القوة. لحد 2.','The team sees pictures of this work and makes something different that is just as strong. Up to 2.')}</dd>
+        {s.examples.map(e=><dd key={e.id}><label className="plan-check"><input type="checkbox" data-testid={'planner-example-'+e.id} checked={liked.includes(e.id)} disabled={busy||!liked.includes(e.id)&&liked.length>=2}
+          onChange={()=>like(liked.includes(e.id)?liked.filter(x=>x!==e.id):[...liked,e.id])}/><span><bdi>{e.name}</bdi>{s.chosen?.includes(e.id)&&<em>&nbsp;{t('اختاره المنسق','Picked by the orchestrator')}</em>}</span></label></dd>)}</div>}
       {same&&<div><dt>{t('تكلفة التنفيذ','Cost to build')}</dt><dd>{t('حوالي '+s.requests+' طلب من غير تصليحات، والتصليح ممكن يزودهم للضعف أو أكتر. التفويض الواحد حده 30.','About '+s.requests+' requests without corrections, which can double that or more. One mandate allows 30.')}</dd></div>}
       {same&&<div><dt>{t('هيرجع لقرارك','Comes back to you')}</dt>{held.length?<>{held.map((o,i)=><dd key={i}>{t('مهمة','Task')} {o.tasks.join(t('، ',', '))}: {kinds[o.kind]??kinds.sensitive}{o.word&&<>{o.from==='idea'?t('، بسبب كلمة في وصف الفكرة: ',', because of a word in the idea: '):t('، بسبب كلمة في المهمة: ',', because of a word in the task: ')}<bdi><b>{o.word}</b></bdi></>}</dd>)}
         {held.some(o=>o.from==='idea')&&<dd><small>{t('لو الكلمة دي مجرد مثال أو اسم، غيّرها في الفكرة وخطط تاني عشان المهام ما ترجعلكش من غير داعي.','If that word is only an example or a name, change it in the idea and plan again, so the tasks do not come back to you without need.')}</small></dd>}</>:

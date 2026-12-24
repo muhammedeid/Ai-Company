@@ -64,6 +64,42 @@ const measure=`(()=>{
   return {height:page.scrollHeight,view:innerHeight,over:page.scrollWidth-wide,out,pictures,empty:!text&&!document.querySelector('img,svg,canvas,video')}
 })()`
 
+// Small points that a visitor feels and a busy maker forgets. They are hints for the next round, not failures.
+const inspect=`(()=>{
+  const name=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:e.classList[0]?'.'+e.classList[0]:'')
+  const has=q=>!!document.head.querySelector(q),out={missing:[],tiny:[],tight:[],pale:[]}
+  if(!document.title.trim())out.missing.push('a title')
+  if(!has('meta[name=description][content]:not([content=""])'))out.missing.push('a description')
+  if(!has('link[rel~=icon]'))out.missing.push('a favicon')
+  if(!has('meta[property="og:title"]')||!has('meta[property="og:description"]'))out.missing.push('link-preview (Open Graph) tags')
+  if(!document.documentElement.lang)out.missing.push('the lang attribute')
+  const board=Object.assign(document.createElement('canvas'),{width:1,height:1}).getContext('2d',{willReadFrequently:true})
+  const rgba=color=>{board.clearRect(0,0,1,1);board.fillStyle='#000';board.fillStyle=color;board.fillRect(0,0,1,1);return board.getImageData(0,0,1,1).data}
+  const light=c=>{const [r,g,b]=[c[0],c[1],c[2]].map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b}
+  // Only a plain ground is measured. A picture, a gradient or a see-through layer needs an eye.
+  const ground=e=>{for(;e;e=e.parentElement){const s=getComputedStyle(e);if(s.backgroundImage!=='none'||s.position==='absolute'||s.position==='fixed'||+s.opacity<1)return;const c=rgba(s.backgroundColor);if(c[3]===255)return c;if(c[3])return}return [255,255,255]}
+  const seen=(list,e)=>{const n=name(e);if(list.length<4&&!list.some(x=>x.startsWith(n+' ')))list.push(n+' ');return list.at(-1)?.startsWith(n+' ')}
+  let left=4000
+  for(const e of document.body?.querySelectorAll('*')??[]){
+    if(!left--)break
+    const r=e.getBoundingClientRect(),s=getComputedStyle(e)
+    if(r.width<3||r.height<3||s.visibility!=='visible'||e.closest('[aria-hidden=true],noscript'))continue
+    if(innerWidth<500&&e.matches('button,input:not([type=hidden]),select,summary,[role=button]')&&(r.height<24||r.width<24)&&seen(out.tight,e))out.tight[out.tight.length-1]+=Math.round(r.width)+'x'+Math.round(r.height)
+    if(![...e.childNodes].some(n=>n.nodeType===3&&n.data.trim()))continue
+    const scale=e instanceof SVGGraphicsElement?Math.abs(e.getScreenCTM()?.a??1):1,size=parseFloat(s.fontSize)*scale
+    if(size<11&&seen(out.tiny,e))out.tiny[out.tiny.length-1]+=size.toFixed(1)+'px'
+    if(e instanceof SVGElement)continue
+    const back=ground(e),ink=rgba(s.color)
+    if(!back||ink[3]<255)continue
+    const [a,b]=[light(back),light(ink)].sort((x,y)=>y-x),ratio=(a+.05)/(b+.05),big=size>=24||size>=18.6&&+s.fontWeight>=700
+    if(ratio<(big?3:4.5)-.05&&seen(out.pale,e))out.pale[out.pale.length-1]+=ratio.toFixed(1)+':1'
+  }
+  return out
+})()`
+
+// A site that the owner brings can hold pictures. The preview of a delivery keeps to text files.
+const images={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',ico:'image/x-icon'}
+
 // files: [{path,content}] served to the page. Pictures go to the folder `out`.
 export async function photograph({files,pages,out,browser=findBrowser(),signal,limit=100000}){
   if(!browser)throw Error('browser-missing')
@@ -74,10 +110,10 @@ export async function photograph({files,pages,out,browser=findBrowser(),signal,l
     let name=''
     try{name=decodeURIComponent(new URL(req.url,'http://x').pathname).slice(1)}catch{/* Answered as missing. */}
     if(name===''||name.endsWith('/'))name+='index.html'
-    const type=kindOf(name)
+    const type=kindOf(name)??images[name.split('.').at(-1).toLowerCase()]
     if(req.headers.host!==origin.slice(7)||!type||!byName.has(name)){res.statusCode=404;return res.end()}
     // The same limits as the preview that the owner opens.
-    res.writeHead(200,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':
+    res.writeHead(200,{'Content-Type':type.startsWith('image/')?type:type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':
       "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src data: blob:; base-uri 'none'; form-action 'none'"})
     res.end(byName.get(name))
   })
@@ -93,7 +129,7 @@ export async function photograph({files,pages,out,browser=findBrowser(),signal,l
   const stop=()=>child.kill('SIGKILL')
   const timer=setTimeout(stop,limit)
   signal?.addEventListener('abort',stop,{once:true})
-  const pictures=[],findings=[]
+  const pictures=[],findings=[],polish=[]
   const report=(page,view,text)=>{
     const line=page+' ('+view+'): '+String(text).replaceAll(origin,'').replace(/\s+/gu,' ').slice(0,240)
     if(findings.length<24&&!findings.includes(line))findings.push(line)
@@ -149,6 +185,13 @@ export async function photograph({files,pages,out,browser=findBrowser(),signal,l
       if(empty)report(page,view.name,'the page is empty')
       if(over>1)report(page,view.name,'the page is '+over+'px wider than the screen because of '+(wide.join(', ')||'its content'))
       for(const name of broken)report(page,view.name,'picture does not load: '+name)
+      // The page may break this measurement. Its pictures matter more.
+      const {missing=[],tiny=[],tight=[],pale=[]}=await value(inspect).catch(()=>undefined)??{}
+      const hint=(rows,text)=>{if(rows.length&&polish.length<12)polish.push((page+' ('+view.name+'): '+text+rows.join(', ')).replace(/\s+/gu,' ').slice(0,240))}
+      if(at===0&&!view.mobile)hint(missing,'the page has no ')
+      hint(tiny,'text smaller than 11 pixels: ')
+      hint(tight,'controls that are hard to touch: ')
+      hint(pale,'text that may be too pale on its ground: ')
       const most=at===0?view.most:Math.min(3,view.most),count=Math.min(most,Math.max(1,Math.ceil((height-tall)/(tall*.9))+1))
       for(let i=0;i<count;i++){
         const y=count===1?0:Math.round((height-tall)*i/(count-1))
@@ -171,5 +214,5 @@ export async function photograph({files,pages,out,browser=findBrowser(),signal,l
     server.close()
     try{rmSync(profile,{recursive:true,force:true,maxRetries:8,retryDelay:150})}catch{/* The system clears its temporary folder later. */}
   }
-  return {pictures,findings}
+  return {pictures,findings,polish}
 }

@@ -210,7 +210,8 @@ test('a role suspended during planning keeps the plan readable, and unsaid risks
   await o.settled()
   await o.act('answer',{answers:['Patients sign in and see their medical records']})
   let v=await o.settled()
-  assert.deepEqual([v.unsaid,v.owner],[true,[]])
+  // The finished page comes back for its look. Nothing says that it holds private data.
+  assert.deepEqual([v.unsaid,v.owner],[true,[{index:1,kind:'look'}]])
   assert.match(o.sent[2].prompt,/no task does/)
   const {profile,team}=await import(pathToFileURL(join(o.root,'scripts/team.mjs')).href)
   const {allowed,...saved}=profile(team().get('frontend-developer'))
@@ -349,4 +350,24 @@ test('the owner sees which word holds a task back',async t=>{
   // Only the word that really holds this role back is named.
   assert.deepEqual(ownerTasks([task('qa-engineer','Test the admin screen')],'Outage of the payments service'),[{index:0,kind:'sensitive',word:'payments',from:'idea'}])
   assert.deepEqual(ownerTasks([task('code-reviewer','Check the admin screen')],'Outage of the orders service'),[])
+})
+
+test('the planner picks work that the owner likes, and the owner has the last word',async t=>{
+  const o=await office(t,[JSON.stringify({summary:'x',questions:[],examples:['e-000000000000','ID']}),plan(),approve])
+  const shelf=await import(pathToFileURL(join(o.root,'apps/api/src/examples.mjs')).href)
+  const keep=name=>shelf.keepExample({name,note:'Large headline',sensitive:()=>false,pictures:[{name:'1-desktop-1.jpg',page:'index.html',view:'desktop',about:'top',bytes:Buffer.from('ffd8ffd9','hex')}]})
+  const first=keep('Portfolio'),second=keep('Shop')
+  o.replies[0]=o.replies[0].replace('"ID"',JSON.stringify(first))
+  await o.start()
+  const v=await o.settled()
+  assert.match(o.sent[0].prompt,/ids of up to 2/)
+  assert.ok(o.sent[0].prompt.includes('Large headline')&&!o.sent[1].prompt.includes('Large headline'))
+  // An id that does not exist is dropped.
+  assert.deepEqual([v.chosen,v.examples.map(e=>e.name).sort()],[[first],['Portfolio','Shop']])
+  for(const examples of [[first,first],['e-000000000000'],'x'])await assert.rejects(o.commit(v,{examples}),/400/)
+  // One that is deleted while the owner reads the plan does not stop the save.
+  shelf.dropExample(first)
+  await o.commit(v,{examples:[first,second]})
+  assert.deepEqual(shelf.chosenExamples('clinic'),[second])
+  assert.ok(!JSON.stringify(o.board()).includes(second))
 })

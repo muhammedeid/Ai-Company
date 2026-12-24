@@ -44,16 +44,17 @@ async function fixture(t,rows,{shots=()=>[],browser='/browser',brief='Studio por
   const camera=async({files,pages,out})=>{
     looks.push({files:files.map(f=>f.path),pages})
     writeFileSync(join(out,'1-desktop-1.jpg'),png)
-    return {pictures:[{name:'1-desktop-1.jpg',page:pages[0],view:'desktop',about:'top'}],findings:shots(looks.length)}
+    return {pictures:[{name:'1-desktop-1.jpg',page:pages[0],view:'desktop',about:'top'}],findings:shots(looks.length),polish:['index.html (desktop): the page has no a favicon']}
   }
   const {buildApi}=await load('apps/api/src/server.mjs')
   const state={proven:true}
   api=buildApi({token,executeClaude,mandateOptions:{interval:10},workshop:{prove:async()=>state.proven,camera,browser:()=>browser}})
   const url='/v1/worker/studio',get=async()=>(await api.inject({method:'GET',url,headers})).json()
+  const shelf=(name='',payload)=>api.inject({method:payload?'POST':'GET',url:'/v1/examples'+name,headers,...(payload?{payload}:{})})
   const post=(name,payload)=>api.inject({method:'POST',url:url+name,headers,payload}),act=payload=>post('/mandate',payload)
   const start=async(extra={})=>act({action:'start',requests:30,antigravity:false,opus:true,workshop:true,consent:true,scope:(await get()).mandate.offer.scope,...extra})
   const until=async ok=>{for(let i=0;i<500;i++){const s=await get();if(ok(s))return s;await delay(10)}const s=await get();throw Error(JSON.stringify([s.state,s.error,s.issues,s.mandate]))}
-  return {root,calls,looks,behavior,get,post,act,start,until,flow,state,rest:()=>until(s=>!s.occupied&&s.mandate.phase!=='working')}
+  return {root,calls,looks,behavior,shelf,get,post,act,start,until,flow,state,rest:()=>until(s=>!s.occupied&&s.mandate.phase!=='working')}
 }
 const site=[['ui-ux-designer',[],'Design direction'],['frontend-developer',['T001'],'Portfolio site'],['qa-engineer',['T002'],'Check the site']]
 
@@ -170,6 +171,68 @@ test('the Office sends its own findings back, and a rejected look is corrected i
   assert.equal(fix.model,'opus')
   assert.ok(['index.html','css/site.css','pictures/1-desktop-1.jpg'].every(f=>fix.seen.includes(f)))
   assert.equal(looks,2)
+  // The first round hears about small points and may improve the page. A correction ends when it is solved.
+  assert.match(calls[1].input,/has no a favicon[\s\S]*demanding art director/)
+  assert.match(fix.input,/a small correction is not a redesign/)
+  assert.equal(calls.indexOf(fix)+1,calls.findIndex((c,i)=>i>calls.indexOf(fix)&&c.tools==='Read,Glob,Grep'))
+})
+
+test('a correction that breaks the page is told only about that',async t=>{
+  let broken=false
+  const {calls,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Portfolio site']],{shots:()=>broken?(broken=false,['index.html (phone): script error']):[]})
+  let looks=0
+  behavior.read=({role})=>{if(role!=='ui-ux-designer'||++looks>1)return 'APPROVE\nGood';broken=true;return 'CHANGES_REQUESTED\nThe opening is empty'}
+  await start()
+  await rest()
+  const fix=calls.findIndex(c=>c.input.includes('The opening is empty')&&c.tools.includes('Write')),next=calls[fix+1]
+  assert.match(next.input,/script error[\s\S]*change nothing else/)
+  assert.ok(!next.input.includes('demanding art director'))
+})
+
+test('work that the owner likes sets the level for makers and the design reviewer, and only its pictures are used',async t=>{
+  const page={name:'solo/index.html',data:Buffer.from('<h1>Old client text</h1>').toString('base64')},style={name:'solo/a/site.css',data:Buffer.from('h1{color:red}').toString('base64')}
+  const {root,calls,looks,behavior,shelf,start,rest,act,post}=await fixture(t,[['frontend-developer',[],'Portfolio site']])
+  assert.deepEqual((await shelf()).json(),{limit:12,examples:[]})
+  // The folder name is dropped, so the page finds its files.
+  const added=await shelf('/add',{name:'Bold portfolio',note:'The large headline',files:[page,style]})
+  assert.equal(added.statusCode,201)
+  assert.deepEqual(looks[0],{files:['index.html','a/site.css'],pages:['index.html']})
+  const [one]=added.json().examples
+  // A site with its own images is photographed as a site. The logo is not the example.
+  const logo={name:'solo/img/logo 1.png',data:png.toString('base64')},whole=await shelf('/add',{name:'With a logo',note:'',files:[logo,page]})
+  assert.deepEqual(looks[1],{files:['index.html','img/logo 1.png'],pages:['index.html']})
+  const pictured=whole.json().examples.find(e=>e.name==='With a logo')
+  assert.deepEqual(pictured.pictures.map(p=>p.name),['1-desktop-1.jpg'])
+  await shelf('/remove',{id:pictured.id})
+  const own=await shelf('/add',{name:'A site I saw',note:'',files:[{name:'shot.png',data:png.toString('base64')}]})
+  // The content decides the type, not the name.
+  assert.deepEqual(own.json().examples.find(e=>e.name==='A site I saw').pictures.map(p=>p.name),['own-1.jpg'])
+  for(const body of [{name:'',note:'',files:[page]},{name:'x',note:'password: abc12345',files:[page]},{name:'x',note:'',files:[style]},{name:'x',note:'',files:[{name:'home page.html',data:page.data},{name:'logo.png',data:png.toString('base64')}]},{name:'x',note:'',files:[]},{name:'x',note:'',files:[{name:'a/../index.html',data:page.data}]},{}])
+    assert.equal((await shelf('/add',body)).statusCode,400,JSON.stringify(body).slice(0,60))
+  assert.equal((await shelf('/pictures',{id:'../../board'})).statusCode,404)
+  assert.match((await shelf('/pictures',{id:one.id})).json().pictures[0].data,/^data:image\/jpeg;base64,/)
+  mkdirSync(join(root,'projects/studio/material'),{recursive:true})
+  writeFileSync(join(root,'projects/studio/material/examples.json'),JSON.stringify({ids:[one.id,'e-000000000000']}))
+  await start()
+  let state=await rest()
+  const build=calls[0],eye=calls.find(c=>c.role==='ui-ux-designer'),code=calls.find(c=>c.role==='code-reviewer')
+  assert.ok(build.seen.includes('reference/example-1/1-desktop-1.jpg')&&eye.seen.includes('reference/example-1/1-desktop-1.jpg'))
+  for(const call of [build,eye]){assert.match(call.input,/"note":"The large headline"/);assert.match(call.input,/another idea of your own/)}
+  assert.ok(!code.seen.some(f=>f.includes('example'))&&!code.input.includes('example pictures'))
+  assert.ok(!calls.some(c=>c.input.includes('Old client text')||c.seen.some(f=>f.includes('site.css')&&f.includes('example'))))
+  assert.ok(state.items[0].files.every(f=>!f.includes('example')))
+  // A finished delivery can become an example too. It stays after the project moves on, until the owner deletes it.
+  const item=state.items[0]
+  assert.equal((await post('/example',{task:'T001',folder:'other',name:'Mine',note:''})).statusCode,404)
+  assert.equal((await post('/example',{task:'T001',folder:item.folder,name:'Mine',note:''})).statusCode,201)
+  assert.deepEqual((await shelf()).json().examples.map(e=>e.name).sort(),['A site I saw','Bold portfolio','Mine'])
+  assert.deepEqual((await shelf('/remove',{id:one.id})).json().examples.map(e=>e.name).sort(),['A site I saw','Mine'])
+  assert.equal((await shelf('/remove',{id:one.id})).statusCode,404)
+  // A deleted example is simply not used any more.
+  const before=calls.length
+  await act({action:'revise',task:'T001',folder:item.folder,note:'Larger title'})
+  state=await rest()
+  assert.ok(calls.length>before&&calls.slice(before).every(c=>!c.seen.some(f=>f.includes('example'))))
 })
 
 test('files that cannot be delivered are explained and corrected, and never accepted silently',async t=>{
@@ -292,8 +355,22 @@ test('the camera sees the page as a visitor does and reports what is broken',{sk
   // A healthy page gives no finding. A false one would cost the owner another request.
   const clean=await photograph({files:[{path:'index.html',content:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Clean</title><h1>Clean page</h1>'}],pages:['index.html'],out})
   assert.deepEqual(clean.findings,[])
+  assert.deepEqual(clean.polish,['index.html (desktop): the page has no a description, a favicon, link-preview (Open Graph) tags'])
+  // What a person noticed by eye before is measured now. Hidden text and sound text stay quiet.
+  const small=await photograph({files:[{path:'index.html',content:`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Small</title><meta name="description" content="x"><meta property="og:title" content="x"><meta property="og:description" content="x"><link rel="icon" href="data:,">
+    <p id="fine">Fine</p><p id="note" style="font-size:9px">Tiny</p><p id="pale" style="color:#bbb">Pale</p><button id="dot" style="width:16px;height:16px;padding:0">x</button><p id="onpicture" style="color:#fff;background-image:linear-gradient(#000,#111)">Ok</p>
+    <svg id="map" viewBox="0 0 1000 100" width="300"><text id="stage" y="50" font-size="16">01</text></svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;font-size:4px">Hidden</span>`}],pages:['index.html'],out})
+  assert.deepEqual(small.findings,[])
+  const hints=small.polish.join('\n')
+  for(const part of ['p#note 9.0px','text#stage 4.8px','button#dot 16x16','p#pale 1.9:1'])assert.ok(hints.includes(part),part+' in '+hints)
+  for(const part of ['fine','onpicture','span','has no'])assert.ok(!hints.includes(part),part+' in '+hints)
   // A name that cannot be decoded once ended the whole Office.
   files.push({path:'odd.html',content:'<h1>Odd</h1><img src="100%.png"><script>window.open("/index.html");top.location="https://example.org/"</script>'})
+  // A picture that belongs to the site is really shown, and a missing one is reported.
+  const sized=name=>'<!doctype html><title>x</title><img src="'+name+'" style="width:100%">'
+  const site=await photograph({files:[{path:'index.html',content:sized('img/logo 1.png')},{path:'broken.html',content:sized('img/none.png')},
+    {path:'img/logo 1.png',content:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')}],pages:['index.html','broken.html'],out})
+  assert.ok(site.findings.length&&site.findings.every(f=>f.startsWith('broken.html')&&f.includes('none.png')),site.findings.join())
   const odd=await photograph({files,pages:['odd.html'],out})
   assert.ok(odd.pictures.length>=4&&odd.findings.some(f=>f.includes('100%.png')))
   const {pictures,findings}=await photograph({files,pages:['index.html'],out})
@@ -313,6 +390,11 @@ test('a plan for the workshop keeps one interface with one developer and brings 
   assert.ok(!planPrompt({...s,workshop:false},['frontend-developer']).includes('photographs'))
   assert.deepEqual(ownerTasks(tasks,s.brief,true).map(o=>[o.index,o.kind]),[[0,'design']])
   assert.deepEqual(ownerTasks(tasks,s.brief),[])
+  // One interface needs no separate design. Its finished look comes back instead, for three requests less.
+  const short=[row('frontend-developer',[],'Portfolio site'),row('qa-engineer',[0],'Check the site')]
+  assert.deepEqual(ownerTasks(short,s.brief,true).map(o=>[o.index,o.kind]),[[0,'look']])
+  assert.equal(requests(short,s.brief,true),6)
+  assert.match(planPrompt(s,['frontend-developer']),/only when the owner asks to approve the look first/)
   // Designer 2 + 1 review, page 2 + 2 reviews, tester 1 + 1 review.
   assert.equal(requests(tasks,s.brief,true),9)
   assert.equal(requests(tasks,s.brief),6)

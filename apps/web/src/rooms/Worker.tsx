@@ -6,14 +6,14 @@ import {useEffect,useRef,useState} from 'react'
 import type {Snapshot} from '../dashboard/client'
 import type {Translate} from '../dashboard/Projects'
 import {Mandate,type MandateState} from './Mandate'
-import type {Picture} from './Pictures'
+import {Pictures,type Picture} from './Pictures'
 import './worker.css'
 import {executionPlan} from './execution-plan.mjs'
 import {presets,presetOf} from './presets.mjs'
 
 type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
-type Delivery={optional?:string[];extraReview?:boolean;extensionAttempts?:number;stale?:boolean;ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
+type Delivery={pictures?:Omit<Picture,'data'>[];optional?:string[];extraReview?:boolean;extensionAttempts?:number;stale?:boolean;ciLink?:string;ciRevision?:string;ciCheck?:boolean;ciRepair?:boolean;ci?:string;ciCode?:string;ciAttempts?:number;policy?:Policy;sql?:{status:string;link?:string};required:string[];votes:{role:string;provider?:string;verdict:string;finding:string}[];changes:boolean;revisions?:number;tier?:string;id:string;folder:string;files:string[];summary:string;summaryDetail?:string;provider:string;owner:string}
 type State={mandate?:MandateState;retryLimit?:number;recovery?:{id:string;owner:string;provider:string;attempts:number;reason:string}[];actor?:string;step?:{round:number;act:string};issues?:{id:string;role?:string;reason:string}[];state:string;run?:string;current?:string;error?:string;calls:number;occupied:boolean;items:Delivery[];queue:Row[]}
 type Plan={limits?:{all:number;claude:number};ticket:string;queue:(Row & {execution:Execution;after:string[];payload:string})[];blocked:{id:string;reason:string;provider:string;tier:string;alternative?:{provider:string;antigravity:boolean}}[]}
 export type WorkerService={
@@ -23,6 +23,7 @@ export type WorkerService={
   file:(id:string,task:string,index:number)=>Promise<string>
   page:(id:string,task:string,folder:string,index:number)=>Promise<string>
   pictures:(id:string,task:string,folder:string)=>Promise<Picture[]>
+  example:(id:string,task:string,folder:string,name:string,note:string)=>Promise<void>
 }
 type Props={onActivity:(value:{project:string;task:string;actor:string;count:number;key:string})=>void;library:boolean;id:string;data:Snapshot;t:Translate;service:WorkerService;refresh:()=>Promise<void>;open?:boolean;delivery?:string;onState?:(project:string,state:string)=>void}
 
@@ -215,7 +216,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
       <small>{t('عاين الباقي قبل إعادة التشغيل. التسليمات المحفوظة مش هتتكرر.','Preview again to retry remaining work. Saved deliveries will be skipped.')}</small>
     </div>}
     {error&&<p className="alert" role="alert">{t('تعذّر تأكيد العملية. حدّث اللوحة وراجع الملفات قبل إعادة المحاولة.','Cannot confirm. Refresh the board and check files before retrying.')} {error}</p>}
-    {state?.mandate&&<Mandate step={state.occupied?state.step:undefined} pictures={(task,folder)=>service.pictures(id,task,folder)} value={state.mandate} items={state.items} project={id} data={data} t={t} busy={busy} occupied={state.occupied} open={openFiles}
+    {state?.mandate&&<Mandate step={state.occupied?state.step:undefined} pictures={(task,folder)=>service.pictures(id,task,folder)} like={(task,folder,name,note)=>service.example(id,task,folder,name,note)} value={state.mandate} items={state.items} project={id} data={data} t={t} busy={busy} occupied={state.occupied} open={openFiles}
       page={(task,folder,index)=>service.page(id,task,folder,index)}
       send={body=>run(async()=>{edit({});update(await service.action(id,'mandate',body));await latest.current()})}/>}
     {expanded&&<>
@@ -405,6 +406,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
             <code dir="ltr">npm run project:ci -- {id} {entry.id}</code>
             <button disabled={busy} onClick={()=>run(async()=>{update(await service.status(id));await latest.current()})}>{t('تحديث النتيجة','Refresh evidence')}</button></>}
           </div>}
+          {task?.status==='done'&&!!entry.pictures?.length&&<Pictures key={entry.folder} list={entry.pictures} load={()=>service.pictures(id,entry.id,entry.folder)} t={t} name={task.title} like={(name,note)=>service.example(id,entry.id,entry.folder,name,note)}/>}
           {entry.summaryDetail&&<details><summary>{t('عرض الملخص كامل','Full delivery summary')}</summary><pre dir="auto">{entry.summaryDetail}</pre></details>}
           {(!!entry.required.length||!!entry.optional?.length)&&task?.status==='waiting'&&<div className="smart-policy">
             <strong>{t('المراجعين','Reviewers')}</strong>

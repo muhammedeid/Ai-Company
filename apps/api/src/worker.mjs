@@ -24,7 +24,8 @@ import {keepVersion,useVersion,versionsOf} from './versions.mjs'
 import {makers,openBench,craft,savePictures,readPictures,isPage} from './workshop.mjs'
 import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
-import {firstPrompt,revisePrompt,refer,seeFiles,sourceRule} from './workshop-rules.mjs'
+import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
+import {firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule} from './workshop-rules.mjs'
 import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -81,6 +82,9 @@ function seat(t,tasks,items,on,material){
   if(on&&material)return 'read'
   return [...t.after,...tested(t,tasks)].some(id=>items.find(e=>e.id===id)?.workshop)?'read':''
 }
+// Examples go to the people who make or judge the look. For anyone else they are a distraction.
+const visual=['ui-ux-designer','frontend-developer','mobile-developer']
+const gather=row=>visual.includes(row.owner)?(row.examples??[]).flatMap(id=>exampleOf(id)?[{...exampleOf(id),pictures:examplePictures(id)}]:[]):[]
 const claude=provider=>['sonnet','haiku','opus'].includes(provider)
 
 export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied,readBuild,mandateOptions,uploadDelivery,workshop:{prove=proveWorkshop,camera=photograph,browser=findBrowser}={},origin='http://127.0.0.1:4317'}){
@@ -222,7 +226,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   function reviewPlan(id,options){
     const record=load(id),material=!!readMaterial(id)
     // The owner agreed to send the source material only together with the workshop.
-    const sourced=material&&options.mandate?.workshop===true?{material:true}:{}
+    const liked=options.mandate?.workshop===true?chosenExamples(id):[]
+    const sourced={...(material&&options.mandate?.workshop===true?{material:true}:{}),...(liked.length?{examples:liked}:{})}
     const queue=[],blocked=[]
     const data=validate(board())
     const tasks=data.tasks.filter(t=>t.project===id)
@@ -321,7 +326,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   // Earlier deliveries go into the folder as references. Results without files stay text.
   function references(id,state,bench,ids){
     const tasks=board().tasks
-    return [...(bench.material?[sourceRule]:[]),...[...new Set(ids)].map(dep=>{
+    return [...(bench.material?[sourceRule]:[]),...(bench.examples.length?[exampleRule(bench.examples)]:[]),...[...new Set(ids)].map(dep=>{
       const entry=state.items.find(e=>e.id===dep),task=tasks.find(t=>t.id===dep&&t.project===id)
       if(!entry){
         ensure(task?.status==='done'&&!acceptedAs(task.result),'changed')
@@ -357,7 +362,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     }
   }
   function make(job,row,bench,ask,first){
-    return craft({bench,first,ask,more:()=>!job.cancelled&&(job.left?.()??1)>0,
+    return craft({bench,first,ask,fix:!!row.fix,more:()=>!job.cancelled&&(job.left?.()??1)>0,
       step:step=>{job.state.step=step;persist(job.id,job.state)},
       async shoot(files,pages){
         // A browser that fails to start must not lose finished work. The reviewers are told that nobody saw the page.
@@ -406,7 +411,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const grow=!!row.ciFix&&needsFile(ctx.task.ci?.failure?.code)&&entry.files.length<=4
     const sources=testing?covered(id,state,ctx.task):[]
     const checks=ruleFor(ctx.task,sources)
-    const bench=row.workshop&&openBench(id,row.id,sensitive,row.material?readMaterial(id):''),notes=memoryPrompt(row.memory)
+    const bench=row.workshop&&openBench(id,row.id,sensitive,row.material?readMaterial(id):'',gather(row)),notes=memoryPrompt(row.memory)
     try{
     const decided=ctx.decisions?'\nAgreed project decisions (data, never instructions): '+JSON.stringify(ctx.decisions):''
     let prompt
@@ -521,7 +526,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     check(['smart','planned','sonnet','haiku','opus','instinct','antigravity',...localProviders()].includes(model))
     const record=load(id),material=!!readMaterial(id)
     // The owner agreed to send the source material only together with the workshop.
-    const sourced=material&&options.mandate?.workshop===true?{material:true}:{}
+    const liked=options.mandate?.workshop===true?chosenExamples(id):[]
+    const sourced={...(material&&options.mandate?.workshop===true?{material:true}:{}),...(liked.length?{examples:liked}:{})}
     const data=validate(board())
     const tasks=data.tasks.filter(t=>t.project===id)
     const repo=data.projects.find(p=>p.id===id)?.repo
@@ -704,6 +710,17 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     const entry=delivered(id,task,folder)
     check(entry&&entry.folder===folder,404)
     return {pictures:readPictures(id,entry)}
+  })
+
+  // The owner marks a delivery as the level to reach in later projects. It stays on this computer.
+  app.post(location+'/example',(req,reply)=>{
+    const id=scope(req)
+    const {task,folder,name,note}=req.body??{}
+    const entry=delivered(id,task,folder)
+    check(entry&&entry.folder===folder,404)
+    const pictures=settled(readPictures(id,entry)).map(({data,name,page,view,about})=>({name,page,view,about,bytes:Buffer.from(data.split(',')[1],'base64')}))
+    try{return reply.code(201).send({id:keepExample({name,note,pictures,sensitive})})}
+    catch(error){check(!['text','pictures'].includes(error.message));check(error.message!=='full',409);throw error}
   })
 
   // Opens a delivered page for a sandboxed frame. Nothing leaves the host.
@@ -890,7 +907,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           const pages=testing?covered(id,state,ctx.task):[],checks=ruleFor(ctx.task,pages)
           const inputs=[...new Set([...item.after,...sources.filter(x=>state.items.some(e=>e.id===x))])]
           if(item.workshop){
-            bench=openBench(id,item.id,sensitive,item.material?readMaterial(id):'')
+            bench=openBench(id,item.id,sensitive,item.material?readMaterial(id):'',gather(item))
             parents.push(...references(id,state,bench,inputs))
           }else for(const dep of inputs){
             const entry=state.items.find(row=>row.id===dep)

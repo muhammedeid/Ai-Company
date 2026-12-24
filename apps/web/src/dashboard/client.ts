@@ -29,9 +29,11 @@ import type {ProviderService} from '../Providers'
 import type {LocalService,LocalModel,FoundModel} from '../settings/LocalModels'
 import type {PlanSession,PlanSessionService} from '../planner/SmartPlan'
 import type {GithubService} from '../settings/Github'
+import type {ExampleService,ExampleShelf} from '../settings/Examples'
 export interface Client {
  github?:GithubService
  local?:LocalService
+ examples?:ExampleService
  providers?:ProviderService
  backup?:BackupService
  worker?:WorkerService
@@ -42,7 +44,7 @@ export interface Client {
  runs?:RunService
  planner?:{
    preview(body:PlanRequest):Promise<PlanPreview>
-   commit(body:PlanRequest & Pick<PlanPreview,'revision'|'tasks'> & {approved:true;session?:string}):Promise<{id:string}>
+   commit(body:PlanRequest & Pick<PlanPreview,'revision'|'tasks'> & {approved:true;session?:string;examples?:string[]}):Promise<{id:string}>
    session?:PlanSessionService
  }
  activity?:ActivityService
@@ -55,7 +57,7 @@ export interface Client {
 }
 export const pending=(task:Task,tasks:Task[])=>task.after.filter(id=>!tasks.some(x=>x.id===id&&x.status==='done'))
 async function transport<T>(path:string,token:string,method='GET',body?:object,tag?:string){
- const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(/^\/v1\/rooms\/[^/]+$/.test(path)&&(body as {provider?:string}|undefined)?.provider?.startsWith('local:')?620000:path==='/v1/local-models/test'?185000:path==='/v1/github'?30000:path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/')) && method==='POST' ? 145000 : 15000),
+ const r=await fetch(path,{method,credentials:location.protocol==='https:'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(/^\/v1\/rooms\/[^/]+$/.test(path)&&(body as {provider?:string}|undefined)?.provider?.startsWith('local:')?620000:path==='/v1/local-models/test'?185000:path==='/v1/examples/add'?120000:path==='/v1/github'?30000:path.startsWith('/v1/providers/')?55000:(path.startsWith('/v1/rooms/') || path.startsWith('/v1/runs/') || path.startsWith('/v1/chat/')) && method==='POST' ? 145000 : 15000),
  headers:{...(body&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token}),...(tag&&{'If-Match':tag})},body:JSON.stringify(body)})
  // Another save holds the board for a moment. Distinguish it from a real conflict.
  if(r.status===409&&r.headers.has('Retry-After'))throw Error('locked')
@@ -100,6 +102,12 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
    async remove(model){return (await request<{models:LocalModel[]}>('/v1/local-models/remove',token,'POST',{model})).data.models},
    async test(model){return (await request<{ms:number;reply:string}>('/v1/local-models/test',token,'POST',{model})).data}
  },
+ examples:{
+   async list(){return (await request<ExampleShelf>('/v1/examples',token)).data},
+   async pictures(id){return (await request<{pictures:Picture[]}>('/v1/examples/pictures',token,'POST',{id})).data.pictures},
+   async add(name,note,files){return (await request<ExampleShelf>('/v1/examples/add',token,'POST',{name,note,files})).data},
+   async remove(id){return (await request<ExampleShelf>('/v1/examples/remove',token,'POST',{id})).data}
+ },
  async providers(check){
    const result=await request<Awaited<ReturnType<ProviderService>>>(check?'/v1/providers/check':'/v1/providers',token,check?'POST':'GET',check==='antigravity'?{reconnect:check}:check?{}:undefined)
    return result.data
@@ -110,6 +118,7 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
    async action(id,action,body){return (await request<Awaited<ReturnType<WorkerService['status']>>>(base(id)+'/'+action,token,'POST',body)).data},
    async file(id,task,index){return (await request<{content:string}>(base(id)+'/files/'+encodeURIComponent(task)+'/'+index,token)).data.content},
    async pictures(id,task,folder){return (await request<{pictures:Picture[]}>(base(id)+'/pictures',token,'POST',{task,folder})).data.pictures},
+   async example(id,task,folder,name,note){await request<{id:string}>(base(id)+'/example',token,'POST',{task,folder,name,note})},
    async page(id,task,folder,index){return (await request<{url:string}>(base(id)+'/page',token,'POST',{task,folder,index})).data.url}
  },
  rooms:{

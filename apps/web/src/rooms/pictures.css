@@ -5,3 +5,8 @@
 .pictures img{display:block;max-width:100%;max-height:72vh;width:auto;height:auto;border:1px solid var(--line);background:var(--bg)}
 .pictures figcaption{font-size:.9rem;color:var(--muted);overflow-wrap:anywhere}
 .pictures .pictures-tools button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.pictures-like{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:end;margin-top:14px}
+.pictures-like label{display:grid;gap:4px}
+.pictures-like :is(input,button){min-height:44px}
+.pictures-like :is(p,small){grid-column:1/-1;margin:0}
+.pictures>button{margin-top:14px;min-height:44px}

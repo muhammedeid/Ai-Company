@@ -23,8 +23,8 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
   }
   const handlers={
     understanding(s,raw){
-      const {summary,questions}=parse(readUnderstanding,raw)
-      settle(s,questions.length?'questions':'planning',{summary,questions})
+      const {summary,questions,examples}=parse(text=>readUnderstanding(text,(s.examples??[]).map(e=>e.id)),raw)
+      settle(s,questions.length?'questions':'planning',{summary,questions,chosen:examples})
     },
     planning(s,raw){
       try{s.plan=parse(text=>readPlan(text,staff()),raw)}

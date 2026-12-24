@@ -812,6 +812,14 @@
       "title": "Repair a task whose board and delivery record disagree after a crash",
       "after": [],
       "status": "todo"
+    },
+    {
+      "id": "T048",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Reference shelf, shorter plans and automatic polish checks for workshop pages",
+      "after": [],
+      "status": "doing"
     }
   ]
 }

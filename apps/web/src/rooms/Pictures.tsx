@@ -5,7 +5,7 @@ import './pictures.css'
 export type Picture={name:string;page:string;view:string;about:string;data:string}
 
 // The pictures that the author and the reviewers looked at. Each one is shown whole.
-export function Pictures({list,load,name,t}:{list:Omit<Picture,'data'>[];load:()=>Promise<Picture[]>;name:string;t:Translate}){
+export function Pictures({list,load,name,t,like}:{list:Omit<Picture,'data'>[];load:()=>Promise<Picture[]>;name:string;t:Translate;like?:(name:string,note:string)=>Promise<void>}){
   const [open,show]=useState(false)
   const [pictures,keep]=useState<Picture[]>()
   const [failed,fail]=useState(false)
@@ -35,6 +35,27 @@ export function Pictures({list,load,name,t}:{list:Omit<Picture,'data'>[];load:()
           <bdi>{now+1} / {shown.length}</bdi>
           <button type="button" disabled={now>=shown.length-1} data-testid="pictures-next" onClick={()=>go(now+1)}>{t('اللي بعدها','Next')}</button></div>
       </div>
-      <figure><img src={picture.data} alt={name+', '+place(picture)} data-view={view}/><figcaption><bdi>{place(picture)}</bdi></figcaption></figure></>}
+      <figure><img src={picture.data} alt={name+', '+place(picture)} data-view={view}/><figcaption><bdi>{place(picture)}</bdi></figcaption></figure>
+      {like&&<Like {...{like,t}}/>}</>}
   </details>
+}
+
+// Marks this work as the level to reach in later projects.
+function Like({like,t}:{like:(name:string,note:string)=>Promise<void>;t:Translate}){
+  const [title,call]=useState('')
+  const [note,say]=useState('')
+  const [state,move]=useState<''|'open'|'busy'|'done'|'full'|'failed'>('')
+  if(state==='done')return <p role="status" data-testid="like-done">{t('اتحفظ في "شغل عاجبك" في الإعدادات.','Saved under Work you like in Settings.')}</p>
+  if(!state)return <button type="button" data-testid="like-open" onClick={()=>move('open')}>{t('عاجبني، خليه مستوى للشغل الجاي','I like it, use it as the level for later work')}</button>
+  const save=async()=>{
+    move('busy')
+    try{await like(title.trim(),note.trim());move('done')}catch(error){move(error instanceof Error&&error.message==='409'?'full':'failed')}
+  }
+  return <div className="pictures-like">
+    <label>{t('اسمه','Name')}<input data-testid="like-name" dir="auto" maxLength={60} value={title} onChange={e=>call(e.target.value)}/></label>
+    <label>{t('إيه اللي عاجبك فيه؟ (اختياري)','What do you like about it? (optional)')}<input data-testid="like-note" dir="auto" maxLength={300} value={note} onChange={e=>say(e.target.value)}/></label>
+    <small>{t('الصور دي هيشوفها Claude في مشاريع تانية. لو فيها بيانات شخصية أو أسماء عملاء، فكّر قبل ما تحفظ.','Claude will see these pictures in other projects. If they show personal data or client names, think before you save.')}</small>
+    <button type="button" className="primary" data-testid="like-save" disabled={state==='busy'||!title.trim()} onClick={()=>void save()}>{state==='busy'?t('جاري الحفظ…','Saving…'):t('احفظه','Save it')}</button>
+    {(state==='full'||state==='failed')&&<p role="alert">{state==='full'?t('الرف مليان. امسح واحد من الإعدادات الأول.','The shelf is full. Delete one in Settings first.'):t('ما اتحفظش. جرّب اسم أبسط.','It was not saved. Try a simpler name.')}</p>}
+  </div>
 }

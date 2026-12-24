@@ -69,6 +69,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     auto:t('التوزيع وعدد المهام ثابتين. تقدر تعدّل التفاصيل.','Assignments and task count are fixed. Details stay editable.')
   }
   const [material,supply]=useState('')
+  const [liked,like]=useState<string[]>([])
   const [refused,refuse]=useState(false)
   const extra=material.trim()?' والمواد':''
   const locked=draft.mode==='auto'
@@ -118,6 +119,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
       const tasks=next.plan.tasks.map((task,index)=>({...task,...fixes.find(row=>row.index===index)?.fix}))
       if(next.ticket===stopped.current)return
       edit(false)
+      like(next.chosen??[])
       show({...next.plan,tasks,directory,request:next.request,providers,session:next})
       approve(false)
     }catch(e){fail(e instanceof Error?e.message:'network')}
@@ -162,7 +164,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
       if(!client.planner||!client.profiles)throw Error('503')
       if(review) {
         const {request,revision,tasks}=review
-        const result=await client.planner.commit({...request,revision,tasks,approved:true,...(review.session?{session:review.session.ticket}:{})})
+        const result=await client.planner.commit({...request,revision,tasks,approved:true,...(review.session?{session:review.session.ticket,...(review.session.examples?.length?{examples:liked}:{})}:{})})
         follow(undefined)
         supply('')
         finish(result.id)
@@ -282,8 +284,8 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
             <PlanModelsForm t={t} list={list} value={models} limit={session?.limit??6} change={value=>{choose(value);change({})}}/>
             <label><input type="checkbox" data-testid="planner-consent" checked={draft.consent} onChange={e=>change({consent:e.target.checked})}/>
               <span>{models.plan===models.review?
-                t('موافق أبعت الوصف'+extra+' وإجاباتي لـ'+modelName(models.plan,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+' and my answers to '+modelName(models.plan,t)+' through my account, within this limit.'):
-                t('موافق أبعت الوصف'+extra+' وإجاباتي لـ'+modelName(models.plan,t)+' و'+modelName(models.review,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+' and my answers to '+modelName(models.plan,t)+' and '+modelName(models.review,t)+' through my account, within this limit.')}</span></label>
+                t('موافق أبعت الوصف'+extra+' وأسماء شغل عاجبني'+' وإجاباتي لـ'+modelName(models.plan,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+', the names and notes of work I like, and my answers to '+modelName(models.plan,t)+' through my account, within this limit.'):
+                t('موافق أبعت الوصف'+extra+' وأسماء شغل عاجبني'+' وإجاباتي لـ'+modelName(models.plan,t)+' و'+modelName(models.review,t)+' من حسابي في حدود العدد ده.','I agree to send the brief'+(material.trim()?', the source material':'')+', the names and notes of work I like, and my answers to '+modelName(models.plan,t)+' and '+modelName(models.review,t)+' through my account, within this limit.')}</span></label>
           </div>}
           {alert}
           <button className="primary" data-testid="planner-preview" disabled={!draft.id||!draft.brief.trim()||smart&&!draft.consent}>
@@ -297,7 +299,7 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
             <button type="button" data-testid="planner-edit" onClick={()=>{if(review.session)leave();else{show(undefined);approve(false);fail('')}}}>
               {t('رجوع وحذف المعاينة','Discard preview and edit brief')}</button>
           </div>
-          {review.session&&<PlanSummary s={review.session} t={t} tasks={review.tasks} edited={edited} busy={busy||working} again={again}/>}
+          {review.session&&<PlanSummary s={review.session} t={t} tasks={review.tasks} edited={edited} busy={busy||working} again={again} liked={liked} like={ids=>{like(ids);approve(false)}}/>}
           {review.questions.length>0&&<div className="plan-note">
             <h3>{t('أسئلة للمراجعة','Questions to consider')}</h3>
             {review.questions.map((q,i)=><p dir="auto" key={i}>{q}</p>)}

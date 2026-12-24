@@ -37,7 +37,7 @@ export function readPictures(id,entry){
   return list(id,entry).map(p=>({...p,data:'data:image/jpeg;base64,'+readFileSync(join(directory(gallery(id,entry.folder)),p.name)).toString('base64')}))
 }
 
-export function openBench(id,task,sensitive,material=''){
+export function openBench(id,task,sensitive,material='',examples=[]){
   ensure(projectId(id)&&/^T\d+$/.test(task),'path')
   const parent=directory(['projects',id,'workshop'],true)
   // One job runs at a time. Anything here was left behind by an Office that stopped.
@@ -62,7 +62,13 @@ export function openBench(id,task,sensitive,material=''){
     return found
   }
   if(material)put(['reference'],[{path:'material.md',content:material}])
-  return {folder,parts:base,material:!!material,
+  // Only pictures, under neutral names. The owner's name for the work and their note go into the prompt as data.
+  const shown=examples.filter(e=>e.pictures.length).map((e,i)=>{
+    const place='example-'+(i+1),to=directory([...base,'reference',place],true)
+    for(const {name,bytes} of e.pictures)writeFileSync(join(to,name),bytes,{flag:'wx',mode:0o600})
+    return {place,name:e.name,note:e.note,pictures:e.pictures.map(p=>p.name)}
+  })
+  return {folder,parts:base,material:!!material,examples:shown,
     start:files=>put([],files),
     show:entry=>pictures([],entry),
     // Another employee's delivery. `code` files are published beside the new ones.
@@ -104,7 +110,8 @@ export function openBench(id,task,sensitive,material=''){
 }
 
 // Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request.
-export async function craft({bench,first,ask,shoot,more,step=()=>{}}){
+// A correction is finished when its findings are solved, so it gets no extra round to improve the rest.
+export async function craft({bench,first,ask,shoot,more,fix=false,step=()=>{}}){
   let prompt=first,looked=false,best
   for(let round=1;;round++){
     step({round,act:'build'})
@@ -120,10 +127,10 @@ export async function craft({bench,first,ask,shoot,more,step=()=>{}}){
       view=await shoot([...bench.shared(),...files,...added],pages)
     }
     if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:view.findings,rounds:round}
-    const see=view.pictures.length>0&&!looked
+    const see=view.pictures.length>0&&!looked&&!fix
     if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!see)break
     looked||=see
-    prompt=again({problems:[...problems,...view.findings],pictures:view.pictures})
+    prompt=again({problems:[...problems,...view.findings],pictures:view.pictures,polish:view.polish,fix})
   }
   ensure(best,'files')
   return best
