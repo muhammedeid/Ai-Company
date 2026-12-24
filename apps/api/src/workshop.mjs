@@ -75,7 +75,7 @@ export function openBench(id,task,sensitive,material='',examples=[]){
     refer(entry,files,code){
       put(['reference',entry.id],files)
       if(code)for(const file of files){taken.add(file.path.toLowerCase());shared.push(file)}
-      return {files:files.map(f=>f.path).filter(name=>!isFont(name)),pictures:pictures(['reference',entry.id],entry).length}
+      return {files:files.map(f=>f.path).filter(name=>!isFont(name)),fonts:files.some(f=>isFont(f.path)),pictures:pictures(['reference',entry.id],entry).length}
     },
     shared:()=>shared,
     collect(){

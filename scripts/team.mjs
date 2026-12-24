@@ -1,5 +1,15 @@
-import { existsSync } from 'node:fs'
-import { read, names, slug, requireThat, json, line, path } from './common.mjs'
+import { existsSync, statSync } from 'node:fs'
+import { read as fresh, names, slug, requireThat, json, line, path } from './common.mjs'
+
+// Every status request checks the whole team, and opening some thirty files each time is slow on Windows.
+// A file is read again as soon as its time or size changes.
+const kept = new Map()
+function read(rel) {
+  const { mtimeMs, ctimeMs, size } = statSync(path(rel))
+  const version = [mtimeMs, ctimeMs, size].join()
+  if (kept.get(rel)?.version !== version) kept.set(rel, { version, text:fresh(rel) })
+  return kept.get(rel).text
+}
 
 function field(source, key) {
   const found = source.split('\n').find(row => row.startsWith(key + ': '))
@@ -7,7 +17,7 @@ function field(source, key) {
   return found.slice(key.length + 2).trim()
 }
 export function baseTeam() {
-  const routes = json('office/routing.json')
+  const routes = JSON.parse(read('office/routing.json'))
   const all = names('office/agents').map(id => {
     const source = read('office/agents/' + id + '.md')
     const [before, header, body] = source.split(/^---$/m)
@@ -53,7 +63,7 @@ export function profile(a) {
 export function team(saved = overrides(), base = baseTeam()) {
   requireThat(saved && typeof saved === 'object' && !Array.isArray(saved), 'Invalid profiles')
   const guides = new Map([...base.values()].map(a => [a.skill, a.guide]))
-  const routes = json('office/routing.json')
+  const routes = JSON.parse(read('office/routing.json'))
   const staff = new Map()
   for (const a of base.values()) {
     const persona = a.body.split('\n').find(row => row.startsWith('- Personality: '))?.slice(15).trim()

@@ -41,8 +41,9 @@ const direction=[
 const final='When you finish, answer with a short handoff only, under 400 characters, in the language of the task title: what you delivered, what the owner should replace, and what is not verified.'
 
 const role=owner=>owner==='ui-ux-designer'?[...page,...craft,...direction]:owner==='backend-developer'?[...service,'If you also deliver a page: '+page.join(' ')]:[...page,...craft]
-export const refer=(id,about,{files,pictures},code)=>'- reference/'+id+'/ ('+about+'): '+(files.join(', ')||'fonts only')+(pictures?'. Pictures of it are in reference/'+id+'/pictures/':'')+
-  (code?'. These files are delivered beside yours at the same relative path, without the reference/'+id+'/ part. Use them, never copy them.':'')
+export const refer=(id,about,{files,fonts,pictures},code)=>'- reference/'+id+'/ ('+about+'): '+(files.join(', ')||'fonts only')+(pictures?'. Pictures of it are in reference/'+id+'/pictures/':'')+
+  (code?'. These files are delivered beside yours at the same relative path, without the reference/'+id+'/ part. Use them, never copy them.':'')+
+  (fonts?(code?'':'.')+' Its fonts/ files are delivered too. The Office keeps them out of this folder, so do not report them as missing.':'')
 const background=parents=>parents.length?'\nEarlier work of the project. Read what you need before you start:\n'+parents.join('\n'):''
 
 export function firstPrompt({owner,payload,parents,memory=''}){

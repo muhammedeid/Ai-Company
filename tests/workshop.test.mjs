@@ -85,12 +85,15 @@ test('the owner approves the look, then real files are built, seen, improved, re
   assert.equal(build.role,'frontend-developer')
   assert.ok(['reference/T001/index.html','reference/T001/pictures/1-desktop-1.jpg'].every(f=>build.seen.includes(f)))
   assert.ok(!build.seen.some(f=>f.includes('fonts/')))
+  // The font files are left out of the folder, so the reader is told. A site without them gets no such note.
+  assert.match(build.input,/Its fonts\/ files are delivered too/)
   // A direction is an example, not a file beside the page.
   assert.ok(!build.input.includes('delivered beside yours'))
   assert.deepEqual(calls.map(c=>c.role??'again'),['frontend-developer','again','code-reviewer','ui-ux-designer','qa-engineer','code-reviewer'])
   assert.deepEqual(state.items[1].votes.map(v=>v.role),['code-reviewer','ui-ux-designer'])
   assert.match(calls[2].input,/judged by a colleague/)
   assert.ok(calls[4].seen.includes('reference/T002/site.html'))
+  assert.ok(!calls[4].input.includes('Its fonts/ files'))
   assert.deepEqual(looks.at(-1).files,['site.html'])
   // Nothing is left in the working area, and earlier files were never sent as one long prompt.
   assert.deepEqual(readdirSync(join(root,'projects/studio/workshop')),[])
@@ -322,6 +325,15 @@ test('a workshop needs a browser and a program that stays in its folder, and sta
   await until(()=>calls.length>0)
   assert.ok(calls.every(c=>c.tools===''))
   async function until(ok){for(let i=0;i<300&&!ok();i++)await delay(10);assert.ok(ok())}
+})
+
+test('a reference says which files are beside the page and that its fonts are not missing',async()=>{
+  const {refer}=await import('../apps/api/src/workshop-rules.mjs')
+  const entry={files:['index.html','css/site.css'],pictures:0}
+  const text=refer('T001','Site',{...entry,fonts:true},true)
+  assert.match(text,/index\.html, css\/site\.css\. These files are delivered beside yours.*never copy them\. Its fonts\/ files are delivered too\..*missing\.$/)
+  assert.match(refer('T001','Site',{...entry,fonts:true},false),/css\/site\.css\. Its fonts\//)
+  assert.ok(!refer('T001','Site',{...entry,fonts:false},true).includes('Its fonts/'))
 })
 
 test('the rules pass the same content filter as every prompt',()=>{

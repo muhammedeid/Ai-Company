@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
@@ -58,6 +58,17 @@ test('private profile preview, approval, synchronization and suspension', async 
   assert.equal(baseTeam().get(original.id).role,original.name)
   assert.equal(team().get(original.id).role,'Demo')
   assert.deepEqual(team().get(original.id).tools,[])
+  // Role files are remembered between requests, but an edit counts at once, and a broken file is refused.
+  const role = join(root,'office/agents/backend-developer.md'), saved = readFileSync(role,'utf8')
+  writeFileSync(role, saved.replace('- Display name: ' + original.name, '- Display name: ' + original.name + ' Two'))
+  assert.equal(baseTeam().get(original.id).role, original.name + ' Two')
+  // The same length must not hide an edit.
+  writeFileSync(role, saved.replace('- Display name: ' + original.name, '- Display name: ' + original.name + ' Six'))
+  assert.equal(baseTeam().get(original.id).role, original.name + ' Six')
+  writeFileSync(role, 'broken')
+  assert.throws(() => baseTeam())
+  writeFileSync(role, saved)
+  assert.equal(baseTeam().get(original.id).role, original.name)
   assert.throws(() => setTask(task.id,'doing'), /suspended/)
   assert.throws(() => addTask(original.id,'Another'), /suspended/)
   assert.throws(() => charter('app','api','Draft',true), /suspended/)
