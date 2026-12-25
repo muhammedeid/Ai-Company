@@ -239,7 +239,7 @@ During the guided session the owner asked twice what a waiting task needed. The 
 - A separate code review found six defects. All are fixed and covered by tests or a screen check.
 - Verified later, on 2026-12-23: a live project finished under a mandate with live providers and one passing GitHub Actions build. A live build failure under a mandate has not happened yet, so its return to the developer is tested only with a stand-in.
 
-### From a mandate to finished products: T034 to T074
+### From a mandate to finished products: T034 to T075
 
 The board holds the evidence of each task.
 
@@ -249,10 +249,10 @@ The board holds the evidence of each task.
 | Testing | Test defects return to the developer. The tester's checks run in every build, and now on this computer before it. Reports and code keep their own roles. What only hinders an automatic check is a note, not a defect. | T034, T038, T039, T063, T073 |
 | Pages | Makers write real files in a workshop, see pictures of the page and improve it. The Office uses each page as a visitor does before a review. The owner can preview a page and keep examples of work they like. | T035, T043, T048, T062 |
 | Planning | A plan starts from the idea instead of keywords, and can use the owner's own material. The owner can say once that a word such as deploy, or a name such as `checkout-api`, only names what the product shows. | T040, T041, T044, T045, T068, T072 |
-| Who does what | The orchestrator chooses the maker by job, difficulty and a real record. Independent tasks run together. A defect that a reviewer names returns the work. Local models can join. Two developers never replace the same file. | T036, T052, T053, T054, T069 |
+| Who does what | The orchestrator chooses the maker by job, difficulty and a real record. Independent tasks run together. A defect that a reviewer names returns the work. Local models can join. Two developers never replace the same file. A guide or a report about protected work waits for the owner like its code. | T036, T052, T053, T054, T069, T074 |
 | Small work | One page takes a short path: one maker, the Office's own free trial, and one independent tester instead of a review for every step. The plan says which path it takes and why, and the owner can ask for every review. | T067 |
 | The owner's word | A change that the owner asks for ranks above older criteria, can be written at any time, and survives failed builds, pauses and stops. Earlier versions can come back. The decision card says what was tried and what is still open. | T046, T055, T056, T058, T059, T065 |
-| Recovery and speed | The board and the delivery record repair themselves after a stop. Files of a cut session are kept. Rooms open faster. A browser that closes no longer stops the Office for five seconds, which had blamed a healthy page of another task. | T047, T050, T051, T060, T074 |
+| Recovery and speed | The board and the delivery record repair themselves after a stop. Files of a cut session are kept. Rooms open faster. A browser that closes no longer stops the Office for five seconds, which had blamed a healthy page of another task. | T047, T050, T051, T060, T075 |
 
 Not verified:
 

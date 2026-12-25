@@ -391,6 +391,34 @@ test('owner-only categories and evidence rules do not depend on reviewers',()=>{
   assert.equal(one({reason:'Paused by owner'}).asks[0].kind,'held')
 })
 
+test('a guide or a test report about protected work waits for the owner like its code, and an ordinary one does not',async t=>{
+  const gate=(owner,title,acceptance='Covers the lunch list')=>reserved({id:'T001',owner,title,acceptance,after:[]},'Team lunch list')
+  // One subject has one answer, whoever delivers it.
+  for(const title of ['The sign-in page','The registration page','User roles','Salaries of the team','Medical records','The checkout','صفحة تسجيل الدخول','صلاحيات الفريق','كشف المرتبات','سجلات المرضى','فواتير الشهر'])
+    for(const owner of ['frontend-developer','technical-writer','qa-engineer','code-reviewer','business-analyst','project-manager','ui-ux-designer'])assert.equal(gate(owner,title),'sensitive',owner+': '+title)
+  // The acceptance counts too.
+  assert.equal(gate('qa-engineer','Test the page','A wrong name at the login shows a message'),'sensitive')
+  assert.equal(gate('technical-writer','دليل الصفحة','يشرح حفظ البيانات الشخصية'),'sensitive')
+  for(const [owner,title] of [['technical-writer','Guide to the lunch list'],['technical-writer','دليل قايمة الغدا'],['qa-engineer','Test the lunch page'],['qa-engineer','اختبار صفحة الغدا']])assert.equal(gate(owner,title),'',title)
+  // A report says these words about any page. In a guide or in code they mean access.
+  const usual='Each button has a role and a name, each note shows its author, or its authors when it is co-authored, and one session can save two notes'
+  for(const title of ['Test the lunch page','Test the admin screen','Test the admin page, the admin panel and the admin dashboard','اختبار تاريخ الصلاحية','اختبار تاريخ صلاحية المنتج','اختبار تواريخ انتهاء صلاحية المنتجات','اختبار تنبيه انتهاء الصلاحية','اختبار المنتجات منتهية الصلاحية'])
+    for(const owner of ['qa-engineer','code-reviewer'])assert.equal(gate(owner,title,usual),'',owner+': '+title)
+  for(const owner of ['frontend-developer','technical-writer'])assert.equal(gate(owner,'The lunch page',usual),'sensitive',owner)
+  // They count again where they name what the report is about.
+  for(const title of ['Test the roles of the team','Test session expiry','Test what an administrator may delete','اختبار صلاحية المدير','اختبار الصلاحية المطلوبة للحذف','اختبار انتهاء صلاحية الجلسة'])assert.equal(gate('qa-engineer',title,usual),'sensitive',title)
+
+  const {start,rest,until,act,task}=await fixture(t,[['technical-writer',[],'Guide to sign in'],['technical-writer',[],'دليل المرتبات'],['technical-writer',[],'دليل قايمة الغدا'],
+    ['qa-engineer',[],'Test the sign-in page'],['qa-engineer',[],'اختبار كشف المرتبات'],['qa-engineer',[],'Test the lunch page'],['qa-engineer',[],'اختبار صفحة الغدا']])
+  await start()
+  const {asks}=(await rest()).mandate
+  assert.deepEqual(asks.map(a=>[a.task,a.kind]),['T001','T002','T004','T005'].map(id=>[id,'sensitive']))
+  for(const id of ['T003','T006','T007'])assert.match(task(id).result,/^Orchestrator accepted /,id)
+  for(const ask of asks)assert.equal((await act({action:'accept',task:ask.task,folder:ask.folder})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  assert.match(task('T001').result,/^Owner accepted /)
+})
+
 test('a second provider reviews Claude work when the owner allowed it, but never risky work',async t=>{
   const {root,start,until,act,rest}=await fixture(t,[['technical-writer',[],'Lunch guide'],['technical-writer',[],'Describe payments'],['business-analyst',[],'Lunch rules']])
   const exe=join(root,process.platform==='win32'?'agy.exe':'agy')

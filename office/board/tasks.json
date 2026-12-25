@@ -1049,10 +1049,19 @@
       "id": "T074",
       "project": "company",
       "owner": "backend-developer",
+      "title": "Keep guides and test reports about protected work for the owner, like the code",
+      "after": [],
+      "status": "done",
+      "result": "One word list now holds code, documents and reports of every role, and the plan names the word. A report may still name an author, an admin screen or an expiry date. All 565 tests pass on Linux and a separate reviewer approved the rule on the third reading. Not verified: a live plan."
+    },
+    {
+      "id": "T075",
+      "project": "company",
+      "owner": "backend-developer",
       "title": "Close the browser after a page trial without holding up the Office",
       "after": [],
       "status": "done",
-      "result": "Measured: after a browser closed, the Office stood still for 5.4 s in 4 of 8 runs and blamed a healthy page. Now 0 of 10, no folder left. A step that the second provider spoiled goes to Claude, not to the owner. 588/588 tests, separate reviewer read it twice. Not verified on Windows."
+      "result": "Measured: after a browser closed, the Office stood still for 5.4 s in 4 of 8 runs and blamed a healthy page. Now 0 of 10, no folder left. A step that the second provider spoiled goes to Claude, not to the owner. Separate reviewer read it twice. Not verified on Windows."
     }
   ]
 }

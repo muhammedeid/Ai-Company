@@ -28,16 +28,25 @@ const documents=(task,item)=>!coder(task)&&
 const agreed=title=>/\b(contract|openapi)\b|(?:^|\s)عقد(?=\s|$)/i.test(title)&&
   !/\b(choose|choice|select\w*|pick|compare|comparison|evaluate|stack|framework|technology|vendor)\b|اختيار|اختار|اختر|مقارنة|تقني|إطار/i.test(title)
 
-// Code that signs people in, limits what they may do, or holds personal or money records.
+// Work that signs people in, limits what they may do, or holds personal or money records.
 export const guarded=/\b(auth\w*|log ?in|log-in|sign[- ]?(in|up|on)|register|registration|sessions?|access control|roles?|admin(istrator)?|user accounts?|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])(?:و|ب|ل)?(?:ال|لل)?(?:تسجيل (?:ال)?دخول|لوج ?ين|صلاحي(?:ة|ه|ات)|حسابات المستخدمين|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?!\p{L})/iu
+
+// A report on any page may name an author, the admin screen or an expiry date, whose Arabic word also means permission.
+const everyday=/\bauthor(?:s|ed)?\b|\badmin(?:istrator)?(?=[ -](?:screen|page|panel|dashboard)s?\b)|(?:(?:تاريخ|تواريخ)(?: انتهاء)? (?:ال)?|(?:انتهاء|منتهي[ةه]?) ال)صلاحي[ةه]/giu
+// The words of a task that can hold it back. Code, guides and reports follow one list, because each of them tells how the work is done.
+export function subject({owner,title,acceptance,topics}){
+  const [name,terms]=[title,acceptance??''].map(text=>without(text,topics))
+  if(!['qa-engineer','code-reviewer'].includes(owner))return name+' '+terms
+  // The acceptance of a report may also say role and session, as in the role of a button. The dot keeps the words around it apart.
+  return (name+' '+terms.replace(/\b(?:roles?|sessions?)\b/giu,'·')).replace(everyday,'·')
+}
 
 // Decisions that stay with the owner whatever the reviewers say.
 export function reserved(task,brief){
   if(['security-engineer','database-engineer','devops-engineer'].includes(task.owner))
     return {'security-engineer':'access','database-engineer':'database','devops-engineer':'operations'}[task.owner]
   if(['software-architect','cto'].includes(task.owner)&&!agreed(task.title))return 'technology'
-  if(coder(task)&&guarded.test(without([task.title,task.acceptance].join(' '),task.topics)))return 'sensitive'
-  return risky(task,brief)?'sensitive':''
+  return guarded.test(subject(task))||risky(task,brief)?'sensitive':''
 }
 
 // Small work: one page made by one developer, then one tester. Nothing in it belongs to the owner's own decisions.
