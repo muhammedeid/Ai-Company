@@ -80,6 +80,16 @@ The project owner must review the workflow and what the tests actually cover.
               npm run build --if-present
               npm test
 
+## The guide in each repository
+
+Each upload writes a short `AGENTS.md`, and a `CLAUDE.md` that only points to
+it, so that another tool or person can go on without the Office. It lists what
+the repository holds, the commands that the build itself runs, and the rules
+of the build. Commands that the build does not try, such as `npm start`, are
+marked so. It names only files that are still in the repository. It never holds the brief or the owner's words. A guide that someone
+changed on GitHub, or that a maker delivered, is left alone.
+`scripts/project-guide.mjs` writes it without an AI request.
+
 ## Import and resolve
 
 Use the signed-in GitHub CLI with read access to the repository and Actions.

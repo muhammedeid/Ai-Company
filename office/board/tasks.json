@@ -1027,7 +1027,8 @@
       "owner": "technical-writer",
       "title": "Give every project repository a short AGENTS.md with the commands that passed",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Each upload writes a short AGENTS.md with the contents, the commands its build runs and the rules, and leaves a guide that someone else wrote alone. 610/610 on Linux; every named command ran with exit 0 in Node, .NET and Python sample repositories; separate reviewer approved. Not yet on a real upload"
     },
     {
       "id": "T072",

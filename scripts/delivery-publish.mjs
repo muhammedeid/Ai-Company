@@ -6,6 +6,7 @@ import {gh,github} from './project-ci.mjs'
 import {blob,snapshot} from './delivery-ci.mjs'
 import {checksFile,checksKey} from '../apps/api/src/acceptance.mjs'
 import {readOutput} from '../apps/api/src/artifacts.mjs'
+import {guide,guides,pointers,written} from './project-guide.mjs'
 
 // Uploads one reviewed delivery to the project's own private repository, on its default branch.
 // It never merges, deploys, deletes, changes access or touches a repository with other content.
@@ -87,14 +88,18 @@ export function upload({slug,account,linked,manifest,files},api=github,confirm=(
   // GitHub writes a one-line README when the Office creates the repository. Anything else is someone's work.
   const untouched=sha=>Buffer.from(api('GET',base+'/git/blobs/'+sha).content,'base64').toString('utf8').trim()==='# '+repo.name
   // Several deliveries can make one site, so the list covers all of them. Settings that the owner changed on GitHub stay.
-  const parts=[...new Set([...Object.keys(old.blobs??{}),...Object.keys(files)])].filter(p=>!/^(ci|\.github)\//.test(p)&&!hosted.includes(p))
-  files={...([...at.keys()].some(name=>owned.test(name))?{}:hosting(parts,slug.split('/')[1])),...files}
+  const parts=[...new Set([...Object.keys(old.blobs??{}),...Object.keys(files)])].filter(p=>!/^(ci|\.github)\//.test(p)&&!hosted.includes(p)&&!guides.includes(p))
+  const seen=name=>files[name]??Buffer.from(api('GET',base+'/git/blobs/'+at.get(name)).content,'base64').toString('utf8')
+  const notes=pointers(guide(slug.split('/')[1],parts.filter(p=>p in files||at.has(p)),seen,(files['ci/acceptance.json']??'[]').trim()!=='[]'))
+  // A guide that somebody else wrote stays, also when it came with an earlier delivery.
+  for(const name of guides)if(name in files||at.has(name)&&(old.blobs?.[name]!==at.get(name)||!written(name,seen(name))))delete notes[name]
+  files={...notes,...([...at.keys()].some(name=>owned.test(name))?{}:hosting(parts,slug.split('/')[1])),...files}
   for(const name of hosted)if(at.has(name)&&name in files&&![blob(files[name]),old.blobs?.[name]].includes(at.get(name)))delete files[name]
   const blobs=Object.fromEntries(Object.entries(files).map(([name,text])=>[name,blob(text)]))
   // Someone may have edited these files on GitHub. Never overwrite that work.
   for(const [name,sha] of Object.entries(blobs))
     refuse(!at.has(name)||[sha,old.blobs?.[name]].includes(at.get(name))||name==='README.md'&&(fresh||untouched(at.get(name))),'remote-changed')
-  const content={...files,[marker]:JSON.stringify({...manifest,gate:mark,files:Object.keys(files).filter(name=>!/^(ci|\.github)\//.test(name)&&!hosted.includes(name)),blobs:{...old.blobs,...blobs}},null,2)+'\n'}
+  const content={...files,[marker]:JSON.stringify({...manifest,gate:mark,files:Object.keys(files).filter(name=>!/^(ci|\.github)\//.test(name)&&!hosted.includes(name)&&!(name in notes)),blobs:{...old.blobs,...blobs}},null,2)+'\n'}
   const tree=api('POST',base+'/git/trees',{base_tree:parent.tree.sha,tree:Object.entries(content).map(([path,text])=>({path,mode:'100644',type:'blob',content:text}))})
   const place={slug:repo.full_name,repo:'https://github.com/'+repo.full_name}
   if(tree.sha===parent.tree.sha)return {sha:head,...place}

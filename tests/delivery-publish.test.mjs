@@ -9,6 +9,7 @@ import {path} from '../scripts/common.mjs'
 import {account,hosting,repoName,upload} from '../scripts/delivery-publish.mjs'
 import {blob,inspect} from '../scripts/delivery-ci.mjs'
 import {diagnose} from '../scripts/ci-diagnostics.mjs'
+import {guide} from '../scripts/project-guide.mjs'
 
 const sha=text=>createHash('sha1').update(text).digest('hex')
 // A small GitHub: one repository with content-addressed trees.
@@ -34,6 +35,7 @@ function github({exists=true,files={'README.md':'# x'},...extra}={}){
     throw Error('Unexpected '+method+' '+url)
   }
   return {api,calls,files:()=>trees.get(commits.get(head).tree.sha),head:()=>head,
+    drop(name){const {[name]:gone,...rest}=trees.get(commits.get(head).tree.sha);head=commit(tree(rest),head)},
     edit(name,text){head=commit(tree({...trees.get(commits.get(head).tree.sha),[name]:text}),head)}}
 }
 const input=(task='T001',files={'web/index.html':'<p>1</p>'},extra={})=>({slug:'me/lunch',account:'me',linked:false,
@@ -50,7 +52,7 @@ test('an upload creates a private repository and later deliveries build on it',(
   assert.equal(hub.files()['web/index.html'],'<p>2</p>')
   assert.equal(hub.files()['web/app.js'],'1')
   const manifest=JSON.parse(hub.files()['ci/delivery.json'])
-  assert.deepEqual([manifest.project,manifest.task,Object.keys(manifest.blobs).sort()],['lunch','T001',['ci/verify.mjs','web/app.js','web/index.html']])
+  assert.deepEqual([manifest.project,manifest.task,Object.keys(manifest.blobs).sort()],['lunch','T001',['AGENTS.md','CLAUDE.md','ci/verify.mjs','web/app.js','web/index.html']])
   assert.equal(hub.calls.some(c=>/DELETE|merge|pulls/.test(c)),false)
 })
 
@@ -171,6 +173,39 @@ test('an upload asks again right before each change and keeps the owner\'s own R
   assert.equal(hub.files()['README.md'],'# Lunch')
   hub=github({full_name:'me/Lunch'})
   assert.equal(upload(input(),hub.api).slug,'me/Lunch')
+})
+
+test('every repository carries a guide whose commands really work, and a guide of somebody else stays',()=>{
+  const hub=github({exists:false}),pack='{"name":"x","version":"1.0.0","scripts":{"build":"node -e 0","test":"node --test","start":"node api/app.mjs"}}'
+  upload(input('T001',{'api/package.json':pack,'api/app.test.mjs':"import test from 'node:test'\ntest('works',()=>{})",'README.md':'# Lunch'}),hub.api)
+  // The second delivery knows the package only from GitHub.
+  upload(input('T002',{'web/index.html':'<h1>1</h1>','ci/acceptance.json':'[{"page":"web/index.html"}]'}),hub.api)
+  const text=hub.files()['AGENTS.md'],commands=[...text.matchAll(/^- In `(\w+)`: `([^`]+)`$/gm)].map(m=>[m[1],m[2]])
+  assert.deepEqual(commands,[['api','npm install --ignore-scripts'],['api','npm run build'],['api','npm test']])
+  assert.match(text,/Pages: `web\/index\.html`\.\n- Node\.js 22 in `api`[^]*Also useful: `npm start` in `api` \(the build does not try it\)\.[^]*Keep the ids/)
+  assert.equal(hub.files()['CLAUDE.md'],'@AGENTS.md\n')
+  assert.deepEqual(JSON.parse(hub.files()['ci/delivery.json']).files,['web/index.html'])
+  const root=mkdtempSync(join(tmpdir(),'guide-'))
+  try{
+    mkdirSync(join(root,'api'))
+    for(const name of ['package.json','app.test.mjs'])writeFileSync(join(root,'api',name),hub.files()['api/'+name])
+    for(const [dir,command] of commands)assert.equal(spawnSync(command,{cwd:join(root,dir),shell:true,timeout:60000}).status,0,command)
+  }finally{rmSync(root,{recursive:true,force:true})}
+  // A file that the owner removed on GitHub is not named any more.
+  hub.drop('api/package.json')
+  upload(input('T002',{'web/index.html':'<h1>1</h1>'}),hub.api)
+  assert.doesNotMatch(hub.files()['AGENTS.md'],/npm/)
+  hub.edit('AGENTS.md','My rules')
+  upload(input('T002',{'web/index.html':'<h1>2</h1>'}),hub.api)
+  assert.deepEqual([hub.files()['AGENTS.md'],hub.files()['web/index.html']],['My rules','<h1>2</h1>'])
+  // One that a maker delivered is no guide of the Office either.
+  const own=github({exists:false})
+  upload(input('T001',{'AGENTS.md':'# Rules of the maker'}),own.api)
+  upload(input('T002',{'web/index.html':'1'}),own.api)
+  assert.equal(own.files()['AGENTS.md'],'# Rules of the maker')
+  // A plain page needs no command but the build itself.
+  assert.match(guide('x',['index.html'],()=>'',false),/no build step, so open them in a browser\.\n\n## Commands\n\n[^\n]+\n\n- In the top folder: `node ci\/verify\.mjs`/)
+  assert.match(guide('x',['a/Api.csproj','b/Tests.csproj','jobs/run.py'],name=>name[0]==='b'?'<PackageReference Include="Microsoft.NET.Test.Sdk"/>':'',false),/`dotnet build Api\.csproj`\n- In `b`: `dotnet build Tests\.csproj`\n- In `b`: `dotnet test Tests\.csproj`/)
 })
 
 test('a plain site gets hosting settings that show only the site, and the owner keeps their own',()=>{
