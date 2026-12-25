@@ -12,7 +12,7 @@ import {finding} from '../apps/web/src/rooms/findings.mjs'
 
 // Compares the Office with one session of the strongest model on the same idea. The owner chooses before anything says
 // which is which. One folder on this computer holds it all: idea.md, office/, solo/ and notes.json.
-//   node scripts/blind-pair.mjs solo FOLDER --yes [--requests=1] [--minutes=24]
+//   node scripts/blind-pair.mjs solo FOLDER --yes [--requests=1] [--minutes=60]
 //                                                                     one Claude session builds idea.md, and with more requests
 //                                                                     looks at pictures of its page and improves it, in one chat
 //   node scripts/blind-pair.mjs office FOLDER PROJECT --planning=N --planning-minutes=M
@@ -32,7 +32,7 @@ export function filesOf(folder,parts=[]){
 export const onward=pictures=>'These pictures show your page as it is now:\n'+pictures.map(p=>'- chat-pictures/'+p.name+': '+p.page+', '+p.view+', '+p.about).join('\n')+
   '\n\nOpen them. Read the request at the start of this conversation again and judge your page against it, as the person who asked for it would: what is wrong, missing, weak or unfinished, in how it works and in how it looks, on a computer and on a phone? Then improve the files in the current folder. Leave chat-pictures/ alone. When you would change nothing any more, change no file and answer only DONE.'
 
-export async function solo(folder,work,limit=24,most=1,look,ready=()=>{}){
+export async function solo(folder,work,limit=60,most=1,look,ready=()=>{}){
   const place=join(folder,'solo'),{requests=0,minutes=0}=notesOf(folder).solo??{},from=Date.now()
   requireThat(!existsSync(place),'solo/ is already there. One session has run for this pair.')
   const idea=readFileSync(join(folder,'idea.md'),'utf8').trim()
@@ -69,7 +69,7 @@ export async function solo(folder,work,limit=24,most=1,look,ready=()=>{}){
         // The folder itself stays, because on Windows the ended session can still hold it for a moment.
         for(const name of readdirSync(place))rmSync(join(place,name),{recursive:true,force:true,maxRetries:5,retryDelay:200})
         cpSync(whole,place,{recursive:true})
-        ended='broke off later: '+error.message
+        ended='broke off later: '+(signal.aborted?'the total time was over':error.message)
         break
       }
     }
@@ -160,7 +160,7 @@ export async function show(folder,{lang='ar'}={}){
     return {head:all.choice.picked==='same'?t('اختيارك اتسجل: زي بعض','Saved: no difference'):t('اختيارك اتسجل: ','Saved: ')+who[all.choice.picked],
       rows:[['',...order.map((side,i)=>t('النسخة ','Version ')+(i+1)+': '+who[side])],[t('الطلبات','Requests'),...order.map(side=>of(side,'requests'))],[t('دقايق شغل','Working minutes'),...order.map(side=>of(side,'minutes'))],
         [t('أعطال لقاها المكتب لما جرّبها','Faults that the Office met'),...order.map(met)]],
-      notes:[t('الأعطال دي لقتها نفس التجربة اللي المكتب بيصلّح بيها شغله، فالرقم ده بيميل للمكتب. اختيارك هو اللي بيحسب.','The Office corrects its own work with this same trial, so that number favours the Office. Your choice is what counts.')]}
+      notes:[...(/^broke off later/.test(all.solo?.ended??'')?[t('جلسة Opus لوحده اتقطعت وهي بتحسّن، فدي آخر نسخة كاملة منها.','The single Opus session was cut off while it was improving, so this is its last whole version.')]:[]),t('الأعطال دي لقتها نفس التجربة اللي المكتب بيصلّح بيها شغله، فالرقم ده بيميل للمكتب. اختيارك هو اللي بيحسب.','The Office corrects its own work with this same trial, so that number favours the Office. Your choice is what counts.')]}
   }
   let origin=''
   const server=createServer((req,res)=>{
@@ -199,10 +199,11 @@ async function main(){
     // One chat stays open for all messages. A new one would not know the first message.
     const work=async input=>{
       console.log('Request '+(++sent)+' of at most '+most+' ('+Math.round((Date.now()-from)/60000)+' min)')
-      return workClaude({...input,seat})
+      // A chat has no short limit, and a whole page in one answer can take longer than one step in the Office.
+      return workClaude({...input,seat,wait:3600000})
     }
     const look=async(files,out)=>(await photograph({files,pages:pagesOf(files),out,use:true})).pictures
-    try{console.log(await solo(folder,work,Number(flags.minutes??24+8*(most-1)),most,look,()=>requireThat(!sent||seat.open(),'The chat has closed')))}finally{await seat.close()}
+    try{console.log(await solo(folder,work,Number(flags.minutes??60+12*(most-1)),most,look,()=>requireThat(!sent||seat.open(),'The chat has closed')))}finally{await seat.close()}
   }else if(act==='office'){
     const {readOutput}=await import('../apps/api/src/artifacts.mjs'),{made,numbers}=office(folder,project,{planning:Number(flags.planning),minutes:Number(flags['planning-minutes'])})
     for(const item of made)for(const [i,{path}] of item.files.entries()){

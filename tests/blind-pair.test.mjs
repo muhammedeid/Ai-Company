@@ -79,7 +79,7 @@ test('the window names nobody before the choice, keeps its order and keeps the f
   writeFileSync(join(folder,'solo','web','css','b.css'),'h1{color:teal}')
   writeFileSync(join(folder,'solo','shared.js'),'let shared')
   const wide=view=>'index.html ('+view+'): the page is 12px wider than the screen because of table'
-  writeFileSync(join(folder,'notes.json'),JSON.stringify({solo:{requests:1,minutes:6},office:{requests:14,minutes:31},tried:{office:{},solo:{cut:true}},
+  writeFileSync(join(folder,'notes.json'),JSON.stringify({solo:{requests:1,minutes:6,ended:'broke off later: x'},office:{requests:14,minutes:31},tried:{office:{},solo:{cut:true}},
     faults:{office:[wide('desktop'),wide('phone')],solo:['index.html (phone): "Save" (button#save) does nothing when it is pressed']}}))
   let window=await show(folder,{lang:'en'})
   t.after(()=>window.close())
@@ -111,7 +111,7 @@ test('the window names nobody before the choice, keeps its order and keeps the f
   // A trial that broke off never looks like a clean one, and a fault on both screens is one fault.
   assert.match(rows,/"1 \(only a part was tried\): \\"Save\\" \(button#save\) does nothing when it is pressed \(on a phone\)"/)
   assert.match(rows,/"1: the page is 12px wider than the screen because of table"/)
-  assert.match(said.notes[0],/favours the Office/)
+  assert.match(said.notes.join('\n'),/last whole version\.\n[^]*favours the Office/)
   // By now the names are known, so another answer changes nothing.
   assert.equal((await choose(1)).status,200)
   assert.equal(notes().choice.picked,order[1])

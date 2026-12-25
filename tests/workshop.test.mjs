@@ -730,6 +730,10 @@ test('a session stays open for the next message, and a new one hears the whole t
   globalThis.setTimeout=(act,ms,...more)=>timer(act,ms===1500000?300:ms,...more)
   try{await assert.rejects(say('WAIT'),/Claude unavailable/)}finally{globalThis.setTimeout=timer}
   assert.ok(!alive(diary(file).findLast(r=>r.text==='WAIT').pid))
+  // The caller can give one answer another limit, as the comparison with a single session does.
+  const from0=Date.now()
+  await assert.rejects(say('WAIT',{wait:300}),/Claude unavailable/)
+  assert.ok(Date.now()-from0<5000)
   // Stop ends a session that works and one that waits.
   for(const word of ['WAIT','one']){
     const stop=new AbortController(),place=takeSeat(),answer=say(word,{seat:place,signal:stop.signal})

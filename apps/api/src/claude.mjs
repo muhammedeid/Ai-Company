@@ -221,7 +221,7 @@ export function takeSeat(){
 // One message in a bounded working session inside `cwd`, a folder that the Office created for this task.
 // With a `seat` the session waits there for another message until the caller closes it. An open session hears `next`,
 // and a new one hears `prompt`, which holds the whole task.
-export async function workClaude({modelId,prompt,next=prompt,consent,cwd,write=false,signal,recheck=()=>{},seat},execute){
+export async function workClaude({modelId,prompt,next=prompt,consent,cwd,write=false,signal,recheck=()=>{},seat,wait=write?1500000:600000},execute){
   const file=executable(),place=seat??takeSeat(),known=place.open(),text=known?next:prompt
   if(!file||consent!==true||!aliases.includes(modelId)||typeof text!=='string'||!text.trim()||text.length>90000||
       text.includes('\0')||typeof cwd!=='string'||!isAbsolute(cwd))throw Error('Claude workshop unavailable')
@@ -234,7 +234,7 @@ export async function workClaude({modelId,prompt,next=prompt,consent,cwd,write=f
       await place.close()
       place.line=(execute?oneByOne(execute):talk)(file,workshopArgs(modelId,write),{cwd,env:opts.env,signal})
     })
-    const result=await place.line.send(text,write?1500000:600000)
+    const result=await place.line.send(text,wait)
     if(result?.type!=='result'||result.subtype!=='success'||result.is_error!==false||typeof result.result!=='string'||result.result.length>60000)throw Error()
     const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
     return {text:result.result.trim(),turns:count(result.num_turns),output:count(result.usage?.output_tokens)}
