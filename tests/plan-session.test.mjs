@@ -300,7 +300,9 @@ test('through the real API, decisions reach the employee, can be edited and surv
   flow.reviseTasks(data=>{data.projects.find(p=>p.id==='clinic').path='short'},{before(){},after(){}})
   assert.equal((await edit({decisions:await seen()})).statusCode,200)
   assert.equal(way(),'short')
-  assert.equal((await edit({decisions:Array(8).fill('قرار '.repeat(90).trim())})).statusCode,200)
+  assert.equal((await edit({decisions:Array(10).fill('قرار')})).statusCode,400)
+  // Technology, two lines for the look, a second idea, three answers and two lists.
+  assert.equal((await edit({decisions:Array(9).fill('قرار '.repeat(90).trim())})).statusCode,200)
   assert.equal(way(),undefined)
   const backup=(await call('GET','backup')).json()
   assert.equal((await call('POST','backup/verify',backup)).json().projects,1)

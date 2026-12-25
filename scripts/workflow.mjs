@@ -35,7 +35,7 @@ export function validate(data, staff = team(), config = company()) {
     if (p.repo !== undefined) line(p.repo,'Repository',500)
     if (p.path !== undefined) requireThat(p.path === 'short','Invalid project path')
     if (p.decisions !== undefined) {
-      requireThat(Array.isArray(p.decisions) && p.decisions.length > 0 && p.decisions.length <= 8,'Invalid project decisions')
+      requireThat(Array.isArray(p.decisions) && p.decisions.length > 0 && p.decisions.length <= 9,'Invalid project decisions')
       for (const text of p.decisions) line(text,'Project decision',460)
     }
   }

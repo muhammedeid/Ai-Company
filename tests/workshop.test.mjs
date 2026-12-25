@@ -188,8 +188,9 @@ test('the Office sends its own findings back, and a rejected look is corrected i
   assert.ok(['index.html','css/site.css','pictures/1-desktop-1.jpg'].every(f=>fix.seen.includes(f)))
   assert.equal(looks,2)
   // The first round hears about small points and may improve the page. A correction ends when it is solved.
-  assert.match(calls[1].input,/has no a favicon[\s\S]*demanding art director/)
+  assert.match(calls[1].input,/has no a favicon[\s\S]*First judge the page as the person who asked for it[\s\S]*demanding art director/)
   assert.match(fix.input,/a small correction is not a redesign/)
+  assert.doesNotMatch(fix.input,/First judge the page as the person/)
   assert.equal(calls.indexOf(fix)+1,calls.findIndex((c,i)=>i>calls.indexOf(fix)&&c.tools==='Read,Glob,Grep'))
 })
 

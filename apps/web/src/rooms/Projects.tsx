@@ -127,7 +127,7 @@ export function Projects({data,t,client,selected,select,initialPerson,initialRoo
          {mode==='create'&&<label>{t('معرّف بالإنجليزي','Project ID')}<input name="id" dir="ltr" data-testid="workspace-id" required pattern={'[a-z][a-z0-9\\x2d]{0,47}'} placeholder="ops-monitor"/></label>}
          <label>{t('اسم المشروع','Project name')}<input name="name" data-testid="workspace-name" dir="auto" required maxLength={80} defaultValue={mode==='edit'?label(project):''}/></label>
          <label>{t('ملخص ثابت للفريق','Shared project brief')}<input name="brief" data-testid="workspace-brief" dir="auto" required maxLength={600} defaultValue={mode==='edit'?project.brief:''}/></label>
-         {mode==='edit'&&project.decisions&&<label>{t('قرارات التخطيط، كل قرار في سطر','Planning decisions, one per line')}<textarea name="decisions" rows={6} data-testid="workspace-decisions-edit" dir="auto" maxLength={3600} defaultValue={project.decisions.join('\n')}/></label>}
+         {mode==='edit'&&project.decisions&&<label>{t('قرارات التخطيط، كل قرار في سطر','Planning decisions, one per line')}<textarea name="decisions" rows={6} data-testid="workspace-decisions-edit" dir="auto" maxLength={4200} defaultValue={project.decisions.join('\n')}/></label>}
          <label>{t('رابط المستودع بدون مفاتيح','Repository URL without credentials')}<input type="url" name="repo" data-testid="workspace-repo" dir="ltr" maxLength={500} defaultValue={mode==='edit'?project.repo??'':''}/></label>
        </>}
        <div className="hub-tools">

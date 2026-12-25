@@ -67,6 +67,12 @@ Every employee and reviewer of that project receives these lines. They are part 
 approval: changing them pauses a mandate like a change of the brief does. The owner can
 edit or remove them in the project's edit form.
 
+On the short path the look is a proposal, and the developer may choose a better one. What was left for later is
+"not required": the developer adds the small things that help the user. The plan screen shows these
+apart. Things about a sign-in, money, people's data or sending something away stay outside, because only the owner may add
+them. A plan that is saved on the full path keeps its look and its whole list as binding. The saved lines do not change by
+themselves when a project moves to the full path later.
+
 ## The path of the work
 
 The Office decides how much process a plan gets, and the plan screen shows the path with its reason.

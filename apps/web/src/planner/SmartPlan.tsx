@@ -11,7 +11,7 @@ export type PlanSession={
   summary:string; questions:PlanQuestion[]; answers:{question:string;answer:string}[]
   failure:''|'provider'|'format'|'limit'; again:boolean; problem?:string; material?:number
   review?:'approved'|'improved'|'open'|'missing'|'short'; path?:{short:boolean;why:''|'owner'|'workshop'|'parts'|'guarded';possible:boolean}; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
-  stack?:{choice:string;reason:string;alternative:string}; later?:string[]; look?:string[]; idea?:string; examples?:{id:string;name:string;note:string}[]; chosen?:string[]
+  stack?:{choice:string;reason:string;alternative:string}; later?:string[]; extras?:string[]; look?:string[]; idea?:string; examples?:{id:string;name:string;note:string}[]; chosen?:string[]
   topics?:{words:string[];on:boolean}; requests?:number; owner?:{index:number;kind:string;word?:string;from?:'task'|'idea'}[]; plan?:PlanPreview
 }
 export type PlanSessionService={
@@ -148,10 +148,11 @@ export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{dec
     <dl>
       <div><dt>{t('التقنية','Technology')}</dt><dd dir={dirOf(s)}><b>{s.stack?.choice}</b></dd><dd dir={dirOf(s)}>{s.stack?.reason}</dd>
         {s.stack?.alternative&&<dd dir={dirOf(s)}><small>{t('البديل:','Alternative:')} {s.stack.alternative}</small></dd>}</div>
-      {!!s.look?.length&&<div data-testid="planner-look"><dt>{t('اتجاه الشكل','Direction of the look')}</dt>{s.look.map((x,i)=><dd dir={dirOf(s)} key={i}>{colours(x)}</dd>)}
+      {!!s.look?.length&&<div data-testid="planner-look"><dt>{s.path?.short?t('اقتراح للشكل، والمبرمج يختار أحسن منه لو يخدم الاستخدام','Proposed look, the developer may choose a better one for the use'):t('اتجاه الشكل','Direction of the look')}</dt>{s.look.map((x,i)=><dd dir={dirOf(s)} key={i}>{colours(x)}</dd>)}
         {s.idea&&<dd dir={dirOf(s)}><small>{t('فكرة تانية من المراجع، والمنفذ ياخد منها لو أقوى:','A second idea from the reviewer, used only where it is stronger:')} {colours(s.idea)}</small></dd>}</div>}
       {s.answers.length>0&&<div><dt>{t('إجاباتك','Your answers')}</dt>{s.answers.map((a,i)=><dd dir={dirOf(s)} key={i}>{a.question} <b>{a.answer}</b></dd>)}</div>}
-      {!!s.later?.length&&<div><dt>{t('مؤجل لنسخة تانية','Left for a later version')}</dt><dd><ul>{s.later.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></dd></div>}
+      {!!s.extras?.length&&<div data-testid="planner-extras"><dt>{t('مش مطلوب، والمبرمج يضيف الصغير المفيد منه','Not required, the developer adds the small useful ones')}</dt><dd><ul>{s.extras.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></dd></div>}
+      {!!s.later?.length&&<div data-testid="planner-later"><dt>{t('مؤجل لنسخة تانية','Left for a later version')}</dt><dd><ul>{s.later.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></dd></div>}
       {!!s.examples?.length&&<div data-testid="planner-examples"><dt>{t('مستوى الشغل المطلوب','The level to reach')}</dt>
         <dd>{t('الفريق هيشوف صور الشغل ده ويعمل حاجة مختلفة في نفس القوة. لحد 2.','The team sees pictures of this work and makes something different that is just as strong. Up to 2.')}</dd>
         {s.examples.map(e=><dd key={e.id}><label className="plan-check"><input type="checkbox" data-testid={'planner-example-'+e.id} checked={liked.includes(e.id)} disabled={busy||!liked.includes(e.id)&&liked.length>=2}

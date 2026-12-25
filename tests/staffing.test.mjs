@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {apartFrom,choose,closed,corrector,judge,makerOf,marked,measure,planned,routeOf} from '../apps/api/src/staffing.mjs'
-import {decisions,planPrompt,readPlan,reviewPrompt} from '../apps/api/src/plan-rules.mjs'
+import {decisions,laterOf,planPrompt,readPlan,reviewPrompt} from '../apps/api/src/plan-rules.mjs'
 import {verdict} from '../apps/api/src/reviews.mjs'
 
 const task=(owner,title='Lunch part',maker)=>({owner,title,acceptance:'Covers the lunch list',...(maker?{maker}:{})})
@@ -102,8 +102,23 @@ test('a plan names a maker and a direction, and the reviewer adds a second idea'
   assert.match(planPrompt(s,['qa-engineer']),/fonts\/alexandria\.css/)
   assert.match(reviewPrompt(s,[]),/Add "idea" to the JSON/)
   assert.doesNotMatch(reviewPrompt({...s,plan:{...plan,look:[]}},[]),/Add "idea"/)
-  assert.deepEqual(decisions({...s,idea:'A clock',kept:true}).slice(1),['Look: Ink on paper','Look: One long ruler','Second idea for the look, use it only where it is stronger: A clock'])
+  assert.deepEqual(decisions({...s,full:true,idea:'A clock',kept:true}).slice(1),['Look: Ink on paper','Look: One long ruler','Second idea for the look, use it only where it is stronger: A clock'])
   assert.ok(decisions({...s,plan:{...plan,look:['x'.repeat(420)]},idea:'y'.repeat(420),kept:true}).every(line=>line.length<=460))
+  // One strong maker of small work gets the look and the extras as advice. Guarded things stay out.
+  const later=['Open a crontab file','Sign in with an account','Private notes','Other time zones','Sort by author','Accept donations by card'],small={...s,plan:{...plan,later}}
+  assert.deepEqual(decisions(small).slice(1),['Proposed look, the maker may choose a better one for the use: Ink on paper','Proposed look, the maker may choose a better one for the use: One long ruler',
+    'Not required, the maker adds the small ones that help the user: Open a crontab file, Other time zones, Sort by author','Not in this version: Sign in with an account, Private notes, Accept donations by card'])
+  assert.deepEqual(decisions({...small,full:true}).slice(-1),['Not in this version: '+later.join(', ')])
+  assert.match(decisions({...small,lang:'ar'}).join('\n'),/اقتراح للشكل[^\n]*Ink on paper[\s\S]*المنفذ يضيف منه الصغير[^\n]*Open a crontab file[\s\S]*برا النسخة دي: Sign in/)
+  for(const text of ['Monthly subscription','Pay online',"Save customers' phone numbers",'Share a link','Send reminders by email','الدفع بالكارت','اشتراك شهري','أرقام تليفونات العملاء','رابط مشاركة للمهام'])
+    assert.deepEqual(laterOf({...s,plan:{...plan,later:[text]}}),{add:[],out:[text]},text)
+  for(const text of ['استيراد crontab من ملف بدل اللصق','مناطق زمنية تانية غير القاهرة','تصدير مواعيد المهام لملف ics','A light theme'])
+    assert.deepEqual(laterOf({...s,plan:{...plan,later:[text]}}).add,[text],text)
+  // The line of allowed extras never moves the text work to another provider.
+  for(const lang of ['en','ar'])assert.equal(closed({task:task('qa-engineer'),also:decisions({...small,lang})}),false)
+  // The owner can edit that line, and a protected item in it still counts.
+  for(const lang of ['en','ar'])assert.equal(closed({task:task('qa-engineer'),also:decisions({...small,lang}).map(line=>/^(Not required|مش مطلوب)/.test(line)?line+(lang==='ar'?'، ':', ')+'keep medical records':line)}),true)
+  assert.ok(decisions({...small,plan:{...plan,look:['x'.repeat(420)],later:Array(6).fill('y'.repeat(120))}}).every(line=>line.length<=460))
   assert.deepEqual(['opus','sonnet','google'].map(m=>makerOf({route:routeOf(m),modelId:m==='google'?'Gemini':m})),['opus','sonnet','google'])
   assert.equal(makerOf({route:'instinct',modelId:'instinct'}),undefined)
   assert.equal(planned('google',task('frontend-developer')),'sonnet')

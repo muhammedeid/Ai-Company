@@ -21,10 +21,13 @@ export function usual(task){
 const hidden=/\b(security|oauth|rbac|encryption|(?:api|access) (?:keys?|tokens?)|confidential|private|internal[- ]only|personally identifiable|pii|customer data|secrets?|credentials?|passwords?|payments?)\b|(?:^|[^\p{L}])(?:ال)?(?:سري(?:ة|ه)?|خاص(?:ة|ه)?|داخلي فقط|بيانات العملاء|الدفع|أمن المعلومات|مصادقة|تشفير|كلم(?:ة|ات) (?:ال)?(?:سر|مرور))(?!\p{L})/iu
 // A plan's list of things that are not built yet says nothing about the work itself.
 const later=/^(Not in this version|برا النسخة دي): /u
+// Allowed extras may be built, and the owner can edit them, so each one is read by itself.
+const extras=/^(Not required, the maker adds the small ones that help the user|مش مطلوب، والمنفذ يضيف منه الصغير اللي هيفرق في الاستخدام): /u
+const parts=text=>extras.test(text)?text.replace(extras,'').split(/[,،]\s*/u):[text]
 // `also` holds the other text that goes with the request: agreed decisions, memory and earlier messages.
 export function closed({task,parents=[],brief='',material=false,also=[]}){
   if(material||['critical','sensitive'].includes(classify(task))||parents.some(p=>p.owner==='security-engineer'))return true
-  return [brief,...also.filter(text=>typeof text==='string'&&!later.test(text)),...[task,...parents].map(t=>t.title+' · '+(t.acceptance??''))]
+  return [brief,...also.filter(text=>typeof text==='string'&&!later.test(text)).flatMap(parts),...[task,...parents].map(t=>t.title+' · '+(t.acceptance??''))]
     .map(text=>without(text,task.topics)).some(text=>guarded.test(plain(text))||hidden.test(text))
 }
 // Finished files say "login" or "role" in ordinary code, so only a plain mark of private content counts there.

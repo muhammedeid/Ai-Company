@@ -13,7 +13,7 @@ import { materialLimit,saveMaterial } from './material.mjs'
 import { chooseExamples,examples as shelf,limits as shelfLimits } from './examples.mjs'
 import { createPlanning, planLimit } from './plan-session.mjs'
 import { closed, makerOf, planned, records, routeOf } from './staffing.mjs'
-import { flat, unmarked, ownerTasks, planTasks, planTopics, requests, unsaid, wayOf } from './plan-rules.mjs'
+import { flat, laterOf, unmarked, ownerTasks, planTasks, planTopics, requests, unsaid, wayOf } from './plan-rules.mjs'
 import { clean as usable,clean as acceptable } from './artifacts.mjs'
 
 const inputs = ['id','brief','lang','strategy','mode','ai','consent']
@@ -208,7 +208,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     const base = { ticket,phase,used,limit:planLimit,models:chosen,request:{ id,brief,lang,strategy,mode,ai:true,consent:true },
       summary,questions,answers,failure,problem:failure === 'format' ? s.problem : '',again:Boolean(resume) && used < planLimit,material:s.material.length }
     if (phase !== 'ready') return base
-    return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,look:s.plan.look,idea:s.kept ? s.idea : '',later:s.plan.later,
+    return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,look:s.plan.look,idea:s.kept ? s.idea : '',later:laterOf(s).out,extras:laterOf(s).add,
       ...(s.workshop ? { examples:s.examples.filter(e => shelf().some(x => x.id === e.id)),chosen:(s.chosen ?? []).filter(id => shelf().some(e => e.id === id)) } : {}),
       topics:{ words:planTopics(s),on:s.topics.length > 0 },path:{ ...wayOf(s),possible:wayOf({ ...s,full:false },planTopics(s)).short },requests:requests(planTasks(s),brief,s.workshop,wayOf(s).short),owner:ownerTasks(planTasks(s),brief,s.workshop),
       plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request),!!s.material,s.topics) }

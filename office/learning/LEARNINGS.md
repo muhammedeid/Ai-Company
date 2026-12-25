@@ -39,3 +39,5 @@ date | who | lesson | saved in
 2026-12-24 | Owner | Both the company portfolio and the one-request version are good. Keep the second as a reference for later portfolios, with new ideas and variety, and make production better in every respect. | docs/WORKSHOP.md, apps/api/src/examples.mjs, apps/api/src/plan-rules.mjs, apps/api/src/workshop-rules.mjs and office/skills/design-flow/SKILL.md
 
 2026-12-24 | Trial | A small correction must stay small. The workshop asked for a full improvement after three small fixes. | apps/api/src/workshop.mjs and docs/WORKSHOP.md
+
+2026-12-25 | Trial | With an equal limit of requests the owner picked one free session over the Office. The plan had forbidden small extras that the other page had, and improvement looked at the design only. On small work the maker judges the whole product. | docs/ROADMAP.md, docs/PLANNING.md, office/skills/implement-view/SKILL.md, apps/api/src/plan-rules.mjs and apps/api/src/workshop-rules.mjs

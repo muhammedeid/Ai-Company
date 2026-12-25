@@ -189,7 +189,7 @@ export function buildApi({ token, port = 4317, now = Date.now, transport = fetch
       const body=fields(rest,'action','name','brief','repo')
       // Left out means unchanged. An empty list removes them.
       if(decisions!==undefined){
-        check(action==='edit'&&Array.isArray(decisions)&&decisions.length<=8)
+        check(action==='edit'&&Array.isArray(decisions)&&decisions.length<=9)
         details.decisions=decisions.map(value=>text(value,460))
         check(details.decisions.every(value=>usable(value,sensitive)))
       }

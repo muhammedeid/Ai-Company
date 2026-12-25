@@ -62,7 +62,7 @@ const staffing=(workshop,records)=>[
 const rules=(staff,workshop,records)=>[
   'Return raw JSON only: '+shape,
   'stack: the technology you choose, why it fits this idea, and one alternative with its cost. Up to 200 characters each. Respect a technology that the idea names. Otherwise prefer the smallest one that the build can check, without packages when the platform is enough. If a needed part cannot be checked by the build, say so in the reason.',
-  ...(workshop?['Short path: when one developer can make the whole product as pages that open from their files, plan exactly two tasks, the frontend-developer and then the qa-engineer. That developer makes the pages, the content, the behaviour and a short README.md on how to open it, what it stores and what it does not do, so never add a task for a guide, names or a contract. The report of the qa-engineer is then the only independent review, and the whole work takes about five requests instead of twenty. Give the pages to "opus" there, because one strong maker replaces several steps. Use more tasks only for a part that this developer cannot make, such as a service, or when the owner wants to approve the look first.']:[]),
+  ...(workshop?['Short path: when one developer can make the whole product as pages that open from their files, plan exactly two tasks, the frontend-developer and then the qa-engineer. That developer makes the pages, the content, the behaviour and a short README.md on how to open it, what it stores and what it does not do, so never add a task for a guide, names or a contract. The report of the qa-engineer is then the only independent review, and the whole work takes about five requests instead of twenty. Give the pages to "opus" there, because one strong maker replaces several steps. That developer also decides the final look and which small extras the product needs, so "look" is a proposal there, and "later" holds only what the owner did not ask for. For a tool that someone uses every day, propose a look for clear reading and quick work, not for a show. Use more tasks only for a part that this developer cannot make, such as a service, or when the owner wants to approve the look first.']:[]),
   'tasks: 2 to 12, only what this idea needs. Fewer is better. Order them so that "after" holds earlier zero-based indexes.',
   'title: starts with the thing to deliver and is specific to this idea. acceptance: results that a reviewer can check, with a real example value and one failure case. reason: why this role and this maker fit the work. One line each. Title and reason stay under 200 characters, acceptance under 500.',
   'owner: one of '+staff.join(', ')+'. Give code to the developer roles. Scripts, tools, bots and services belong to backend-developer.',
@@ -249,12 +249,25 @@ export function wayOf(s,topics=s.topics){
   return {short:!why,why}
 }
 
+// What a plan left for later. On the short path the maker may add the small harmless things. Whatever touches money, people's data,
+// accounts or sending something away stays out, because only the owner may add it. The words are broad on purpose: a harmless
+// extra that stays out costs little.
+const delicate=/\b(pay\w*|paid|donat\w*|subscri\w*|purchas\w*|buy\w*|sell\w*|money|prices?|invoices?|bank\w*|cards?|wallets?|phone numbers?|addresses|address|e-?mails?|sms|whatsapp|contacts?|customers?|clients?|users?|members?|profiles?|accounts?|personal|data|shar\w*|send\w*|upload\w*|sync\w*|cloud|servers?|online|track\w*|analytics)\b|دفع|فلوس|تبرع|اشتراك|كارت|كروت بنك|بطاق|شرا|اشتر|بيع|سعر|أسعار|فاتور|فواتير|محفظ|بنك|حساب|تليفون|هاتف|عنوان|عناوين|[إا]يميل|بريد|رسايل|رسائل|واتس|عميل|عملا|زبون|زباين|مستخدم|شخصي|بيانات|شارك|مزامن|[إا]رسال|بعت|رفع|سحاب|سيرفر|تتبع/iu
+export function laterOf(s){
+  const add=wayOf(s).short?s.plan.later.filter(text=>!delicate.test(text)&&!closed({task:{owner:'frontend-developer',title:text,acceptance:''}})):[]
+  return {add,out:s.plan.later.filter(text=>!add.includes(text))}
+}
+
 // The lines that every employee and reviewer of the project will read.
-export function decisions({lang,answers,plan,idea,kept}){
-  const ar=lang==='ar'
+// On the short path one strong maker owns the whole product. The plan was written before anyone saw a page, so there its look and
+// the harmless part of its list of later things are advice.
+export function decisions(s){
+  const {lang,answers,plan,idea,kept}=s,ar=lang==='ar',free=wayOf(s).short,{add,out}=laterOf(s)
+  const look=free?ar?'اقتراح للشكل، والمنفذ يختار أحسن منه لو يخدم الاستخدام: ':'Proposed look, the maker may choose a better one for the use: ':ar?'اتجاه الشكل: ':'Look: '
   return [(ar?'التقنية: ':'Technology: ')+plan.stack.choice,
-    ...(plan.look??[]).map(text=>short((ar?'اتجاه الشكل: ':'Look: ')+text,455)),
+    ...(plan.look??[]).map(text=>short(look+text,455)),
     ...(idea&&kept&&plan.look?.length?[short((ar?'فكرة تانية للشكل، استخدمها لو أقوى: ':'Second idea for the look, use it only where it is stronger: ')+idea,455)]:[]),
     ...answers.map(a=>a.question+' '+a.answer),
-    ...(plan.later.length?[short((ar?'برا النسخة دي: ':'Not in this version: ')+plan.later.join(ar?'، ':', '),440)]:[])]
+    ...(add.length?[short((ar?'مش مطلوب، والمنفذ يضيف منه الصغير اللي هيفرق في الاستخدام: ':'Not required, the maker adds the small ones that help the user: ')+add.join(ar?'، ':', '),440)]:[]),
+    ...(out.length?[short((ar?'برا النسخة دي: ':'Not in this version: ')+out.join(ar?'، ':', '),440)]:[])]
 }

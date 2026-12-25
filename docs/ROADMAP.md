@@ -31,7 +31,7 @@ Read from the decision logs of six finished live projects, 24 tasks in total:
 | Corrections | 33. A colleague asked for 14, the owner for 8, the build for 1. The other 10 repeated work because an earlier task had changed. |
 | Working time | 227 minutes: 86 for first versions, 108 for corrections, 20 for reviews, 12 for builds |
 | Waiting for the owner | 920 minutes. Part of it was the preparation of live sessions. |
-| Against one chat | Compared twice on the same idea. The owner called both results good and chose neither. |
+| Against one chat | Compared twice on the same idea before 2026-12-25. The owner called both results good and chose neither. The two later blind choices are under phases 3 and 4: one for each side. |
 
 What this says:
 
@@ -118,10 +118,30 @@ By the rule above, phase 5 is next. What the run also showed:
 | The name of a service in invented data, such as `checkout-api`, does not count as payment or sign-in once the owner has said so with the plan (T072). Built on 2026-12-25 and tested with stand-ins for the providers, not yet with a live plan | The same plan keeps its division between providers, and real payment and sign-in work still comes back to the owner |
 | What only hinders an automatic check is a note to the maker, not a defect for the owner (T073). The rules for makers, testers and reviewers changed on 2026-12-25. How the models follow them is not measured yet | The report of the shift handover page brings no question to the owner |
 | A short path for small work: one maker, the Office's own checks, one independent review (T067). Built on 2026-12-25: 5 requests with stand-ins, planning included, and 7 with a correction. The first live project, a racing game, took 10 with one correction, and two of them were reviews of the tester's report that changed nothing in the game. T078 is meant to remove the cause and is tested with stand-ins only | A live one-page idea finishes in at most 8 requests, planning included, with the same checks |
-| A fair second measurement: the same small idea and about the same number of requests for the Office and for one strong session. The first run compared 21 requests with 1 | The owner chooses blindly again, and the numbers are recorded beside the choice |
+| A fair second measurement: the same small idea and about the same number of requests for the Office and for one strong session. The first run compared 21 requests with 1 | Done on 2026-12-25. The owner picked the single session. The numbers are below this table |
 | The maker continues its own session in the next round, instead of reading everything again (T064). Built on 2026-12-25 and tested with stand-ins and with the installed program against a local stand-in server. Not measured with a live model | The second round is measurably shorter on the same work |
 | Two ideas from two providers and a third that judges, only where the look decides and the owner allows it | The chosen idea beats the single one in a blind choice |
 | The orchestrator picks the path and says why. Built on 2026-12-25 for the short and the full path | The reason is on the plan before the owner approves it |
+| The one maker of small work judges the whole product: the plan proposes the look and lists small extras instead of forbidding them, and each improvement first asks what the user would miss (T079). Built on 2026-12-25 and tested with stand-ins only | The next small page is chosen blindly against one session, or the owner sees no difference |
+
+**Second measurement, 2026-12-25.** The idea was a page that explains cron lines. Both sides had at most 10 requests and the same model made both pages. The owner picked the single session without knowing which one it was, and gave no reason.
+
+| | The Office | One Opus session |
+| --- | --- | --- |
+| Picked by the owner | | yes |
+| Faults met by the visitor | 0 | 1, a button that cannot be pressed on a phone |
+| Run times against an independent count, 16 cron lines | 16 right | 16 right |
+| Work kept after a reload, no sideways scroll on a phone | yes | yes |
+| Requests | 9, 2 of them for the plan | 5, one of them cut off by a time limit of our script |
+| Working minutes | 43.6 | 65.3, 25 of them lost in the request that was cut off |
+
+By the rule of phase 3, small interfaces go to one strong maker by default. The Office keeps the check, the trial and the release, and it has to win on larger work in phase 5. The short path already gave the page to one maker of the same model. What the Office told that maker was different in three ways:
+
+- The plan listed "import a crontab file" and "other time zones" as not in this version, and the maker had to leave them out. The single session built both.
+- The plan fixed the look, a dark night console, before anyone saw a page. The single session decided its look while it worked, and offers a light and a dark one.
+- The Office asked its maker to improve the page as an art director. The single session was asked what is wrong, missing or weak for the person who uses it.
+
+These are differences that the files show. Which of them decided the choice is not known. T079 removes all three.
 
 ### Phase 5. Larger projects
 
@@ -155,7 +175,7 @@ They are checked again after every live project. When a number does not move, th
 | Requests for a small project | 15 to 29, planning not included | At most 8, planning included |
 | Working faults still there after the reviewers approved | Two in the last trial. The reviewers had mentioned both and approved. | None |
 | Decisions that the owner makes in one project | 3 on average, 7 at most | At most 3 |
-| Blind choice against one strong session | No winner twice | The Office in 2 of 3 |
+| Blind choice against one strong session | No winner twice, then the Office once and the single session once | The Office in 2 of 3 |
 
 ## Not now
 
