@@ -13,6 +13,9 @@ const hooks={before(){},after(){}}
 const positive=n=>Number.isSafeInteger(n)&&n>0
 export const blob=text=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0').update(text).digest('hex')
 
+// The files that decide whether a build passes. Whoever changes them can make any delivery pass.
+export const baseline=files=>Object.keys(files).filter(name=>/^(ci|\.github)\//.test(name)&&!['ci/acceptance.json','ci/delivery.json'].includes(name)).sort().map(name=>[name,blob(files[name])])
+
 // `repo` lets a first upload check the delivery before the project is linked.
 export function snapshot(data,id,task,repo){
   check(projectId(id)&&/^T\d+$/.test(task),'Invalid project or task')
@@ -31,11 +34,13 @@ export function snapshot(data,id,task,repo){
   inputs.verify(t)
   const files=entry.files.map((file,i)=>[file.path,blob(readOutput(id,entry,i))])
   if(t.ci?.upload)files.push(['ci/acceptance.json',blob(checksFile(entry.tests))])
+  // The check that the Office sent with its own upload. Somebody who uploads by hand brings their own, so the owner decides there.
+  if(t.ci?.gate)files.push(...t.ci.gate)
   // Set by the last upload. A run counts only when it carried the same acceptance checks.
   const manifest={project:id,task,digest:fingerprint(entry),...(t.ci?.upload?{checks:t.ci.upload}:{})}
   const slug=target.slice('https://github.com/'.length)
   check(!slug.split('/').some(part=>['.','..'].includes(part)),'Invalid repository')
-  return {t,manifest,slug,files,entry}
+  return {t,manifest,slug,files,entry,gated:!!t.ci?.gate}
 }
 
 const reader=(id,entry)=>name=>readOutput(id,entry,entry.files.findIndex(f=>f.path===name))
@@ -49,7 +54,7 @@ export function track(id,task){
   },hooks)
 }
 
-export function inspect({manifest,slug,files},runId,get,logs){
+export function inspect({manifest,slug,files,gated},runId,get,logs){
   check(positive(runId),'Invalid run ID')
   const base='repos/'+slug
   const repo=get(base)
@@ -76,6 +81,9 @@ export function inspect({manifest,slug,files},runId,get,logs){
   check(!tree.truncated,'Incomplete repository tree')
   const blobs=new Map(tree.tree.filter(x=>x.type==='blob'&&x.mode==='100644').map(x=>[x.path,x.sha]))
   for(const [path,hash] of files)check(blobs.get(path)===hash,'Remote artifact mismatch')
+  // A package or script beside the check can change what it does, also when the check itself is the same.
+  const known=[...files.map(([path])=>path),'ci/acceptance.json','ci/delivery.json']
+  if(gated)check(tree.tree.every(x=>!/(^|\/)node_modules(\/|$)/i.test(x.path)&&(x.type==='tree'||!/^ci\//i.test(x.path)||known.includes(x.path))),'Unknown file beside the check')
   const marker=blobs.get('ci/delivery.json')
   check(/^[a-f0-9]{40}$/.test(marker),'Missing delivery manifest')
   const text=Buffer.from(get(base+'/git/blobs/'+marker).content,'base64').toString('utf8')
@@ -110,6 +118,7 @@ export function recordResult(data,t,next,entry,open=()=>''){
   }
   check(!old.run||next.run>old.run||next.run===old.run&&next.attempt>old.attempt,'Out-of-order run')
   if(old.upload)next.upload=old.upload
+  if(old.gate)next.gate=old.gate
   const f=next.failure
   if(f){
     if(f.checks?.length&&entry?.tests)f.finding=(f.code==='acceptance'?'':f.finding+' ')+explain(entry.tests,f.checks)

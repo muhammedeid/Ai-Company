@@ -289,7 +289,7 @@ test('unreadable reviews and provider failures stop within bounds',async t=>{
   assert.ok(failed.mandate.log.some(e=>e.kind==='failed'&&e.reason==='provider'))
 })
 
-test('a passed build for the exact files is the evidence that lets code be accepted',async t=>{
+test('a build that ran with a check from outside the Office is shown, and the owner decides',async t=>{
   let outcome=null
   const repo='https://github.com/example/lunch'
   const {start,rest,until,behavior,task,flow,root,act}=await fixture(t,[['frontend-developer',[],'Lunch page']],{repo,
@@ -309,8 +309,16 @@ test('a passed build for the exact files is the evidence that lets code be accep
   await until(s=>s.mandate.phase==='building')
   assert.equal(task('T001').status,'waiting')
   outcome='passed'
-  const end=await until(s=>s.mandate.state==='finished')
-  assert.match(task('T001').result,/^Orchestrator accepted /)
+  let end=await until(s=>s.mandate.phase==='owner')
+  assert.deepEqual([end.mandate.asks.map(a=>a.kind),end.items[0].ci,end.items[0].ciLoose],[['code'],'passed',true])
+  // An upload by the Office brings its own check. The older pass says nothing about it, so the build is read again.
+  const {link}=await import(pathToFileURL(join(root,'scripts/delivery-publish.mjs')).href),live=join(root,'office/memory/private/board.json'),before=readFileSync(live,'utf8')
+  link('lunch','T001',{repo,slug:'example/lunch',manifest:{digest:task('T001').ci.digest},files:{'ci/verify.mjs':'check'}})
+  assert.deepEqual([task('T001').ci.status,task('T001').ci.run,task('T001').ci.gate.map(([name])=>name)],['pending',undefined,['ci/verify.mjs']])
+  writeFileSync(live,before)
+  assert.equal((await act({action:'accept',task:'T001',folder:end.items[0].folder})).statusCode,200)
+  end=await until(s=>s.mandate.state==='finished')
+  assert.match(task('T001').result,/^Owner accepted /)
   assert.deepEqual(end.mandate.log.filter(e=>['build','built'].includes(e.kind)).map(e=>e.kind),['build','built'])
   assert.equal(flow.board().tasks.length,1)
 })
@@ -359,8 +367,8 @@ test('small work is never uploaded or shown to the owner before its one independ
   assert.deepEqual(next([page,{...doubted,votes:[{role:'code-reviewer',verdict:'changes'}]}]),['revise T002'])
   // After a stop the page gets the usual reviewers, and an open report of this path still asks the owner.
   const after={...page,required:['code-reviewer','ui-ux-designer'],revisions:1},wrong=[{task:'T001',text:'Wrong total'}]
-  assert.deepEqual(next([after,{...report,sole:true,defects:wrong}],{short:false,held:true}),['ask defects T002'])
-  for(const other of [{...report,sole:true},{...report,defects:wrong},{...report,sole:true,stale:true,defects:wrong}])assert.deepEqual(next([after,other],{short:false,held:true}),['review T001'])
+  assert.deepEqual(next([after,{...report,sole:true,defects:wrong}],{short:false,stopped:true}),['ask defects T002'])
+  for(const other of [{...report,sole:true},{...report,defects:wrong},{...report,sole:true,stale:true,defects:wrong}])assert.deepEqual(next([after,other],{short:false,stopped:true}),['review T001'])
   const approved={...page,votes:[{role:'qa-engineer',verdict:'approve'}]}
   assert.deepEqual(next([approved,report]),['publish T001'])
   assert.deepEqual(next([approved,report],{hub:{}}),['ask code T001'])
@@ -462,7 +470,7 @@ test('an ordinary sentence that only looks protected holds no work, and its prot
 })
 
 test('a second provider reviews Claude work when the owner allowed it, but never risky work',async t=>{
-  const {root,start,until,act,rest}=await fixture(t,[['technical-writer',[],'Lunch guide'],['technical-writer',[],'Describe payments'],['business-analyst',[],'Lunch rules']])
+  const {root,start,until,act,rest,behavior}=await fixture(t,[['technical-writer',[],'Lunch guide'],['technical-writer',[],'Describe payments'],['business-analyst',[],'Lunch rules']])
   const exe=join(root,process.platform==='win32'?'agy.exe':'agy')
   writeFileSync(exe,'mock')
   Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
@@ -505,9 +513,22 @@ test('a second provider reviews Claude work when the owner allowed it, but never
   // A private note about the correction stays with Claude.
   const rules=state.items.find(e=>e.id==='T003').folder
   await act({action:'revise',task:'T003',folder:rules,note:'The payroll figures are wrong'})
-  state=await until(s=>s.mandate.state==='finished'&&s.items.find(e=>e.id==='T003').folder!==rules)
+  // The request made this work sensitive, so its new version ends with the owner too.
+  state=await until(s=>s.mandate.asks?.some(a=>a.task==='T003'&&a.kind==='sensitive'&&a.folder!==rules))
+  assert.equal((await act({action:'accept',task:'T003',folder:state.mandate.asks[0].folder})).statusCode,200)
+  state=await until(s=>s.mandate.state==='finished')
   assert.deepEqual(state.items.find(e=>e.id==='T003').votes.map(v=>v.provider),['sonnet'])
   assert.deepEqual(seen,['draft','review','fix'])
+  // Work that a request made private stays private after that request left the list, whoever wrote it first.
+  const file=join(root,'office/memory/private/worker-lunch.json'),saved=JSON.parse(readFileSync(file,'utf8')),first=saved.items.find(e=>e.id==='T001')
+  assert.equal(first.provider,'agy:Test Model')
+  Object.assign(first,{guarded:true,asked:[]})
+  writeFileSync(file,JSON.stringify(saved))
+  behavior.fix=()=>({summary:'Guide',files:[{path:'docs/guide.md',content:'# Guide\n\nShorter'}]})
+  await act({action:'revise',task:'T001',folder:first.folder,note:'Use shorter sentences'})
+  state=await until(s=>s.mandate.asks?.some(a=>a.task==='T001'&&a.folder!==first.folder))
+  const latest=state.items.find(e=>e.id==='T001')
+  assert.deepEqual([latest.provider,latest.votes.map(v=>v.provider),seen],['sonnet',['sonnet'],['draft','review','fix']])
 })
 
 test('protected work never reaches Google, whether it is written, corrected or reviewed',async t=>{
@@ -890,6 +911,8 @@ test('automatic upload builds each code revision, returns a failed build and acc
   assert.match(calls.find(c=>c.kind==='fix'&&c.role==='frontend-developer').input,/Scrolls sideways/)
   assert.equal(flow.board().projects[0].repo,'https://github.com/example/team-lunch')
   assert.match(task('T001').result,/^Orchestrator accepted /)
+  // The board keeps which check was sent, so a build with another one proves nothing.
+  assert.deepEqual(task('T001').ci.gate.map(([name])=>name),['.github/workflows/delivery-check.yml','ci/phone.mjs','ci/quality.mjs','ci/source.mjs','ci/steps.mjs','ci/verify.mjs'])
   assert.deepEqual(end.mandate.log.filter(e=>['published','built'].includes(e.kind)).map(e=>e.reason??e.detail),['example/team-lunch','failed','example/team-lunch','passed'])
   // The free build runs before the paid tests, so its failure costs no test round.
   assert.equal(calls.filter(c=>c.role==='qa-engineer'&&c.kind!=='review').length,1)
@@ -920,6 +943,39 @@ test('without automatic upload the owner approves each revision, and may accept 
   await until(s=>s.mandate.state==='finished')
   assert.equal(uploads.length,2)
   assert.equal(flow.board().tasks.filter(t=>t.result.startsWith('Owner accepted ')).length,2)
+})
+
+test('work that a later request of the owner makes sensitive is not uploaded or accepted without them',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,rest,until,act,behavior,connect,task,root}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',[],'Lunch notes']],tools)
+  let part=0,version=1
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page-'+(++part)+'.html',content:'<p>Lunch</p>'}]})
+  behavior.fix=()=>({summary:'Page',files:[{path:'web/page-1.html',content:'<p>Lunch '+(++version)+'</p>'}]})
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.state==='finished')
+  const item=()=>state.items.find(e=>e.id==='T001'),sent=uploads.length
+  // An ordinary change still goes the whole way by itself.
+  await act({action:'revise',task:'T001',folder:item().folder,note:'Show the newest dish first'})
+  state=await until(s=>s.mandate.state==='finished'&&uploads.length===sent+1)
+  await act({action:'revise',task:'T001',folder:item().folder,note:'Add a login page for the kitchen'})
+  state=await rest()
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length,task('T001').status],[[['T001','publish']],sent+1,'waiting'])
+  // The mark is saved with the work, so it does not depend on this process or on the log.
+  const saved=JSON.parse(readFileSync(join(root,'office/memory/private/worker-lunch.json'),'utf8')).items.find(e=>e.id==='T001')
+  assert.equal(saved.guarded,true)
+  await act({action:'publish',task:'T001',folder:item().folder,checks:''})
+  state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T001').ci==='passed')
+  // The build passed, and the decision is still theirs.
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length],[[['T001','sensitive']],sent+2])
+  // The next version is another version, so the earlier approval does not cover it.
+  await act({action:'revise',task:'T001',folder:item().folder,note:'Use a larger heading'})
+  state=await rest()
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length],[[['T001','publish']],sent+2])
+  await act({action:'publish',task:'T001',folder:item().folder,checks:''})
+  state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T001').ci==='passed')
+  assert.equal((await act({action:'accept',task:'T001',folder:item().folder})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
 })
 
 test('a refused upload stops for the owner, who can change the repository',async t=>{
@@ -962,7 +1018,7 @@ test('one missed answer from GitHub repeats the upload, and a second one stops f
   assert.equal(uploads.length,4)
   await act({action:'publish',task:'T002',folder:state.mandate.asks[0].folder,checks:''})
   // A stop between the two tries wins, and the step stays open for a later continue.
-  await until(s=>s.mandate.log.some(e=>e.kind==='refused'&&e.reason==='stopped'))
+  await until(s=>s.mandate.log.some(e=>e.kind==='refused'&&e.reason==='lost'))
   state=await rest()
   // Nothing is sent after the stop, and nothing else could run during the pauses.
   assert.equal(uploads.length,6)
@@ -1437,6 +1493,19 @@ test('uploads and automatic acceptance skip files that no check can cover, and g
   for(const title of ['Build the login page','Add admin access control','Store employee salaries','صفحة تسجيل الدخول','كشف المرتبات'])
     assert.deepEqual(outcome('frontend-developer',title,['web/a.js']),[[],[['sensitive',true]]],title)
   assert.deepEqual(outcome('frontend-developer','قايمة مرتبة بشكل طبيعي',['web/a.js']),[['publish'],[]])
+  // The owner asked for a login after the task was written. The title still says Lunch list.
+  const later=(more,hub={})=>{
+    const state=row('frontend-developer','Lunch list',['web/a.js'])
+    Object.assign(state.items[0],{guarded:true,...more});Object.assign(state.hub,hub)
+    const {moves,asks}=assess(state)
+    return [moves.map(m=>m.action),asks.map(a=>[a.kind,!!a.publish])]
+  }
+  assert.deepEqual(later(),[[],[['sensitive',true]]])
+  assert.deepEqual(outcome('frontend-developer','Lunch list',['web/a.js']),[['publish'],[]])
+  assert.deepEqual(later({ci:'passed'}),[[],[['sensitive',false]]])
+  // The approval of the owner covers one version, and the build after it still ends with their decision.
+  assert.deepEqual(later({},{approved:{f:true}}),[['publish'],[]])
+  assert.deepEqual(later({},{approved:{older:true}}),[[],[['sensitive',true]]])
 })
 
 test('switching uploads off during an upload pushes nothing',async t=>{

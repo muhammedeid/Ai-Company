@@ -1239,3 +1239,170 @@ test('everyone in the workshop opens the source material of the owner, and it is
   await other.rest()
   assert.ok(other.calls.length>0&&other.calls.every(c=>!c.tools&&!c.input.includes('Four years')))
 })
+
+// Two parts that do not read each other, and a tester who reads both.
+const pair=[['backend-developer',[],'Orders service'],['frontend-developer',[],'Orders page'],['qa-engineer',['T001','T002'],'Check the orders']]
+const one=(state,id)=>state.items.find(e=>e.id===id)
+const whole=c=>c.input.includes('You are the first one who sees all of them together')
+const joined=async(t,answers,rows=pair)=>{
+  const f=await fixture(t,rows,{brief:'A page that lists orders'})
+  f.behavior.make=({cwd})=>/[\\/]T001-/.test(cwd)?{'api/orders.js':'// sends order_total v'+f.calls.length}:{'index.html':'<h1 id="title">orderTotal v'+f.calls.length+'</h1>'}
+  f.behavior.read=c=>whole(c)?answers.shift()??JSON.stringify({findings:[]}):c.role==='qa-engineer'?JSON.stringify({summary:'Checked '+f.calls.length,files:[{path:'docs/test.md',content:'# Test '+f.calls.length}],defects:[]}):'APPROVE\nGood'
+  return f
+}
+const planted=JSON.stringify({findings:[{task:'T002',with:'T001',text:'index.html reads orderTotal, but api/orders.js sends order_total. Read order_total.'}]})
+
+test('a conflict between two approved parts is found by one last review, corrected by the right maker and read once more',async t=>{
+  const {calls,start,rest,flow}=await joined(t,[planted])
+  await start()
+  const state=await rest(),log=state.mandate.log.map(e=>e.kind),looks=calls.filter(whole)
+  assert.equal(looks.length,2)
+  // The strongest model opens the files of every part, and changes nothing.
+  assert.deepEqual([looks[0].model,looks[0].tools,looks[0].role],['opus','Read,Glob,Grep','code-reviewer'])
+  assert.ok(['reference/T001/api/orders.js','reference/T002/index.html','reference/T003/docs/test.md'].every(f=>looks[0].seen.includes(f)))
+  // Only the page goes back, with the service beside it. The service is not touched.
+  const fix=calls.slice(calls.indexOf(looks[0])+1).find(c=>c.tools.includes('Write'))
+  assert.equal(fix.role,'frontend-developer')
+  assert.match(fix.input,/Read order_total\. \(T001\)/)
+  assert.ok(fix.seen.includes('reference/T001/api/orders.js'))
+  assert.deepEqual(['T001','T002','T003'].map(id=>one(state,id).revisions??0),[0,1,0])
+  assert.deepEqual(state.mandate.log.filter(e=>['mend','whole'].includes(e.kind)).map(e=>[e.kind,e.task,e.detail?.slice(0,1)]),[['whole',undefined,'1'],['mend','T002','1'],['whole',undefined,'0']])
+  // The owner is asked about finished work only after it was read together.
+  assert.ok(!log.slice(0,log.lastIndexOf('whole')).includes('ask'))
+  assert.ok(state.mandate.asks.length&&state.mandate.asks.every(a=>a.kind!=='parts'))
+  assert.ok(flow.board().tasks.every(x=>x.status!=='todo'))
+})
+
+test('what is still open after one correction comes to the owner, who sends it back or keeps it',async t=>{
+  const {start,rest,act,calls}=await joined(t,[planted,planted,planted,planted])
+  await start()
+  let state=await rest(),[ask]=state.mandate.asks
+  assert.deepEqual([state.mandate.asks.length,ask.task,ask.kind,ask.fixable],[1,'T002','parts',true])
+  assert.match(ask.defects[0],/^T002 \+ T001: index\.html reads orderTotal/)
+  assert.equal((await act({action:'mend',task:'T001',folder:ask.folder,set:ask.set})).statusCode,409)
+  // A screen that still shows an older list of points cannot answer this one.
+  for(const action of ['mend','leave'])assert.equal((await act({action,task:'T002',folder:ask.folder,set:'older'})).statusCode,409)
+  // An answer of the owner allows new corrections.
+  assert.equal((await act({action:'mend',task:'T002',folder:ask.folder,set:ask.set})).statusCode,200)
+  state=await rest();[ask]=state.mandate.asks
+  // The next look finds it again and sends it back once. Then the owner is asked again.
+  assert.deepEqual([calls.filter(whole).length,ask.kind,one(state,'T002').revisions],[4,'parts',2])
+  assert.equal((await act({action:'leave',task:'T002',folder:ask.folder,set:ask.set})).statusCode,200)
+  state=await rest()
+  assert.ok(state.mandate.asks.every(a=>a.kind!=='parts'))
+  assert.deepEqual([calls.filter(whole).length,state.mandate.last],[4,{unread:false,open:0,left:1}])
+})
+
+test('a last review without a usable answer never stops the project, and the owner reads that it is missing',async t=>{
+  const {start,rest,act,calls}=await joined(t,['Looks good to me','{"findings":[{"task":"T009","with":"idea","text":"A task that does not exist"}]}'])
+  await start()
+  let state=await rest()
+  assert.equal(calls.filter(whole).length,2)
+  assert.equal(state.mandate.log.filter(e=>e.kind==='skip'&&e.reason==='failed').length,1)
+  assert.equal(state.mandate.last.unread,true)
+  for(const ask of state.mandate.asks)await act({action:'accept',task:ask.task,folder:ask.folder})
+  state=await rest()
+  assert.deepEqual([state.mandate.state,calls.filter(whole).length],['finished',2])
+})
+
+test('a change that the owner asks for later is read together with the other parts again',async t=>{
+  const {start,rest,act,calls}=await joined(t,[])
+  await start()
+  let state=await rest()
+  assert.equal(calls.filter(whole).length,1)
+  await act({action:'revise',task:'T002',folder:one(state,'T002').folder,note:'Show the newest order first'})
+  state=await rest()
+  const looks=calls.filter(whole)
+  assert.equal(looks.length,2)
+  assert.match(looks[1].input,/Show the newest order first/)
+})
+
+test('a team at its limit asks for more requests, and accepted work ends without the last review',async t=>{
+  const {start,rest,act,calls}=await joined(t,[])
+  await start({requests:8})
+  let state=await rest()
+  assert.deepEqual([state.mandate.reason,state.mandate.used,calls.filter(whole).length],['requests',8,0])
+  // The team stands, so its finished work is in front of the owner. Accepting all of it costs nothing.
+  assert.deepEqual(state.mandate.asks.map(a=>a.task).sort(),['T001','T002'])
+  for(const ask of state.mandate.asks)await act({action:'accept',task:ask.task,folder:ask.folder})
+  state=await rest()
+  assert.deepEqual([state.mandate.state,state.mandate.used,state.mandate.last?.unread,state.mandate.log.find(e=>e.kind==='skip')?.reason],['finished',8,true,'requests'])
+})
+
+test('a conflict that the remaining requests cannot correct comes to the owner and never locks finished work',async t=>{
+  const {start,rest,act,calls}=await joined(t,[planted])
+  await start({requests:9})
+  let state=await rest()
+  const [ask]=state.mandate.asks
+  assert.deepEqual([calls.filter(whole).length,ask.kind,one(state,'T002').revisions??0,one(state,'T002').votes.every(v=>v.verdict==='approve')],[1,'parts',0,true])
+  assert.equal((await act({action:'leave',task:ask.task,folder:ask.folder,set:ask.set})).statusCode,200)
+  state=await rest()
+  for(const next of state.mandate.asks)assert.equal((await act({action:'accept',task:next.task,folder:next.folder})).statusCode,200)
+  state=await rest()
+  assert.deepEqual([state.mandate.state,state.mandate.used],['finished',9])
+})
+
+test('an earlier version that the owner brings back is read with the other parts again',async t=>{
+  const {start,rest,act,calls}=await joined(t,[])
+  await start()
+  let state=await rest()
+  const first=one(state,'T002').folder
+  await act({action:'revise',task:'T002',folder:first,note:'Show the newest order first'})
+  state=await rest()
+  assert.equal(calls.filter(whole).length,2)
+  const answer=await act({action:'restore',task:'T002',folder:one(state,'T002').folder,version:first})
+  assert.equal(answer.statusCode,200,answer.body)
+  await rest()
+  assert.equal(calls.filter(whole).length,3)
+})
+
+test('a correction starts by itself only when its reviews and the reports built on it can be paid too',async()=>{
+  const {mendCost}=await import('../apps/api/src/last-review.mjs')
+  const tasks=[{id:'T001',after:[]},{id:'T002',after:[]},{id:'T003',after:['T002']},{id:'T004',after:['T003']}]
+  const items=new Map([['T001',{required:['code-reviewer']}],['T002',{required:['code-reviewer','ui-ux-designer']}],['T003',{required:['code-reviewer']}]])
+  // The page 1 + 2, its report 1 + 1, the next look 1. Work that is not made yet costs nothing extra.
+  assert.equal(mendCost(['T002'],tasks,items),6)
+  assert.equal(mendCost(['T001','T002'],tasks,items),8)
+})
+
+test('stopping during the last review twice is not a failed review',async t=>{
+  const {start,rest,act,get,calls,behavior}=await joined(t,[])
+  const read=behavior.read
+  let stops=0
+  behavior.read=async c=>{
+    if(whole(c)&&stops<2){stops++;await act({action:'stop'})}
+    return read(c)
+  }
+  await start()
+  let state=await rest()
+  for(let i=0;i<2;i++){
+    assert.equal((await act({action:'resume',scope:(await get()).mandate.offer.scope})).statusCode,200)
+    state=await rest()
+  }
+  assert.deepEqual([stops,state.mandate.last.unread,state.mandate.log.filter(e=>e.kind==='skip').length],[2,false,0])
+})
+
+test('requests that the owner adds after one acceptance pay for the last review after all',async t=>{
+  const {start,rest,act,calls}=await joined(t,[])
+  await start({requests:8})
+  let state=await rest()
+  const [first]=state.mandate.asks
+  await act({action:'accept',task:first.task,folder:first.folder})
+  state=await rest()
+  assert.deepEqual([state.mandate.last.unread,calls.filter(whole).length],[true,0])
+  await act({action:'extend',requests:2})
+  state=await rest()
+  assert.deepEqual([state.mandate.last.unread,calls.filter(whole).length],[false,1])
+})
+
+test('parts that were read together, and a team without a workshop, need no last review',async t=>{
+  const {start,rest,calls}=await fixture(t,site)
+  await start()
+  await rest()
+  assert.equal(calls.filter(whole).length,0)
+  const {separate}=await import('../apps/api/src/last-review.mjs')
+  const items=new Map(['T001','T002','T003','T004'].map(id=>[id,{}])),make=(...rows)=>rows.map(([owner,...after],i)=>({id:'T00'+(i+1),owner,after}))
+  assert.equal(separate(make(['frontend-developer'],['technical-writer','T001'],['qa-engineer','T001']),items),false)
+  assert.equal(separate(make(['business-analyst'],['backend-developer','T001'],['frontend-developer','T001']),items),true)
+  assert.equal(separate(make(['ui-ux-designer'],['backend-developer','T001'],['technical-writer','T002'],['qa-engineer','T002']),items),false)
+})

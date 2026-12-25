@@ -3,8 +3,9 @@
 The general gate is opt-in for non-SQL deliveries. It reads GitHub when the
 coordinator runs ci-sync. It does not publish, poll, start an external job,
 purchase model calls or accept a task. Under an active [project mandate](AUTOPILOT.md)
-the orchestrator also reads the result of a tracked build and may accept that
-exact revision after a pass. With GitHub connected in Settings, the mandate also
+the orchestrator also reads the result of a tracked build. It accepts that exact
+revision by itself only when the build ran with the check that the Office uploaded.
+A pass of your own workflow is shown, and you decide. With GitHub connected in Settings, the mandate also
 uploads the delivery, its manifest and the standard check in scripts/delivery-gate,
 so the manual steps below are not needed. That upload can also hold acceptance checks
 in ci/acceptance.json. Their fingerprint is part of the manifest, so an earlier pass

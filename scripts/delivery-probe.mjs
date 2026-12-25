@@ -13,10 +13,10 @@ if(!isMainThread&&workerData?.kind==='office-delivery-probe'){
 }
 
 // Only the parent may commit evidence. Never send board text to the reader.
-export function readEvidence({manifest,slug,files}){
+export function readEvidence({manifest,slug,files,gated}){
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL(import.meta.url),{
-      workerData:{kind:'office-delivery-probe',input:{manifest,slug,files}},execArgv:[]
+      workerData:{kind:'office-delivery-probe',input:{manifest,slug,files,gated}},execArgv:[]
     })
     const timeout=setTimeout(()=>{reject(Error('CI timeout'));void worker.terminate()},90000)
     worker.once('message',result=>result?resolve(result):reject(Error('CI unavailable')))

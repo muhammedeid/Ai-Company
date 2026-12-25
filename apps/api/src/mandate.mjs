@@ -7,6 +7,8 @@ import {agyProvider} from './antigravity.mjs'
 import {localModels,localProviders} from './local-models.mjs'
 import {wanted,retesting,recorded,openDefects,corrections,checksKey} from './acceptance.mjs'
 import {githubSettings,modes} from './github.mjs'
+import {randomUUID} from 'node:crypto'
+import {grouped,mendCost,mark,returnable,separate} from './last-review.mjs'
 
 // One owner approval lets the orchestrator work on one project within fixed limits.
 // It never deploys, merges or adds a provider the owner did not pick. It uploads code only
@@ -97,6 +99,9 @@ export function reserved(task,brief){
   return guarded.test(subject(task))||risky(task,brief)?'sensitive':''
 }
 
+// A later request of the owner can turn ordinary work into sensitive work. Uploading, accepting and choosing a model all ask here.
+export const held=(task,brief,item)=>reserved(task,brief)||(item?.guarded?'sensitive':'')
+
 // Small work: one page made by one developer, then one tester. Nothing in it belongs to the owner's own decisions.
 // Checked again whenever it matters, so another task or a guarded word brings the full reviews back.
 export function small(tasks,brief){
@@ -136,7 +141,8 @@ export function underway(task,queue){
 // Pure decision step. `items` are status rows, so stale votes and changed files are already excluded.
 // `true` stands for a revision without checks.
 const terms=tests=>checksKey(tests)||true
-export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},workshop=false,short=false,held=false,retries}){
+// `last` is the review of the whole project. `idle` marks a team that does not run, so nothing waits for a review that nobody starts.
+export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},workshop=false,short=false,stopped=false,idle=false,last,spare=0,retries}){
   const byId=new Map(items.map(item=>[item.id,item]))
   const failures=new Map(recovery.map(row=>[row.id,row]))
   const usable=new Set(),moves=[],asks=[],ready=[]
@@ -149,7 +155,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
   const checkable=item=>project&&item.files.every(name=>supported.test(name))
   // An upload approval covers one revision with exactly the checks that go with it.
   const testsOf=t=>wanted(t,tasks,byId,known)
-  const allowed=(t,item)=>refused[item.folder]||mode==='auto'&&!reserved(t,brief)||approved[item.folder]===terms(testsOf(t))
+  const allowed=(t,item)=>refused[item.folder]||mode==='auto'&&!held(t,brief,item)||approved[item.folder]===terms(testsOf(t))
   const send=(t,{folder},ask,move)=>{
     if(!t.after.every(id=>done.has(id)))return
     const tests=testsOf(t)
@@ -232,12 +238,12 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     }
     // On the short path the report of the tester is this review. It starts from the page as it is, and a clean one leaves its approval here.
     // A report that needs a reviewer itself says nothing about the page until that one agrees.
-    const report=held&&missing.length||short&&missing.join()==='qa-engineer'?tasks.find(x=>x.owner==='qa-engineer'&&tested(x,tasks).includes(t.id)&&x.status!=='done'):undefined
+    const report=stopped&&missing.length||short&&missing.join()==='qa-engineer'?tasks.find(x=>x.owner==='qa-engineer'&&tested(x,tasks).includes(t.id)&&x.status!=='done'):undefined
     if(report){
       const written=byId.get(report.id),listed=!!written?.defects?.length&&!known[written.folder]
       const unread=written&&(written.votes.some(v=>v.verdict==='changes')||written.required.some(role=>!written.votes.some(v=>v.role===role)))
       // A mandate that stopped still shows the owner what its report found.
-      if(held?written?.sole&&!written.stale&&listed:!written||written.stale||unread||listed){usable.add(t.id);continue}
+      if(stopped?written?.sole&&!written.stale&&listed:!written||written.stale||unread||listed){usable.add(t.id);continue}
     }
     if(missing.length){move('review',{roles:missing});continue}
     if(item.sql&&item.sql.status!=='passed'){ask('sql');continue}
@@ -254,8 +260,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     const sources=tested(t,tasks)
     // Without an approved direction nobody has shown the owner how it looks. A passing build cannot answer that.
     const unseen=item.workshop&&coder(t)&&item.files.some(name=>/\.html?$/i.test(name))&&![...ancestors(t,tasks)].some(id=>taste(tasks.find(x=>x.id===id)))
-    const kind=(workshop&&item.workshop&&taste(t)?'design':'')||reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length&&!(short&&sources.length)?'evidence':
-      sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?unseen?'look':
+    const kind=(workshop&&item.workshop&&taste(t)?'design':'')||held(t,brief,item)||(!t.acceptance?.trim()?'criteria':!item.votes.length&&!(short&&sources.length)?'evidence':
+      sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'&&!item.ciLoose?unseen?'look':
         // Reviewers approved the last allowed version and still named a fault. It is shown, never dropped.
         item.votes.some(v=>v.defects)?'remarks':'':'code')
     const open=sources.length&&!known[item.folder]?item.defects??[]:[]
@@ -264,7 +270,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
       const current=x=>{
         const task=tasks.find(t=>t.id===x.task),source=byId.get(x.task)
         // Small work gets one correction. After that a second opinion is worth more than another round.
-        return task.status==='waiting'&&source&&task.reason==='Review '+source.folder&&(source.revisions??0)<(short||held?Math.min(1,retries):retries)
+        return task.status==='waiting'&&source&&task.reason==='Review '+source.folder&&(source.revisions??0)<(short||stopped?Math.min(1,retries):retries)
       }
       if(fixes&&fixes.every(current))move('return',{fixes})
       else ask('defects',undefined,{defects:open.map(d=>d.text),fixable:!!fixes&&fixes.every(x=>byId.has(x.task))})
@@ -275,6 +281,23 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     // Reviewed work that only lacks a build can feed the next task. Owner choices cannot.
     if(['','code','look','remarks'].includes(kind))usable.add(t.id)
     ready.push({t,kind,ask,move})
+  }
+  // Everything is made and reviewed. Before anyone accepts the rest, one reviewer reads all parts together.
+  const over=done.size===tasks.length
+  if(workshop&&!short&&!stopped&&!moves.length&&!asks.length&&ready.length+done.size===tasks.length&&separate(tasks,byId)){
+    const now=mark(tasks,byId),read=last?.mark===now,open=read?last.findings:[],anchor=tasks.at(-1).id
+    const key=action=>[action,open[0]?.task??anchor,now].join('|'),tried=action=>tries[key(action)]??0
+    const result=(moves,asks=[])=>({moves,asks,usable:[...usable].filter(id=>!done.has(id)),done:false})
+    if(open.length){
+      const ids=[...new Set(open.map(f=>f.task))]
+      const free=id=>returnable(id,tasks,byId,false)&&(byId.get(id).revisions??0)<retries
+      if(!idle&&!last.sent&&!tried('mend')&&spare>=mendCost(ids,tasks,byId)&&ids.every(free))return result([{action:'mend',task:open[0].task,key:key('mend')}])
+      const first=byId.get(open[0].task)
+      return result([],[{task:open[0].task,owner:tasks.find(t=>t.id===open[0].task).owner,kind:'parts',folder:first.folder,set:last.id,
+        defects:open.map(f=>f.task+(f.with==='idea'?'':' + '+f.with)+': '+f.text),fixable:ids.every(id=>returnable(id,tasks,byId,true))}])
+    }
+    // A review that failed twice must not hold finished work. The log and the end of the project say that it is missing.
+    if(!read&&!idle)return result([{action:tried('last')>=2?'skip':'last',task:anchor,key:key('last'),mark:now,over}])
   }
   // Finished code waits for the tests that cover it, unless those tests are stopped themselves.
   const before=new Map(tasks.map(t=>[t.id,ancestors(t,tasks)]))
@@ -290,17 +313,17 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     else if(t.after.every(id=>done.has(id)))move('accept')
   }
   ready.filter(row=>!waits(row)).forEach(settle)
-  const stopped=new Set(asks.filter(a=>a.kind!=='defects').map(a=>a.task))
+  const halted=new Set(asks.filter(a=>a.kind!=='defects').map(a=>a.task))
   for(const row of ready.filter(waits)){
     const tests=tasks.filter(x=>before.get(x.id).has(row.t.id)&&!usable.has(x.id)&&tested(x,tasks).length)
-    if(!tests.some(x=>![x.id,...before.get(x.id)].some(id=>stopped.has(id))))settle(row)
+    if(!tests.some(x=>![x.id,...before.get(x.id)].some(id=>halted.has(id))))settle(row)
   }
   const place=id=>tasks.findIndex(t=>t.id===id)
   asks.sort((a,b)=>place(a.task)-place(b.task))
   // A second upload would replace the commit that the current build is checking.
   if(moves.some(m=>m.action==='build'))for(let i=moves.length;i--;)if(moves[i].action==='publish')moves.splice(i,1)
   moves.sort((a,b)=>order.indexOf(a.action)-order.indexOf(b.action))
-  return {moves,asks,usable:[...usable].filter(id=>!done.has(id)),done:tasks.length>0&&done.size===tasks.length}
+  return {moves,asks,usable:[...usable].filter(id=>!done.has(id)),done:tasks.length>0&&over}
 }
 
 const forgetPolls=(data,folder)=>{data.polls=Object.fromEntries(Object.entries(data.polls??{}).filter(([key])=>key.split('|')[0]!==folder))}
@@ -313,7 +336,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   const note=(id,entry)=>save(id,data=>{(data.log??=[]).push({at:now(),...entry})})
   const project=id=>{
     const data=validate(board())
-    return {data,brief:data.projects.find(p=>p.id===id)?.brief??'',tasks:data.tasks.filter(t=>t.project===id)}
+    return {id,data,brief:data.projects.find(p=>p.id===id)?.brief??'',tasks:data.tasks.filter(t=>t.project===id)}
   }
   // The approved work: a different brief, repository or task list needs a new approval.
   function scopeOf(id,added){
@@ -341,7 +364,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   const strict=id=>live.has(id)&&running(load(id),id)
   const measure=(id,report,record)=>{
     const {data,tasks,brief}=project(id),way=short(data,id)
-    return assess({short:way,held:!way&&fits(data,id),tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,
+    return assess({short:way,stopped:!way&&fits(data,id),tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,
+      last:record.last,idle:!running(record,id),spare:record.limit-record.used,
       hub:{mode:githubSettings().mode==='off'?'off':record.github,published:record.published,refused:record.refused,approved:record.approved},workshop:record.workshop===true,retries:report.retryLimit})
   }
 
@@ -355,7 +379,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const {state,reason,limit,used,antigravity,local,opus,workshop=false,created,expires,log,github='off',repo=''}=record
     const open=running(record,id)
     const plan=measure(id,report,record)
-    return {offer,limit,used,antigravity,local,opus,workshop,created,expires,log:log.slice(-60),github:hub.mode==='off'?'off':github,repo,
+    return {offer,...(record.last?{last:{unread:!!record.last.unread,open:record.last.findings.length,left:record.last.left?.length??0}}:{}),limit,used,antigravity,local,opus,workshop,created,expires,log:log.slice(-60),github:hub.mode==='off'?'off':github,repo,
       uploads:linked?Object.fromEntries(Object.entries(record.published??{}).map(([folder,sha])=>[folder,linked+'/commit/'+sha])):{},
       state:state!=='active'?state:open?'active':'paused',
       // A restart never continues by itself. The owner presses continue.
@@ -397,6 +421,19 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     },hooks)
   }
 
+  // Sends every finding of the last review to the maker that has to change something.
+  // `fresh` is an answer of the owner. It allows new corrections, also one that the next look sends by itself.
+  function mend(id,fresh){
+    const {last}=load(id),groups=grouped(last.findings)
+    for(const {task,finding,...others} of groups){
+      const {folder}=host.record(id).items.find(e=>e.id===task)
+      if(board().tasks.find(t=>t.id===task).status==='done')reopen(id,task,folder)
+      object(id,task,folder,{role:'coordinator',provider:last.provider,finding,...(others.with.length?{with:others.with}:{})},fresh)
+    }
+    save(id,data=>{data.last.sent=!fresh})
+    return groups
+  }
+
   // Records why a delivery must change. The usual revision step then picks it up.
   // `wish` marks the owner's own words. Every later review and correction of the task gets them too.
   function object(id,task,folder,vote,fresh,wish=false){
@@ -418,7 +455,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     host.persist(id,record)
   }
 
-  function apply(id,{action,task,folder,note:text,checks='',version=''}){
+  function apply(id,{action,task,folder,note:text,checks='',version='',set=''}){
     const t=board().tasks.find(t=>t.id===task&&t.project===id)
     check(t,409)
     const touched=[task]
@@ -457,6 +494,17 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         if(tasks.find(x=>x.id===tester).status==='done')reopen(id,tester,report)
         object(id,tester,report,{role:'owner',provider:'owner',finding},true)
         touched.push(tester)
+      }
+    }else if(['mend','leave'].includes(action)){
+      const record=load(id),tasks=project(id).tasks,items=new Map(host.record(id).items.map(e=>[e.id,e])),{last}=record
+      check(last?.findings.length&&last.id===set&&last.mark===mark(tasks,items)&&last.findings[0].task===task&&items.get(task).folder===folder,409)
+      if(action==='leave')save(id,data=>{
+        data.last.left=[...data.last.left??[],...last.findings.map(f=>f.text)].slice(-12)
+        data.last.findings=[]
+      })
+      else{
+        check(last.findings.every(f=>returnable(f.task,tasks,items,true)),409)
+        touched.push(...mend(id,true).map(x=>x.task))
       }
     }else if(['fix','known'].includes(action)){
       const record=host.record(id),report=record.items.find(e=>e.id===task)
@@ -514,7 +562,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         // The owner may stop, switch uploads off or change the repository while an upload runs.
         const current=load(id),{tasks,brief}=project(id)
         check(running(current,id)&&scopeOf(id)===current.scope&&current.repo===repo&&current.github!=='off'&&
-          (current.approved?.[folder]===terms(tests)||current.github==='auto'&&!reserved(tasks.find(t=>t.id===task),brief)),409)
+          (current.approved?.[folder]===terms(tests)||current.github==='auto'&&!held(tasks.find(t=>t.id===task),brief,host.items(id).find(e=>e.id===task))),409)
       }
       result=await host.publish(id,task,folder,repo,allowed,
         ()=>save(id,data=>{data.scope=scopeOf(id)}),tests)
@@ -523,10 +571,10 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       result={refused:'github'}
     }
     const {refused,sha,slug,unlinked}=result
-    if(refused==='stopped'){
-      // Nothing was pushed. A later continue may try this step again.
+    if(['stopped','sent','lost'].includes(refused)){
+      // Nothing here is known to be on the branch. The same upload adds nothing twice, so a later continue may try this step again.
       save(id,data=>{for(const key of Object.keys(data.tries))if(key.startsWith('publish|'+task+'|'+folder+'|'))delete data.tries[key]})
-      note(id,{kind:'refused',task,reason:'stopped'})
+      note(id,{kind:'refused',task,reason:refused})
       return
     }
     // Without the link the build cannot be read. The same upload runs again and only adds the link.
@@ -541,11 +589,12 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
 
   // What one step needs from the worker. The providers are the ones that the owner allowed and that answer now.
   function request(record,work,plan,move,cap){
+    if(move.action==='last')return {task:move.task,opus:record.opus===true,known:record.known??{},left:record.last?.left??[]}
     const google=record.antigravity?agyProvider():''
     const antigravity=!!google&&!host.isPaused(google)
     // The owner's own model writes ordinary documents and tests. Other providers still review them.
     const target=work.tasks.find(t=>t.id===move.task)
-    const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
+    const helper=target&&!coder(target)&&!held(target,work.brief,host.items(work.id).find(e=>e.id===target.id))&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
     return ['revise','review'].includes(move.action)?
       {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),...(record.spoiled?.[move.key]?{repeat:true}:{}),google:antigravity?google:'',opus:record.opus===true}}:
       {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
@@ -620,11 +669,24 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         later(id)
         return
       }
+      if(move.action==='mend'){
+        count(move.key)
+        for(const {task,finding,...others} of mend(id,false))note(id,{kind:'mend',task,from:others.with,detail:finding})
+        later(id)
+        return
+      }
+      // An owner who accepts the work at an empty limit, instead of adding requests, does not pay for this one either.
+      if(move.action==='skip'||move.action==='last'&&(move.over||record.free)&&record.used>=record.limit){
+        save(id,data=>{data.last={...data.last,mark:move.mark,findings:[],unread:true,at:now()}})
+        note(id,{kind:'skip',reason:move.action==='skip'?'failed':'requests'})
+        later(id)
+        return
+      }
       if(move.action==='accept'){
         const item=report.items.find(e=>e.id===move.task)
         count(move.key)
         host.accept(id,move.task,item.folder,'Orchestrator',t=>
-          check(!reserved(t,project(id).brief)&&!(record.workshop&&item.workshop&&taste(t)),409))
+          check(!held(t,project(id).brief,item)&&!(record.workshop&&item.workshop&&taste(t)),409))
         note(id,{kind:'accept',task:move.task,by:item.votes.map(v=>({role:v.role,provider:v.provider})),...(item.ci?{detail:'build'}:{})})
         later(id)
         return
@@ -639,31 +701,36 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         if(lines.length>=width||left<=0)break
         const first=next===move,starts=['draft','retry'].includes(next.action)
         if(!first&&(starts&&starting>=width||!lines.every(line=>apart(line.task,next.task,work.tasks))))continue
-        const {queue,blocked}=host.plan(id,request(record,work,plan,next,Math.min(16,left)))
+        const {queue,blocked}=(next.action==='last'?host.last:host.plan)(id,request(record,work,plan,next,Math.min(16,left)))
         if(!queue.length){
           // A step that cannot join now gets its own turn later.
           if(!first)continue
-          count(next.key)
-          const reason=blocked.find(b=>b.id===next.task)?.reason??'changed'
-          if(['cooldown','provider'].includes(reason))return pause(id,'provider')
+          const reason=blocked.find(b=>b.id===next.task)?.reason??'changed',away=['cooldown','provider'].includes(reason)
+          if(next.action!=='last'||!away)count(next.key)
+          if(away)return pause(id,'provider')
           save(id,data=>{data.tries[next.key]=2})
           note(id,{kind:'blocked',task:next.task,reason})
           later(id)
           return
         }
-        count(next.key)
+        // A look at the whole project counts when it fails, so a stop or a restart is no failure.
+        if(next.action!=='last')count(next.key)
         if(starts)starting++
         left-=queue.length
         lines.push({task:next.task,move:next,queue})
       }
       for(const {move,queue} of lines){
         const first=queue[0],judges=queue.filter(q=>q.review&&!q.fix)
-        note(id,{kind:move.action,task:move.task,owner:first.owner,provider:first.provider,
+        note(id,{kind:move.action,...(move.action==='last'?{}:{task:move.task}),owner:first.owner,provider:first.provider,
           ...(first.policy||first.why?{reason:first.why??first.policy.why??first.policy.rule}:{}),...(move.from?{from:move.from}:{}),
           ...(first.approach?{detail:'approach'}:{}),
           ...(judges.length?{by:judges.map(q=>({role:q.owner,provider:q.provider}))}:{})})
       }
-      host.launch(id,lines.flatMap(line=>line.queue),{mandate:true,began:now(),lines:lines.map(line=>line.queue),steps:Object.fromEntries(lines.map(line=>[line.task,line.move.key])),left:()=>{const {limit,used}=load(id);return limit-used},spend(){
+      host.launch(id,lines.flatMap(line=>line.queue),{mandate:true,...(move.action==='last'?{look:move.key}:{}),began:now(),lines:lines.map(line=>line.queue),steps:Object.fromEntries(lines.map(line=>[line.task,line.move.key])),left:()=>{const {limit,used}=load(id);return limit-used},report(findings){
+        const {provider}=lines[0].queue[0]
+        save(id,data=>{data.last={id:randomUUID(),mark:move.mark,sent:!!data.last?.sent,findings,provider,at:now(),...(data.last?.left?{left:data.last.left}:{})}})
+        note(id,{kind:'whole',detail:String(findings.length)})
+      },spend(){
         // Every request checks the approval again. One run can hold several requests.
         save(id,data=>{
           if(!live.has(id)||data.state!=='active'||data.expires<=now()||data.used>=data.limit||scopeOf(id)!==data.scope)throw Error('stopped')
@@ -694,6 +761,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         const spoiled=(job.missed??[]).filter(m=>m.provider.startsWith('agy:')&&spoils.includes(m.reason)&&job.steps?.[m.id])
         save(id,data=>{
           data.streak=failed||state.issues.length?(data.streak??0)+1:0
+          if(job.look&&data.streak)data.tries[job.look]=(data.tries[job.look]??0)+1
           for(const {id:task,provider} of spoiled)(data.spoiled??={})[job.steps[task]]=provider
         })
         if(load(id).streak>=3)pause(id,'failures')
@@ -705,7 +773,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(id!=='company',409)
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
-      accept:['task','folder'],restore:['task','folder','version'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],known:['task','folder'],revise:['task','folder','note'],retry:['task']}[action]
+      accept:['task','folder'],restore:['task','folder','version'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],known:['task','folder'],mend:['task','folder','set'],leave:['task','folder','set'],revise:['task','folder','note'],retry:['task']}[action]
     const extra=(action==='start'?['local','github','repo','workshop']:[]).filter(k=>Object.hasOwn(body,k))
     check(keys&&Object.keys(body).sort().join()===['action',...keys,...extra].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
@@ -749,8 +817,16 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     if(action==='extend'){
       check(amount(body.requests))
       check(record.state!=='finished',409)
-      save(id,data=>{data.limit+=body.requests;data.log.push({at:now(),kind:'extend',detail:String(body.requests)})})
+      save(id,data=>{
+        data.limit+=body.requests
+        delete data.free
+        // There is room again for the review that was left out.
+        if(data.last?.unread)Object.assign(data.last,{mark:'',unread:false})
+        data.log.push({at:now(),kind:'extend',detail:String(body.requests)})
+      })
       if(record.reason==='requests'&&record.expires>now()&&record.scope===scopeOf(id))go(id)
+      // A team that waits for the owner may have work again.
+      else if(running(record,id))later(id)
       return
     }
     if(action==='resume'){
@@ -765,18 +841,22 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     if(action==='revise')check(typeof body.note==='string'&&body.note.trim()&&body.note.length<=500&&safe(body.note))
     if(action==='restore')check(typeof body.version==='string'&&body.version.length<300&&body.version!==body.folder)
     if(action==='publish')check(typeof body.checks==='string'&&/^([a-f0-9]{32})?$/.test(body.checks))
+    if(['mend','leave'].includes(action))check(typeof body.set==='string'&&body.set.length<40)
     const finished=record.state==='finished'
     check(!finished||action==='revise'&&record.expires>now(),409)
     // A change that still waits for the same task is kept, together with the new one.
     const waiting=action==='revise'&&record.answers?.find(a=>a.task===body.task&&a.action==='revise')
     const text=[waiting?.note,body.note?.trim()].filter(Boolean).join('\n')
     check(text.length<=bounds.wish)
-    const answer={action,task:body.task,folder:body.folder??'',note:text,...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{})}
+    const answer={action,task:body.task,folder:body.folder??'',note:text,...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{}),...(body.set?{set:body.set}:{})}
     if(host.using(id))save(id,data=>{data.answers=[...(data.answers??[]).filter(a=>a.task!==answer.task),answer]})
     else{
       apply(id,answer)
       // The requests are used up, but what follows an acceptance may be free. A step that costs one stops the team again.
-      if(record.state==='paused'&&record.reason==='requests'&&['known','accept'].includes(action)&&record.expires>now()&&record.scope===scopeOf(id))return go(id)
+      if(record.state==='paused'&&record.reason==='requests'&&['known','accept','leave'].includes(action)&&record.expires>now()&&record.scope===scopeOf(id)){
+        save(id,data=>{data.free=true})
+        return go(id)
+      }
     }
     if(finished)go(id)
     else later(id)

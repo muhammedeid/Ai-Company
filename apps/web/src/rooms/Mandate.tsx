@@ -9,13 +9,14 @@ import {whys} from '../RouteReason'
 import './mandate.css'
 
 type Vote={role:string;provider?:string;verdict:string;finding:string}
-export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;publish?:boolean;retest?:boolean;unrun?:boolean;tests?:Check[];checks?:string}
+export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;set?:string;publish?:boolean;retest?:boolean;unrun?:boolean;tests?:Check[];checks?:string}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;tests?:number;failed?:number;from?:string[];by?:{role:string;provider?:string}[]}
 export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;short?:boolean;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
+  last?:{unread:boolean;open:number;left:number}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[];turn?:boolean;closing?:boolean}
 type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
-type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;remark?:boolean;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
-  send:(body:object)=>Promise<string>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;step?:{round:number;act:string}}[]}
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciLoose?:boolean;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;remark?:boolean;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+  send:(body:object)=>Promise<string>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;last?:boolean;step?:{round:number;act:string}}[]}
 
 const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven','remarks']
 const coders=['frontend-developer','backend-developer','mobile-developer']
@@ -62,6 +63,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     criteria:[t('مهمة من غير معيار قبول','A task without acceptance criteria'),t('مفيش معيار يتقاس عليه، فالحكم ليك.','There is nothing to measure it against, so you decide.')],
     unlisted:[t('تقرير اختبار من غير قايمة عيوب','A test report without a defect list'),t('المنسق مش عارف فيه عيوب ولا لأ. اقراه قبل ما تعتمده.','The orchestrator cannot tell whether it found defects. Read it before you accept.')],
     defects:[t('الاختبار لقى عيوب لسه مفتوحة','Testing found defects that are still open'),t('المشروع مش هيخلص قبل ما تتصلح أو تقبلها زي ما هي.','The project cannot finish until they are fixed or you accept them as they are.')],
+    parts:[t('أجزاء المشروع مش متفقة مع بعض','Parts of the project do not agree'),t('كل جزء لوحده سليم، بس المراجعة الأخيرة قرت المشروع كله ولقت ده. قرر قبل ما تستلم.','Each part is fine alone, but the last review read the whole project and found this. Decide before you accept the work.')],
     unproven:[t('اختبارات القبول ما اتشغلتش على النسخة دي','The acceptance tests did not run on this revision'),t('البناء فتح الصفحة بس. جرّبها بنفسك أو اطلب تعديل.','The build only opened the page. Try it yourself or ask for a change.')],
     remarks:[t('المراجعين وافقوا وسابوا عيوب','Reviewers approved it and still named faults'),t('التصليحات المسموحة خلصت. اقرا سطور DEFECT تحت، واقبلها كده أو اطلب تعديل.','The allowed corrections are used. Read the DEFECT lines below, then accept it as it is or ask for a change.')],
     evidence:[t('مفيش مراجعة مسجلة','No recorded review'),t('اقرا الملفات قبل ما تعتمد.','Read the files before you accept.')],
@@ -72,6 +74,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     uncertain:[t('طلب اتبعت ونتيجته مش معروفة','A request was sent and its outcome is unknown'),t('ممكن يكون اتحسب من حصتك. لو تعيده هيتحسب طلب جديد.','It may have counted against your quota. Trying again uses another request.')],
     held:[t('المهمة متوقفة لسبب تاني','The task is on hold'),t('افتحها وشوف السبب.','Open it to see the reason.')]
   }
+  const outside:[string,string]=[t('البناء نجح، بس بفحص مش بتاع المكتب','The build passed, but not with the check of the Office'),t('المستودع ده بيشغّل فحص مكتوب بره المكتب أو قبل آخر تحديث، فالنجاح لوحده مش كفاية. جرّب النسخة أو شوف البناء على GitHub قبل ما تعتمدها.','This repository runs a check that was written outside the Office or before its last update, so a pass alone is not enough. Try the version or read the build on GitHub before you accept.')]
   // The same questions about a version that the Office has already used on this computer.
   const ran:Record<string,[string,string]>={
     code:[t('كود اتراجع واتجرّب على جهازك بس','Reviewed code that ran only on this computer'),t('مفيش بناء على GitHub للنسخة دي. افتحها واستخدمها قبل ما تعتمدها.','GitHub has not built this revision. Open it and use it before you accept.')],
@@ -98,6 +101,8 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     'repo-public':t('المستودع عام. الرفع بيتم لمستودع خاص بس.','The repository is public. Uploads go only to a private one.'),'repo-closed':t('المستودع متأرشف أو اسمه اتغير.','The repository is archived or was renamed.'),
     'repo-used':t('المستودع ده فيه شغل تاني، ومحدش لمسه. اختار اسم جديد.','This repository holds other work, so nothing was changed. Choose a new name.'),
     'remote-changed':t('في ملف اتعدّل على GitHub بعد آخر رفع. متمسحش. راجع التعديل الأول.','A file was edited on GitHub after the last upload. It was not overwritten. Check that edit first.'),
+    lost:t('GitHub ما ردش والتفويض وقف قبل ما نتأكد. ممكن النسخة تكون وصلت للمستودع. شوفه بنفسك، أو كمّل والمكتب هيتأكد من غير ما يكرر حاجة.','GitHub did not answer and the mandate stopped before the Office could check. The revision may be in the repository. Look there, or continue and the Office checks without adding anything twice.'),
+    sent:t('التفويض وقف في نص الرفع. الفرع على GitHub ما اتغيرش، بس ملفات من النسخة دي ممكن تكون وصلت للمستودع الخاص من غير ما تظهر في أي فرع.','The mandate stopped during the upload. The branch on GitHub did not change, but files of this revision may have reached the private repository without showing on any branch.'),
     stopped:t('التفويض وقف قبل الرفع، فمفيش حاجة اترفعت.','The mandate stopped before the upload, so nothing was sent.'),
     unsafe:t('الملفات فيها حاجة شكلها سر أو مفتاح.','The files contain something that looks like a secret or key.'),'reserved-path':t('الملفات بتستخدم مجلد خاص بفحص البناء.','The files use a folder that belongs to the build check.'),
     github:t('GitHub مردّش أو رفض العملية. اتأكد من الإنترنت وجرّب تاني.','GitHub did not answer or refused. Check the connection and try again.')}
@@ -133,10 +138,14 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       revise:t('رجّعها لـ ','Sent back to ')+who+(ai?' ('+ai+')':'')+' · '+(e.from??[]).map(name).join('، ')+(e.detail==='approach'?t(' · وطلب طريقة مختلفة',' · and asked for a different approach'):''),
       accept:t('اعتمدها بعد موافقة ','Accepted it after approval by ')+by+(e.detail==='build'?t(' وبناء ناجح',' and a passing build'):''),
       return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
+      last:t('مراجعة أخيرة للمشروع كله مع بعض: ','One last review of the whole project: ')+who+(ai?' ('+ai+')':''),
+      whole:e.detail==='0'?t('المراجعة الأخيرة: كل الأجزاء متفقة مع بعض','The last review found that all parts agree'):t('المراجعة الأخيرة لقت أجزاء مش متفقة: ','The last review found parts that do not agree: ')+(e.detail??''),
+      mend:t('المراجعة الأخيرة رجّعتها: ','The last review sent it back: ')+(e.detail??''),
+      skip:e.reason==='requests'?t('المراجعة الأخيرة ماتعملتش، لأن الطلبات خلصت والشغل كله معتمد','The last review was not done, because the requests are used up and all work is accepted'):t('المراجعة الأخيرة ماتعملتش، لأنها فشلت مرتين','The last review was not done, because it failed twice'),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
-      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='restore'?t('إنت رجعت لنسخة سابقة','You went back to an earlier version'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?e.reason==='remark'?t('إنت قبلت التقرير وعدّيت ملاحظة المراجع','You accepted the report over the remark of its reviewer'):t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
+      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='restore'?t('إنت رجعت لنسخة سابقة','You went back to an earlier version'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='mend'?t('إنت طلبت تصليح الأجزاء اللي مش متفقة','You asked for the parts that do not agree to be corrected'):e.action==='leave'?t('إنت قبلت الأجزاء زي ما هي','You accepted the parts as they are'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?e.reason==='remark'?t('إنت قبلت التقرير وعدّيت ملاحظة المراجع','You accepted the report over the remark of its reviewer'):t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
       dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.')+(e.detail?' “'+e.detail+'”':''),
-      published:(e.tests?t('رفع اختبارات القبول (','Uploaded the acceptance tests (')+e.tests+t(') على ',') to '):t('رفع النسخة على ','Uploaded this revision to '))+(e.detail??''),refused:t('الرفع ماتمش: ','Not uploaded: ')+(refused[e.reason??'']??e.reason),
+      published:(e.tests?t('رفع اختبارات القبول (','Uploaded the acceptance tests (')+e.tests+t(') على ',') to '):t('رفع النسخة على ','Uploaded this revision to '))+(e.detail??''),refused:(e.reason==='lost'?t('الرفع مش مؤكد: ','Upload not confirmed: '):t('الرفع ماتمش: ','Not uploaded: '))+(refused[e.reason??'']??e.reason),
       github:t('غيّرت إعداد الرفع: ','You changed the upload setting: ')+(uploads[e.detail??'off']??e.detail),
       build:t('بيتابع البناء على GitHub Actions','Watching the build on GitHub Actions'),
       built:e.reason==='passed'?e.tests?t('البناء نجح، واختبارات القبول عدّت: ','The build and its acceptance tests passed: ')+e.tests:t('البناء نجح','The build passed'):
@@ -170,7 +179,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
   const linked=!!hub.repo
   // Say plainly whether anything was built, so a review is never mistaken for a build.
   const build=(item:Item)=>coders.includes(tasks.find(x=>x.id===item.id)?.owner??'')&&<p className="mandate-build" data-testid={'build-'+item.id}><b>{t('بناء GitHub Actions:','GitHub Actions build:')}</b> {
-    item.ci==='passed'?item.ciRan?t('نجح للنسخة دي، ومعاه اختبارات القبول.','passed for this revision, with its acceptance tests.'):t('نجح للنسخة دي. الصفحة اتفتحت بس، من غير اختبارات قبول.','passed for this revision. It only opened the page, with no acceptance tests.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
+    item.ci==='passed'?item.ciLoose?t('نجح، بس بفحص مكتوب بره المكتب.','passed, with a check from outside the Office.'):item.ciRan?t('نجح للنسخة دي، ومعاه اختبارات القبول.','passed for this revision, with its acceptance tests.'):t('نجح للنسخة دي. الصفحة اتفتحت بس، من غير اختبارات قبول.','passed for this revision. It only opened the page, with no acceptance tests.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
     linked?t('متعملش. النسخة دي ما اترفعتش.','none. This revision was not published.'):t('متعملش. المشروع مش مربوط بمستودع GitHub.','none. This project is not linked to a GitHub repository.')}
     {!item.ciLink&&value.uploads?.[item.folder]&&<> <a href={value.uploads[item.folder]} target="_blank" rel="noopener noreferrer">{t('النسخة على GitHub','The revision on GitHub')} ↗</a></>}
     {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
@@ -255,9 +264,10 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     {value.turn&&value.phase==='working'&&<p data-testid="mandate-elsewhere">{elsewhere}</p>}
     <label className="mandate-meter">{t('الطلبات','Requests')} <bdi>{used} / {cap}</bdi><progress max={cap||1} value={used}/></label>
     {now.length>0&&state==='active'&&<ul className="mandate-now" aria-live="polite" data-testid="mandate-now">{now.map((row,i)=><li key={i}>
-      <b>{name(row.owner)}</b>{vendor(row.provider)&&<> · <bdi>{vendor(row.provider)}</bdi></>} · <bdi>{row.title}</bdi>
+      <b>{name(row.owner)}</b>{vendor(row.provider)&&<> · <bdi>{vendor(row.provider)}</bdi></>} · <bdi>{row.last?t('المشروع كله','The whole project'):row.title}</bdi>
       {row.step&&<small>{row.step.act==='look'?t('المكتب بيفتح الصفحة ويصوّرها.','The Office is opening the page and taking pictures.'):row.step.round===1?t('بيكتب الملفات في الورشة. ده بياخد دقايق.','Writing files in the workshop. This takes minutes.'):t('شاف النتيجة وبيحسّنها. جولة ','Saw the result and is improving it. Round ')+row.step.round+'.'}</small>}
     </li>)}</ul>}
+    {value.last&&state==='finished'&&<p data-testid="mandate-last">{value.last.unread?t('⚠️ محدش قرا المشروع كله مع بعض. كل جزء اتراجع لوحده بس. السبب في السجل.','⚠️ Nobody read the whole project together. Each part was only reviewed alone. The log says why.'):value.last.left?t('مراجع واحد قرا المشروع كله مع بعض، وإنت قبلت ملاحظاته زي ما هي: ','One reviewer read the whole project together, and you accepted these remarks as they are: ')+value.last.left:t('مراجع واحد قرا المشروع كله مع بعض، ومفيش أجزاء مش متفقة.','One reviewer read the whole project together and found no parts that disagree.')}</p>}
     {state==='paused'&&<div className="mandate-pause"><p>{value.closing&&value.reason==='owner'?t('إنت وقفته.','You stopped it.'):paused[value.reason??'']??value.reason}{value.closing&&<> {t('فيه شغل للمشروع ده لسه بيخلص، وبعده تقدر تكمّل.','Some work of this project is still ending. You can continue after it.')}</>}</p>
       {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={extra} data-testid="mandate-extra" onChange={e=>add(Number(e.target.value))}>{[1,2,3,4,6,10,20,30].map(n=><option key={n} value={n}>{n}</option>)}</select>
         <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests:extra})}>{t('زوّد الطلبات','Add requests')}</button></div>:
@@ -272,7 +282,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       <h4>{t('محتاج قرارك في','Your decision is needed on')} {asks.length}</h4>
       {asks.map(ask=>{
         const item=items.find(e=>e.id===ask.task)
-        const [head,reason]=(wasTried(item)?ran[ask.kind]:undefined)??why[ask.kind]??[ask.kind,'']
+        const [head,reason]=(ask.kind==='code'&&item?.ciLoose?outside:undefined)??(wasTried(item)?ran[ask.kind]:undefined)??why[ask.kind]??[ask.kind,'']
         const votes=item?.votes??[]
         const settled=decisions.includes(ask.kind)
         const again=['uncertain','stuck'].includes(ask.kind)&&(!ask.folder||ask.detail==='repeat')
@@ -291,6 +301,8 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
           <div className="mandate-row">
             {ask.kind==='defects'&&<>{ask.fixable&&<button className="primary" disabled={busy} data-testid={'ask-fix-'+ask.task} onClick={()=>send({action:'fix',task:ask.task,folder:ask.folder})}>{t('صلّحها','Fix them')}</button>}
               <button disabled={busy} data-testid={'ask-known-'+ask.task} onClick={()=>send({action:'known',task:ask.task,folder:ask.folder})}>{t('اقبلها زي ما هي','Accept as they are')}</button></>}
+            {ask.kind==='parts'&&<>{ask.fixable&&<button className="primary" disabled={busy} data-testid={'ask-mend-'+ask.task} onClick={()=>send({action:'mend',task:ask.task,folder:ask.folder,set:ask.set})}>{t('صلّحها','Fix them')}</button>}
+              <button disabled={busy} data-testid={'ask-leave-'+ask.task} onClick={()=>send({action:'leave',task:ask.task,folder:ask.folder,set:ask.set})}>{t('اقبلها زي ما هي','Accept as they are')}</button></>}
             {(ask.publish||ask.kind==='publish')&&<button className={ask.kind==='publish'?'primary':undefined} disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{ask.detail?t('جرّب الرفع تاني','Try the upload again'):t('ارفعها وابنيها','Upload and build it')}</button>}
             {ask.kind==='build'&&value.uploads?.[ask.folder]&&<button disabled={busy} data-testid={'ask-publish-'+ask.task} onClick={()=>send({action:'publish',task:ask.task,folder:ask.folder,checks:ask.checks??''})}>{t('شوف البناء تاني','Check the build again')}</button>}
             {ask.kind==='publish'&&!item?.ci&&<button disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها من غير بناء','Accept without a build')}</button>}

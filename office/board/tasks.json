@@ -1128,6 +1128,24 @@
       "after": [],
       "status": "done",
       "result": "phone.mjs wraps the pages for Android and iPhone with own icon, log off, no backup. 620 tests pass, a separate reviewer's points are all applied. Wrapped on Linux only. The native builds on GitHub and a real phone are not verified."
+    },
+    {
+      "id": "T083",
+      "project": "company",
+      "owner": "cto",
+      "title": "Review the whole project once before it is called finished",
+      "after": [],
+      "status": "done",
+      "result": "One reviewer reads all finished parts together before the owner is asked; a planted conflict went back to the right maker and was read again. 633/633 tests with stand-ins, separate review, cards viewed on desktop and phone. Not used in a live project."
+    },
+    {
+      "id": "T084",
+      "project": "company",
+      "owner": "security-engineer",
+      "title": "Close the three gaps in upload approval, build evidence and stop that an outside review found",
+      "after": [],
+      "status": "done",
+      "result": "Three gaps reproduced on 83dc846 and closed: later sensitive requests hold upload and acceptance, a build counts only with the uploaded check, and nothing is sent before the last question. 633/633 tests with a stand-in GitHub, separate review. No real upload."
     }
   ]
 }

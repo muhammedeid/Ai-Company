@@ -68,6 +68,22 @@ browser when they open its preview.
 - Revisions stay within the existing limit. A repeated failure changes the
   approach once, then goes to the owner.
 
+## One last review of the whole project
+
+Each task is reviewed alone, so two parts can both be good and still not fit. When everything is made and reviewed, and as a rule before the owner is
+asked about finished work, one reviewer opens the files of all tasks together. Opus does it when the owner allowed Opus. It looks only for
+places where the parts disagree with each other, with the agreed decisions or with the idea.
+
+- It runs only in a workshop, and only when two parts exist that did not read each other, one of them code. A single page, or a page and the
+  guide written from it, does not pay for it. It costs one request.
+- A conflict goes back to the one maker that has to change something, with the other part beside it. Accepted work goes back too, unless the
+  owner accepted it or something built on it. This happens once by itself, and only when enough requests are left for the
+  correction and its reviews. What is still open after it comes to the owner.
+- Every later change of a part is read together with the other parts again, whoever asked for it. That costs one request each time.
+- A review that fails twice, or work that the owner accepts at an empty limit, does not hold the project. The log and the end of the project
+  then say that nobody read the whole project together.
+- It reads files and runs nothing. A conflict that only running code shows is not found here.
+
 ## Stages
 
 1. **Decide and continue. Built.** Mandate, loop, decision log and one list of
@@ -224,12 +240,17 @@ can change both while it is valid. Nothing is uploaded before that.
 - It also looks for [mistakes, wrong types and unsafe packages](DELIVERY-CI.md#what-the-standard-check-looks-for).
 - The check fails when a delivered code file is not reached by any of these. A delivery with
   other code, such as SQL or shell scripts, is not uploaded automatically and waits for the owner.
-- The Office asks for the approval again right before it changes anything on GitHub. A stop
-  before that point pushes nothing. A commit that is already pushed stays there.
+- The Office asks for the approval again before every single write on GitHub, and the first one comes before any file is sent. A stop
+  before that point sends nothing. A stop after it leaves the branch as it was, and the log says that files may already be in the
+  private repository without showing on any branch. When the answer of GitHub was lost before the stop, it says that nobody knows yet. A commit that is already pushed stays there.
+- A build counts only when it ran with the exact check that the Office sent with that upload. When somebody changes the workflow or a
+  check in `ci/`, or adds a file beside it, a green run no longer proves the delivery, and the owner decides.
+  A build of a repository that somebody fills by hand, with its own check, is shown to the owner and never accepted by itself.
 - The build runs before the paid tests of the same code, because it uses no AI request.
 - Security, access, payment and private data work is uploaded only after the owner approves
   that exact revision, even in automatic mode. This is recognised by words in the task, such as
   login, roles, salaries or payments, so a vague title can be missed. Review the task list first.
+  The same words in a later request of the owner count too. The work then stays held through every later version.
   Words about running systems count too, unless the owner said with the plan that the product
   [only shows them](PLANNING.md#words-that-only-name-a-topic).
 - Builds in a private repository use the account's GitHub Actions minutes.

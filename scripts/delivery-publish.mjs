@@ -3,7 +3,7 @@ import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads'
 import {read,requireThat as check} from './common.mjs'
 import {board,reviseTasks} from './workflow.mjs'
 import {gh,github} from './project-ci.mjs'
-import {blob,snapshot} from './delivery-ci.mjs'
+import {baseline,blob,snapshot} from './delivery-ci.mjs'
 import {checksFile,checksKey} from '../apps/api/src/acceptance.mjs'
 import {readOutput} from '../apps/api/src/artifacts.mjs'
 import {guide,guides,pointers,written} from './project-guide.mjs'
@@ -13,7 +13,7 @@ import {guide,guides,pointers,written} from './project-guide.mjs'
 const marker='ci/delivery.json'
 const starter=['README.md','.gitignore','LICENSE']
 const mark='office-delivery'
-export const refusals=['account','repo-name','repo-missing','repo-public','repo-closed','repo-used','remote-changed','unsafe','reserved-path','stopped','github']
+export const refusals=['account','repo-name','repo-missing','repo-public','repo-closed','repo-used','remote-changed','unsafe','reserved-path','stopped','sent','github']
 export class Refusal extends Error{}
 const refuse=(ok,code)=>{if(!ok)throw new Refusal(code)}
 export const repoName=name=>typeof name==='string'&&/^[a-zA-Z0-9][\w.-]{0,99}$/.test(name)&&!/\.(git|wiki)$/i.test(name)
@@ -60,6 +60,7 @@ export function prepare(id,task,folder,name,account,safe){
 }
 
 // `confirm` asks the Office whether the approval still holds, right before each change on GitHub.
+// A stop after the first file was sent is not the same as a stop before it, so it has its own answer.
 export function upload({slug,account,linked,manifest,files},api=github,confirm=()=>true,pause=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms)){
   const base='repos/'+slug
   refuse(api('GET','user').login?.toLowerCase()===account.toLowerCase(),'account')
@@ -101,11 +102,14 @@ export function upload({slug,account,linked,manifest,files},api=github,confirm=(
   for(const [name,sha] of Object.entries(blobs))
     refuse(!at.has(name)||[sha,old.blobs?.[name]].includes(at.get(name))||name==='README.md'&&(fresh||untouched(at.get(name))),'remote-changed')
   const content={...files,[marker]:JSON.stringify({...manifest,gate:mark,files:Object.keys(files).filter(name=>!/^(ci|\.github)\//.test(name)&&!hosted.includes(name)&&!(name in notes)),blobs:{...old.blobs,...blobs}},null,2)+'\n'}
+  // This call already sends the files, although no branch shows them yet.
+  refuse(confirm(),'stopped')
   const tree=api('POST',base+'/git/trees',{base_tree:parent.tree.sha,tree:Object.entries(content).map(([path,text])=>({path,mode:'100644',type:'blob',content:text}))})
   const place={slug:repo.full_name,repo:'https://github.com/'+repo.full_name}
   if(tree.sha===parent.tree.sha)return {sha:head,...place}
+  refuse(confirm(),'sent')
   const {sha}=api('POST',base+'/git/commits',{tree:tree.sha,parents:[head],message:'Add reviewed delivery '+manifest.task})
-  refuse(confirm(),'stopped')
+  refuse(confirm(),'sent')
   api('PATCH',base+'/git/refs/heads/'+repo.default_branch,{sha,force:false})
   return {sha,...place}
 }
@@ -118,9 +122,12 @@ export function link(id,task,input,verify=()=>{}){
     check(manifest.digest===input.manifest.digest,'Delivery changed during upload')
     data.projects.find(p=>p.id===id).repo=input.repo
     if(t.ci?.repo!==input.slug)t.ci={repo:input.slug,status:'pending'}
-    // Other checks make a new commit, so the earlier result no longer describes this upload.
+    // The exact check that was sent with this upload. A run with any other one proves nothing.
+    const gate=baseline(input.files)
     const {upload='',repo,run,attempt,followup,failure,resolvedCode}=t.ci,checks=input.manifest.checks??''
-    if(upload!==checks)t.ci={repo,run,attempt,followup,resolvedCode:failure?.code??resolvedCode,status:'pending',...(checks?{upload:checks}:{})}
+    // Other acceptance checks or another gate make a new commit, so the earlier result no longer describes this upload.
+    // A result from before the gate was on record is read again, also when the commit is still the same one.
+    if(upload!==checks||JSON.stringify(t.ci.gate)!==JSON.stringify(gate))t.ci={repo,...(t.ci.gate?{run,attempt}:{}),followup,resolvedCode:failure?.code??resolvedCode,status:'pending',gate,...(checks?{upload:checks}:{})}
   },{before(){},after(){}})
 }
 

@@ -31,6 +31,7 @@ import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
 import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld,changedOnly,readRule} from './workshop-rules.mjs'
 import {jobCraft,withCraft} from './job-craft.mjs'
+import {lastFindings,lastPrompt} from './last-review.mjs'
 import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles,visible } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -114,7 +115,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   }})
   app.decorate('page',pages.serve)
   const mandates=registerMandates({check,tag,safe,...mandateOptions,host:{
-    status:id=>status(id),record:id=>load(id),items:id=>stored(id).items,persist,plan:(id,options)=>plan(id,options),launch:(...args)=>launch(...args),
+    status:id=>status(id),record:id=>load(id),items:id=>stored(id).items,persist,plan:(id,options)=>plan(id,options),last:(id,options)=>lastPlan(id,options),launch:(...args)=>launch(...args),
     accept:(...args)=>acceptDelivery(...args),settle:(...args)=>settleReport(...args),restore:(...args)=>restoreDelivery(...args),checkBuild:(...args)=>checkBuild(...args),publish:(...args)=>publishDelivery(...args),isPaused,
     busy:id=>active?.id===id,using:id=>active?.id===id||probing===id,occupied:()=>!!active||!!probing||occupied(),
     cancel(id){
@@ -266,12 +267,14 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         /^[a-f0-9]{40}$/.test(proof.sha)?'https://github.com/'+proof.repo+'/actions/runs/'+proof.run:undefined
       // The checks this exact revision was last uploaded with, and whether that build has finished.
       const ciUpload=ci&&tests?.length&&proof.upload===checksKey(tests)?proof.upload:undefined
+      // Nobody at the Office knows what a check from another hand looks at.
+      const ciLoose=ci==='passed'&&!proof.gate||undefined
       const ciRan=ciUpload&&proof.checks===ciUpload?ciUpload:undefined
       const ciFailed=ciRan&&ci==='failed'?proof.failure?.checks:undefined
       const ciCheck=!!ci&&!stale&&task.status==='waiting'&&repo==='https://github.com/'+proof.repo&&task.reason==='Review '+item.folder&&!gate(id,item,repo)
       const remark=task?.status==='waiting'&&task.reason==='Review '+item.folder&&!stale&&remarked(item,review)&&mandates.fits({tasks,projects},id,data.items)
       const versions=task?.status==='waiting'&&task.reason==='Review '+item.folder?choices(id,task,item,inputs,reviewScope,data.items):[]
-      return {...entry,...(versions.length?{versions:versions.map(({folder,files,at,pictures,provider,votes,ready})=>({folder,files:files.map(f=>f.path),at,pictures,provider,votes,ready}))}:{}),stale,...(remark?{remark}:{}),ci,ciCode,ciCheck,ciLink,ciUpload,ciRan,ciFailed,tests:ciUpload?tests:undefined,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],optional:who(true).filter(role=>!usual.includes(role)),votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
+      return {...entry,...(versions.length?{versions:versions.map(({folder,files,at,pictures,provider,votes,ready})=>({folder,files:files.map(f=>f.path),at,pictures,provider,votes,ready}))}:{}),stale,...(remark?{remark}:{}),ci,ciCode,ciCheck,ciLink,ciUpload,ciLoose,ciRan,ciFailed,tests:ciUpload?tests:undefined,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],optional:who(true).filter(role=>!usual.includes(role)),votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
     })}
     return {...report,mandate:mandates.view(id,report)}
   }
@@ -349,6 +352,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   const usable=(provider,info)=>info.providers.includes(provider)&&!isPaused(provider)
   // Why the files of these deliveries may not go to Google: their content is private, or they do not fit in one message.
   const barrier=(id,items,ids)=>{
+    // The owner's request can leave the list later. What it made private stays private.
+    if(items.some(e=>e.guarded&&ids.includes(e.id)))return 'private'
     try{
       const texts=items.filter(e=>ids.includes(e.id)).flatMap(e=>[e.summary,...e.files.map((f,i)=>worded({path:f.path,content:readOutput(id,e,i)}))]).filter(Boolean)
       return texts.some(marked)?'private':texts.reduce((n,text)=>n+text.length,0)<wideText*.75?'':'long'
@@ -419,6 +424,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       }
       // Later test tasks also need the code itself, not only the report before them.
       if(options.mandate)for(const source of tested(t,tasks))if(record.items.some(e=>e.id===source)&&!parents.some(p=>p?.id===source))parents.push(tasks.find(x=>x.id===source))
+      // A part that has to agree with another one is corrected with that one open beside it.
+      for(const other of new Set(votes.flatMap(v=>v.with??[])))if(!parents.some(p=>p?.id===other)&&tasks.some(x=>x.id===other&&(x.status==='done'||options.mandate?.open.includes(other))))parents.push(tasks.find(x=>x.id===other))
       const follow=(failed||stale||wanted||!!options.focus&&changes&&!pending.length)&&roles.includes(t.owner)
       if(follow)roles.push(...required)
       const reason=parents.some(p=>p?.status!=='done'&&!options.mandate?.open.includes(p?.id))?'dependencies':
@@ -467,6 +474,39 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     }
     const planned=planQueue(queue)
     return {queue:planned,blocked,revision:tag([id,options,planned,record.items,record.run,record.state,tasks])}
+  }
+
+  // One reviewer opens the files of all tasks together. Only a mandate with a workshop asks for this.
+  const joined=(id,items)=>tag([board().tasks.filter(t=>t.project===id),items.map(e=>[e.id,e.folder,e.files])])
+  function lastPlan(id,{task,opus,known,left}){
+    const {info,staff}=context(task),{items}=load(id),row={id:task,owner:'code-reviewer',tier:'sensitive'}
+    const provider=opus&&usable('opus',info)?'opus':'sonnet'
+    const reason=!staff.get(row.owner)?.active?'inactive':!info.providers.includes(provider)?'provider':isPaused(provider)?'cooldown':''
+    if(reason)return {queue:[],blocked:[{...row,reason,provider}]}
+    const settled=[...items.filter(e=>known[e.folder]).flatMap(e=>(e.defects??[]).map(d=>d.text)),...left]
+    return {queue:planQueue([{...row,provider,last:true,workshop:'read',material:!!readMaterial(id),settled,title:'',after:[],payload:'',fingerprint:joined(id,items)}]),blocked:[]}
+  }
+  async function lastStep(job,row,slot){
+    const {id,state}=job,recheck=()=>{
+      ensure(!job.cancelled,'stopped')
+      const {archived,info}=context(row.id)
+      ensure(!archived&&info.providers.includes(row.provider)&&joined(id,state.items)===row.fingerprint,'changed')
+    }
+    recheck()
+    const {brief,decisions}=context(row.id),tasks=board().tasks.filter(t=>t.project===id)
+    const bench=openBench(id,row.id,sensitive,row.material?readMaterial(id):'')
+    try{
+      const parts=[...references(id,state,bench,tasks.map(t=>t.id)),...bench.note()]
+      const asked=state.items.flatMap(e=>(e.asked??[]).map(x=>({task:e.id,...x}))).sort((a,b)=>a.at-b.at).slice(-12).map(({task,text})=>({task,text}))
+      const prompt=withCraft(lastPrompt({tasks,brief,decisions,parts,settled:row.settled,wishes:wished(asked)}),row.owner,row.provider,room(row.provider),true)
+      ensure(prompt.length<=room(row.provider),'limit')
+      Object.assign(slot,{id:row.id,actor:row.owner})
+      const raw=await sitting(job,row,bench,recheck,slot)(prompt)
+      job.report(lastFindings(raw,tasks.filter(t=>state.items.some(e=>e.id===t.id)).map(t=>t.id),sensitive))
+    }catch(error){
+      if(job.cancelled||error.message!=='format')throw error
+      state.issues.push({id:row.id,reason:'format'})
+    }finally{slot.step=undefined;await slot.seat?.close();bench.close()}
   }
 
   const contents=(id,entry)=>entry.files.map((f,i)=>{
@@ -1012,7 +1052,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   function launch(id,queue,extra={}){
     const record=load(id)
     const state={state:'running',run:randomUUID(),calls:0,current:'',actor:'',error:'',issues:[],items:record.items,recovery:record.recovery??[],
-      queue:queue.map(({id,title,provider,owner,tier,execution,policy,workshop})=>({id,title,provider,owner,tier,execution,policy,workshop}))}
+      queue:queue.map(({id,title,provider,owner,tier,execution,policy,workshop,last})=>({id,title,provider,owner,tier,execution,policy,workshop,last}))}
     persist(id,state)
     const expected=new Map(board().tasks.filter(t=>t.project===id).map(t=>[t.id,tag(t)]))
     const asks=item=>item.provider==='saved'?0:1
@@ -1118,15 +1158,16 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const {prepare,link,uploadApart,Refusal}=await import('../../../scripts/delivery-publish.mjs')
       let input
       try{input=prepare(id,task,folder,name,account,safe)}catch(error){if(error instanceof Refusal)return {refused:error.message};throw error}
-      const confirm=()=>{try{verify();return githubSettings().mode!=='off'}catch{return false}}
+      const confirm=()=>{try{verify();const now=githubSettings();return now.mode!=='off'&&now.account===account}catch{return false}}
       const send=()=>(uploadDelivery??uploadApart)(input,confirm)
       let result=await send()
       // GitHub can miss one answer. The same upload runs once more: it never forces the branch and adds nothing twice.
       if(result.refused==='github'){
         await new Promise(resolve=>setTimeout(resolve,Math.min(mandateOptions?.interval??3000,3000)))
-        // Files are sent before the upload asks for itself, so a stop during the pause has to count here.
-        if(!confirm())return {refused:'stopped'}
+        // Only the answer of the first try was lost, so even the branch may have changed.
+        if(!confirm())return {refused:'lost'}
         result=await send()
+        if(['stopped','sent'].includes(result.refused))result={refused:'lost'}
       }
       if(result.refused)return result
       // GitHub reports the exact spelling of the name. The build evidence check needs it.
@@ -1196,6 +1237,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
 
   async function step(job,item,slot){
     const {id,state}=job
+    if(item.last)return lastStep(job,item,slot)
     if(item.review){
       // The owner asked for a change of this version while the run was going on, so nobody spends a request on judging it.
       if(!item.fix&&job.mandate&&mandates.changing(id,item.id))return

@@ -126,7 +126,7 @@ export function reviewers(task,scope,entry){
 
 function usualReviewers(task,scope,entry){
   const all=allReviewers(task)
-  if(!scope||entry?.extraReview===true||task.ci||risky(task,scope.brief))return all
+  if(!scope||entry?.extraReview===true||entry?.guarded||task.ci||risky(task,scope.brief))return all
   if(['qa-engineer','code-reviewer'].includes(task.owner))return []
   if(developer(task)&&testedLater(task,scope.tasks))return ['code-reviewer']
   return all
@@ -210,7 +210,7 @@ export function reviewPrompt(row,task,entry,body,parents,votes,testing=false,che
   const proof=!checks?'':row.fix?' '+checks+'Return the complete list again, corrected for the current files.':
     ' Recorded browser checks: '+JSON.stringify(entry.checks??[])+'. The build runs exactly these on the page. Request changes when a criterion with a definite result has no check, unless the page gives no stable id for it and the report says so, or when an expected text contradicts the criteria.'
   const look=row.fix||!row.look?'':eye?row.look==='seen'?lookRule:noPictures:' The look of the page is judged by a colleague. Judge correctness, states, accessibility and code.'
-  const core=common+policy+scope+instructions+look+guard+marks+extra+grow+defects+proof+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,v.defects?4000:['tester','ci','owner'].includes(v.role)?2600:550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
+  const core=common+policy+scope+instructions+look+guard+marks+extra+grow+defects+proof+'\n'+JSON.stringify({task:task.id,title:task.title,acceptance:task.acceptance,findings:row.fix?votes.map(v=>({...v,finding:excerpt(v.finding,v.defects||v.with?4000:['tester','ci','owner'].includes(v.role)?2600:550)})):undefined})+'\nFiles:\n'+body+'\nPrerequisites:\n'
   const prompt=core+parents.join('\n')
   ensure(prompt.length<=(row.room??48000),'limit')
   return prompt

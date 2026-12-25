@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {path} from '../scripts/common.mjs'
 import {account,hosting,repoName,upload} from '../scripts/delivery-publish.mjs'
-import {blob,inspect} from '../scripts/delivery-ci.mjs'
+import {baseline,blob,inspect} from '../scripts/delivery-ci.mjs'
 import {diagnose} from '../scripts/ci-diagnostics.mjs'
 import {guide} from '../scripts/project-guide.mjs'
 
@@ -66,6 +66,35 @@ test('the uploaded commit satisfies the build evidence check',()=>{
   assert.throws(()=>inspect({manifest:delivery.manifest,slug:'me/lunch',files:[['web/index.html',blob('other')]]},5,get,()=>''),/mismatch/)
   // The checks are part of the evidence too: an emptied list on GitHub is not a pass.
   assert.throws(()=>inspect({manifest:delivery.manifest,slug:'me/lunch',files:[...files,['ci/acceptance.json',blob('[1]')]]},5,get,()=>''),/mismatch/)
+})
+
+test('a build that ran with another check than the uploaded one proves nothing',()=>{
+  const gated={'.github/workflows/delivery-check.yml':'jobs','ci/verify.mjs':'check','ci/steps.mjs':'steps','ci/acceptance.json':'[]','web/index.html':'<p>1</p>'}
+  const base='repos/me/lunch',delivery=input('T001',gated),files=[['web/index.html',blob('<p>1</p>')],...baseline(delivery.files)]
+  assert.deepEqual(baseline(delivery.files).map(([name])=>name),['.github/workflows/delivery-check.yml','ci/steps.mjs','ci/verify.mjs'])
+  const judge=hub=>{
+    const commit=hub.head(),run={id:5,run_attempt:1,repository:{full_name:'me/lunch'},head_repository:{full_name:'me/lunch'},head_branch:'main',head_sha:commit,event:'push',path:'.github/workflows/delivery-check.yml',status:'completed',conclusion:'success'}
+    return inspect({manifest:delivery.manifest,slug:'me/lunch',files,gated:true},5,url=>url.includes('/workflows/')?{total_count:1,workflow_runs:[run]}:url===base+'/actions/runs/5'?run:
+      url.includes('/attempts/')?{total_count:1,jobs:[{id:9,run_id:5,head_sha:commit,name:'verify-delivery',conclusion:'success',steps:[{name:'Verify delivery',conclusion:'success'}]}]}:hub.api('GET',url),()=>'').status
+  }
+  for(const name of ['.github/workflows/delivery-check.yml','ci/verify.mjs','ci/steps.mjs']){
+    const hub=github()
+    upload(delivery,hub.api)
+    assert.equal(judge(hub),'passed')
+    hub.edit(name,'exit 0')
+    assert.throws(()=>judge(hub),/mismatch/,name)
+  }
+  for(const name of ['ci/node_modules/typescript/index.js','ci/helper.mjs','node_modules','node_modules/x/index.js','web/node_modules/x/index.js']){
+    const hub=github()
+    upload(delivery,hub.api)
+    hub.edit(name,'exit 0')
+    assert.throws(()=>judge(hub),/Unknown file/,name)
+  }
+  // The owner may still change a file that has nothing to do with this delivery or its check.
+  const hub=github()
+  upload(delivery,hub.api)
+  hub.edit('notes.md','Mine')
+  assert.equal(judge(hub),'passed')
 })
 
 test('uploads refuse public, foreign, missing or edited repositories without writing',()=>{
@@ -165,7 +194,15 @@ test('an upload asks again right before each change and keeps the owner\'s own R
   assert.equal(hub.calls.some(c=>!c.startsWith('GET')),false)
   hub=github()
   assert.throws(()=>upload(input(),hub.api,()=>false),{message:'stopped'})
-  assert.equal(hub.calls.some(c=>c.startsWith('PATCH')),false)
+  // Sending a tree sends the files, so nothing at all may be written.
+  assert.equal(hub.calls.some(c=>!c.startsWith('GET')),false)
+  // A stop between two steps leaves the branch alone, and is not reported as if nothing was sent.
+  for(const [yes,sent] of [[1,['POST repos/me/lunch/git/trees']],[2,['POST repos/me/lunch/git/trees','POST repos/me/lunch/git/commits']]]){
+    let left=yes
+    const part=github(),head=part.head()
+    assert.throws(()=>upload(input(),part.api,()=>left-->0),{message:'sent'})
+    assert.deepEqual([part.calls.filter(c=>!c.startsWith('GET')),part.head()],[sent,head])
+  }
   hub=github({files:{'README.md':'My notes'}})
   assert.throws(()=>upload(input('T001',{'README.md':'# Lunch'}),hub.api),{message:'remote-changed'})
   hub=github({exists:false})
