@@ -25,4 +25,4 @@ Never assign dependent work early or accept your own implementation.
 
 Return ordered task IDs, owners, checks and one escalation if needed. Mark missing evidence as "not verified".
 
-Use office/skills/slice-delivery/SKILL.md.
+Use office/skills/slice-delivery/SKILL.md and the CRAFT.md beside it.

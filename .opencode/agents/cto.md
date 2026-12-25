@@ -25,4 +25,4 @@ Do not choose paid infrastructure or override an approval.
 
 Return decision note with owner, expiry and unresolved assumptions. Mark missing evidence as "not verified".
 
-Use office/skills/decide-tradeoff/SKILL.md.
+Use office/skills/decide-tradeoff/SKILL.md and the CRAFT.md beside it.

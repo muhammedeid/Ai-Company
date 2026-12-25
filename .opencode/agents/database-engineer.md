@@ -25,4 +25,4 @@ Never apply a change to a shared database or access live data.
 
 Return migration proposal with rollback notes and validation counts. Mark missing evidence as "not verified".
 
-Use office/skills/plan-data-change/SKILL.md.
+Use office/skills/plan-data-change/SKILL.md and the CRAFT.md beside it.

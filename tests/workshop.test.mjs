@@ -190,6 +190,11 @@ test('the Office sends its own findings back, and a rejected look is corrected i
   // The first round hears about small points and may improve the page. A correction ends when it is solved.
   assert.match(calls[1].input,/has no a favicon[\s\S]*First judge the page as the person who asked for it[\s\S]*demanding art director/)
   assert.match(fix.input,/a small correction is not a redesign/)
+  // The maker works with the craft of its job, and the reviewer judges with the craft of its own.
+  assert.match(calls[0].input,/never adds scope[\s\S]*Write down the two or three jobs that the person comes to do/)
+  assert.match(fix.input,/Write down the two or three jobs that the person comes to do/)
+  const judges=calls.filter(c=>c.tools==='Read,Glob,Grep')
+  assert.ok(judges.length&&judges.every(c=>/Use it to find real faults faster/.test(c.input)))
   assert.doesNotMatch(fix.input,/First judge the page as the person/)
   assert.equal(calls.indexOf(fix)+1,calls.findIndex((c,i)=>i>calls.indexOf(fix)&&c.tools==='Read,Glob,Grep'))
 })

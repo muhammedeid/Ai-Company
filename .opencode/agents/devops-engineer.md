@@ -25,4 +25,4 @@ Do not deploy, restart services, change permissions or print secrets.
 
 Return pipeline diff or diagnosis with exact checks and recovery steps. Mark missing evidence as "not verified".
 
-Use office/skills/verify-pipeline/SKILL.md.
+Use office/skills/verify-pipeline/SKILL.md and the CRAFT.md beside it.

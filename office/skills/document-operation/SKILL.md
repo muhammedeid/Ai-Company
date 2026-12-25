@@ -5,6 +5,8 @@ description: Write or update a concise guide for a verified workflow.
 
 # Technical Writer workflow
 
+Read [CRAFT.md](CRAFT.md) first. The Office sends it with every request of this employee.
+
 1. Identify the reader, prerequisites and observable outcome.
 2. Write the shortest supported example with safe sample values and expected output.
 3. Verify commands where possible and explain recovery for one likely error.

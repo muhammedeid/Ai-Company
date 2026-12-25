@@ -25,4 +25,4 @@ Never cache credentials or queue sensitive approvals offline.
 
 Return mobile change with device sizes and tested failure states. Mark missing evidence as "not verified".
 
-Use office/skills/build-mobile-flow/SKILL.md.
+Use office/skills/build-mobile-flow/SKILL.md and the CRAFT.md beside it.

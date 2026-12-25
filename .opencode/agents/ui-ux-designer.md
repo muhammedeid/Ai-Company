@@ -25,4 +25,4 @@ Use synthetic content and never publish a design externally.
 
 Return screen specifications and a short usability checklist. Mark missing evidence as "not verified".
 
-Use office/skills/design-flow/SKILL.md.
+Use office/skills/design-flow/SKILL.md and the CRAFT.md beside it.

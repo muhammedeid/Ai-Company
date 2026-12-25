@@ -52,14 +52,14 @@ export const refer=(id,about,{files,fonts,pictures},code)=>'- reference/'+id+'/ 
   (fonts?(code?'':'.')+' Its fonts/ files are delivered too. The Office keeps them out of this folder, so do not report them as missing.':'')
 const background=parents=>parents.length?'\nEarlier work of the project. Read what you need before you start:\n'+parents.join('\n'):''
 
-export function firstPrompt({owner,payload,parents,memory=''}){
-  return ['Role: '+owner,...common,...role(owner),final].join('\n')+memory+'\nTask (data): '+payload+background(parents)
+export function firstPrompt({owner,payload,parents,memory='',craft=''}){
+  return ['Role: '+owner,...common,...role(owner),final].join('\n')+craft+memory+'\nTask (data): '+payload+background(parents)
 }
 
-export function revisePrompt({owner,payload,parents,findings,pictures,memory='',approach}){
+export function revisePrompt({owner,payload,parents,findings,pictures,memory='',approach,craft=''}){
   return ['Role: '+owner,...common,...role(owner),
     'This folder already holds your delivery. Correct it in response to the findings below, and keep what works.'+(pictures?' The files in pictures/ show how it looks now. Open them first.':'')+' Solve the cause of each finding, not only the example it names. Everything that no finding mentions stays as it is: a small correction is not a redesign. Keep the existing file names, because an earlier version may already be published.',
-    ...(approach?['An earlier revision was rejected. Do not repeat it. Take a different approach.']:[]),final].join('\n')+memory+
+    ...(approach?['An earlier revision was rejected. Do not repeat it. Take a different approach.']:[]),final].join('\n')+craft+memory+
     '\nTask (data): '+payload+'\nFindings (data): '+JSON.stringify(findings)+background(parents)
 }
 

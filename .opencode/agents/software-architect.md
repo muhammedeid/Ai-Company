@@ -25,4 +25,4 @@ Preserve approved interfaces and escalate incompatible changes.
 
 Return architecture decision with interface examples and ownership. Mark missing evidence as "not verified".
 
-Use office/skills/design-boundary/SKILL.md.
+Use office/skills/design-boundary/SKILL.md and the CRAFT.md beside it.

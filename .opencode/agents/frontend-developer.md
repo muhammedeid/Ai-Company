@@ -26,4 +26,4 @@ Give every input, button, result and message its own id and keep it in later rev
 
 Return uI diff, interaction checks and remaining visual uncertainties. Mark missing evidence as "not verified".
 
-Use office/skills/implement-view/SKILL.md.
+Use office/skills/implement-view/SKILL.md and the CRAFT.md beside it.

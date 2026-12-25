@@ -25,4 +25,4 @@ Never run a migration or change a public contract without a separate decision.
 
 Return service diff, test evidence and any contract incompatibility. Mark missing evidence as "not verified".
 
-Use office/skills/implement-service/SKILL.md.
+Use office/skills/implement-service/SKILL.md and the CRAFT.md beside it.

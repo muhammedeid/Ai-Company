@@ -25,4 +25,4 @@ Never invent client requirements or include real customer records.
 
 Return brief with acceptance examples and open decisions. Mark missing evidence as "not verified".
 
-Use office/skills/define-scope/SKILL.md.
+Use office/skills/define-scope/SKILL.md and the CRAFT.md beside it.

@@ -30,6 +30,7 @@ import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
 import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld,changedOnly,readRule} from './workshop-rules.mjs'
+import {jobCraft,withCraft} from './job-craft.mjs'
 import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles,visible } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -727,7 +728,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const own=contents(id,entry),parts=references(id,state,bench,row.after)
       bench.start(own)
       const pictures=bench.show(entry)
-      prompt=row.workshop==='write'?revisePrompt({owner:row.owner,parents:parts,pictures:pictures.length>0,memory:notes,approach:row.approach,
+      prompt=row.workshop==='write'?revisePrompt({owner:row.owner,parents:parts,pictures:pictures.length>0,memory:notes,approach:row.approach,craft:jobCraft(row.owner),
         payload:JSON.stringify({brief:ctx.brief,decisions:ctx.decisions,task:row.id,title:ctx.task.title,acceptance:ctx.acceptance}),
         findings:findings.map(v=>({from:v.role,finding:v.finding}))})+names+wishes:
         reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!/^fonts\//.test(name)),pictures),parts,findings,testing,checks)+known+decided+notes
@@ -735,6 +736,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       prompt=reviewPrompt({...row,grow,room:room(row.provider)},ctx.task,entry,body,refs,findings,testing,checks)+names+known+decided+notes
       ensure(prompt.length<=room(row.provider),'limit')
     }
+    if(row.workshop!=='write')prompt=withCraft(prompt,row.owner,row.provider,room(row.provider),!row.fix)
     ensure(safe(prompt),'unsafe')
     const roomEvent=(actor,kind,text,lead)=>{
       if(existsSync(path(ctx.file)))localFile(ctx.file)
@@ -1272,7 +1274,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(item.provider==='instinct'&&item.policy){
         ensure(!sensitiveContext([item.payload,...asked.map(x=>x.text),memoryPrompt(item.memory),JSON.stringify(parents)]),'unsafe')
       }
-      const prompt=(item.workshop==='write'?firstPrompt({owner:item.owner,payload:item.payload,parents,memory:memoryPrompt(item.memory)}):render())+places(id,state,ctx.task,item.provider)+wishes
+      const own=item.workshop==='write',asking=(own?firstPrompt({owner:item.owner,payload:item.payload,parents,memory:memoryPrompt(item.memory),craft:jobCraft(item.owner)}):render())+places(id,state,ctx.task,item.provider)+wishes
+      const prompt=own?asking:withCraft(asking,item.owner,item.provider,room(item.provider)-header.length)
       ensure((header+prompt).length<=room(item.provider),'limit')
       ensure(safe(header+prompt),'unsafe')
       current()

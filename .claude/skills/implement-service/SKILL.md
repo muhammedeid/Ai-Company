@@ -5,6 +5,8 @@ description: Implement a bounded service operation, API endpoint or business rul
 
 # Backend Developer workflow
 
+Read [CRAFT.md](CRAFT.md) first. The Office sends it with every request of this employee.
+
 1. Read the request contract and identify authorization and validation boundaries.
 2. Implement the smallest operation with predictable errors and no unrelated refactors.
 3. Test valid input, denied access, malformed requests and retry behavior.

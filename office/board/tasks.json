@@ -1101,6 +1101,15 @@
       "after": [],
       "status": "done",
       "result": "On the short path the look is a proposal, small harmless extras are allowed, guarded ones stay out, and improving starts from the use. 611 tests pass, a separate reviewer approved. Tested with stand-ins only, not with a live request."
+    },
+    {
+      "id": "T080",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Send each employee the craft rules of its own job, and write better ones",
+      "after": [],
+      "status": "done",
+      "result": "Before this only the role name reached the model. Now each of 14 employees gets the craft of its job with work, corrections and reviews. 613 tests pass, a separate reviewer approved. Tested with stand-ins only."
     }
   ]
 }

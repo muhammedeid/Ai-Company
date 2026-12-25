@@ -19,6 +19,10 @@ A text-only task gives one reply of about 3500 characters. Nobody sees the page,
 
 When a later round fails, the last good version is kept.
 
+Every employee also receives the craft of its job, up to 1600 characters from `office/skills/*/CRAFT.md`. The maker uses it to work
+better inside the task, and the reviewer to find real faults, never to ask for optional points. It stays out of a request that has no room
+left for it. The texts are written for this company. Public skill collections of Anthropic and Expo were read for ideas, and nothing was copied.
+
 ## The Office tries the page
 
 This happens before any review, on both screens. It uses no AI request and usually ends within a minute or two.

@@ -5,6 +5,8 @@ description: Choose a technical direction when cost, delivery risk or reliabilit
 
 # CTO workflow
 
+Read [CRAFT.md](CRAFT.md) first. The Office sends it with every request of this employee.
+
 1. Rank the two most important constraints and name their owners.
 2. Compare two options against those constraints and state the cost of reversal.
 3. Recommend one reversible step, a measurable exit condition and a fallback.

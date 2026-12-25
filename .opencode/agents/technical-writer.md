@@ -25,4 +25,4 @@ Never document an untested command as working or include credentials.
 
 Return english guide with verification status and troubleshooting. Mark missing evidence as "not verified".
 
-Use office/skills/document-operation/SKILL.md.
+Use office/skills/document-operation/SKILL.md and the CRAFT.md beside it.

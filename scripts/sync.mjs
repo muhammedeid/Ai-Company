@@ -11,6 +11,7 @@ entry(() => {
   for (const a of staff.values()) {
     output.set('.claude/agents/' + a.id + '.md', a.source)
     output.set('.claude/skills/' + a.skill + '/SKILL.md', a.guide)
+    if (a.lore) output.set('.claude/skills/' + a.skill + '/CRAFT.md', a.lore)
     // OpenCode inherits the owner's selected model. Never guess a provider ID.
     output.set('.opencode/agents/' + a.id + '.md', [
       '---', 'description: ' + JSON.stringify(a.description), 'mode: subagent',
@@ -18,7 +19,7 @@ entry(() => {
       '  external_directory: deny', '  webfetch: deny', '  task: deny',
       '  edit: ' + (a.tools.includes('Edit') ? 'ask' : 'deny'),
       '  bash: ' + (a.tools.includes('Bash') ? 'ask' : 'deny'), '---',
-      a.body.trim(), '', 'Use office/skills/' + a.skill + '/SKILL.md.', ''
+      a.body.trim(), '', 'Use office/skills/' + a.skill + '/SKILL.md' + (a.lore ? ' and the CRAFT.md beside it.' : '.'), ''
     ].join('\n'))
   }
   for (const folder of ['.claude/agents', '.opencode/agents']) {

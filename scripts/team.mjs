@@ -36,7 +36,11 @@ export function baseTeam() {
     const guide = read('office/skills/' + skill + '/SKILL.md')
     requireThat(header.includes('skills:\n  - ' + skill + '\n') && field(guide, 'name') === skill &&
       field(guide, 'description') && guide.includes('\n1. '), 'Invalid skill for ' + id)
-    return { id, role, manager, skill, route, model, tools, source, description, body, guide }
+    // The part of the skill that goes along with every request of this employee, so it has to stay short.
+    // A skill of the owner's own may have none.
+    const at = 'office/skills/' + skill + '/CRAFT.md', lore = existsSync(path(at)) ? read(at) : '', craft = lore.replace(/^# .*\n+/, '').trim()
+    requireThat(!lore || lore.startsWith('# ') && craft.startsWith('- ') && craft.length <= 1600, 'Invalid craft for ' + id)
+    return { id, role, manager, skill, route, model, tools, source, description, body, guide, lore, craft }
   })
   requireThat(all.length && new Set(all.map(a => a.skill)).size === all.length, 'Each agent needs a unique starter skill.')
   const byId = new Map(all.map(a => [a.id, a]))
@@ -65,7 +69,7 @@ export function profile(a) {
 
 export function team(saved = overrides(), base = baseTeam()) {
   requireThat(saved && typeof saved === 'object' && !Array.isArray(saved), 'Invalid profiles')
-  const guides = new Map([...base.values()].map(a => [a.skill, a.guide]))
+  const guides = new Map([...base.values()].map(a => [a.skill, a]))
   const routes = JSON.parse(read('office/routing.json'))
   const staff = new Map()
   for (const a of base.values()) {
@@ -87,7 +91,7 @@ export function team(saved = overrides(), base = baseTeam()) {
       new Set(p.permissions).size === p.permissions.length, 'Invalid profile')
     Object.assign(a, {
       role:line(p.name,'Name',80), persona:line(p.persona,'Persona',600), avatar:line(p.avatar,'Avatar',12),
-      manager:slug(p.manager), skill:p.skill, guide:guides.get(p.skill), route:p.route,
+      manager:slug(p.manager), skill:p.skill, guide:guides.get(p.skill).guide, craft:guides.get(p.skill).craft, route:p.route,
       modelId, tools:p.permissions, active:p.active
     })
   }

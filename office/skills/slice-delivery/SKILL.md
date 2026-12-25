@@ -5,6 +5,8 @@ description: Break an approved brief into small tasks, sequence dependencies and
 
 # Project Manager workflow
 
+Read [CRAFT.md](CRAFT.md) first. The Office sends it with every request of this employee.
+
 1. Identify a user-visible outcome and list the decisions that block it.
 2. Split work by file ownership. Give each task one specialist, dependencies and a verification command.
 3. Use the board CLI for claims and handoffs. Reserve an independent review before release.

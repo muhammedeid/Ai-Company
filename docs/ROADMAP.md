@@ -121,10 +121,11 @@ By the rule above, phase 5 is next. What the run also showed:
 | A fair second measurement: the same small idea and about the same number of requests for the Office and for one strong session. The first run compared 21 requests with 1 | Done on 2026-12-25. The owner picked the single session. The numbers are below this table |
 | The maker continues its own session in the next round, instead of reading everything again (T064). Built on 2026-12-25 and tested with stand-ins and with the installed program against a local stand-in server. Not measured with a live model | The second round is measurably shorter on the same work |
 | Two ideas from two providers and a third that judges, only where the look decides and the owner allows it | The chosen idea beats the single one in a blind choice |
+| Each employee receives the craft rules of its job with every task, correction and review (T080). Before 2026-12-26 only the name of the role reached the model. Tested with stand-ins only | Fewer corrections per task than before, on the next live project |
 | The orchestrator picks the path and says why. Built on 2026-12-25 for the short and the full path | The reason is on the plan before the owner approves it |
 | The one maker of small work judges the whole product: the plan proposes the look and lists small extras instead of forbidding them, and each improvement first asks what the user would miss (T079). Built on 2026-12-25 and tested with stand-ins only | The next small page is chosen blindly against one session, or the owner sees no difference |
 
-**Second measurement, 2026-12-25.** The idea was a page that explains cron lines. Both sides had at most 10 requests and the same model made both pages. The owner picked the single session without knowing which one it was, and gave no reason.
+**Second measurement, 2026-12-25.** The idea was a page that explains cron lines. Both sides had at most 10 requests and the same model made both pages. The owner picked the single session without knowing which one it was. The reason came the day after: both were close, but the single session was easier to use, its parts did not run into each other and it divided the screen well.
 
 | | The Office | One Opus session |
 | --- | --- | --- |
@@ -141,7 +142,7 @@ By the rule of phase 3, small interfaces go to one strong maker by default. The 
 - The plan fixed the look, a dark night console, before anyone saw a page. The single session decided its look while it worked, and offers a light and a dark one.
 - The Office asked its maker to improve the page as an art director. The single session was asked what is wrong, missing or weak for the person who uses it.
 
-These are differences that the files show. Which of them decided the choice is not known. T079 removes all three.
+The owner's reason points to the last one. T079 removes all three. The owner also said that the idea of the page was not clear to them, so the next measurement uses an idea from their own work.
 
 ### Phase 5. Larger projects
 
@@ -153,7 +154,7 @@ These are differences that the files show. Which of them decided the choice is n
 | Every project repository carries a short `AGENTS.md` with its rules and the commands that its build runs (T071). Built on 2026-12-25 and tried on three sample repositories on disk, not yet on a real upload. | Another tool or person builds the project with that file alone |
 | One last review of the whole project before it is called finished. Today each task is reviewed alone, so nobody checks that the parts agree. | A planted conflict between two accepted parts is found, and goes back to the right maker |
 | Interfaces with a build step, such as React with Vite, are tried in the workshop | Their pages are photographed and used like plain pages |
-| One service with a database, from the owner's field | It is built, tested and measured again with the rule of phase 3 |
+| One product from the owner's own work. The owner chose a phone app for the work items of an Azure DevOps Server, beginning with the Issue form for first line support. The server stays the only owner of the data, the custom fields and the permissions. It needs phone builds, which the Office does not have yet | A support user creates an Issue on a phone under their own account, it appears on the web at once, and a user without the right is refused by the server |
 | A release kit in every delivery: pipeline, preview, run guide, health check and way back | The owner, who knows this field best, accepts it without rewriting it |
 
 ### Phase 6. Everyday use

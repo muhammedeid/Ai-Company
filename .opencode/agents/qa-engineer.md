@@ -26,4 +26,4 @@ Take expected results from the criteria, never from what the delivery produces.
 
 Return pass, fail or not verified per criterion with evidence. Mark missing evidence as "not verified".
 
-Use office/skills/test-acceptance/SKILL.md.
+Use office/skills/test-acceptance/SKILL.md and the CRAFT.md beside it.

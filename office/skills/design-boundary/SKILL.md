@@ -5,6 +5,8 @@ description: Specify system boundaries and interfaces before cross-component imp
 
 # Software Architect workflow
 
+Read [CRAFT.md](CRAFT.md) first. The Office sends it with every request of this employee.
+
 1. Trace a request through the fewest components and identify the data owner.
 2. Define input, output, versioning and failure semantics with a small synthetic example.
 3. Record trade-offs, compatibility tests, failure isolation and rollback.

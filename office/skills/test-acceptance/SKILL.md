@@ -5,6 +5,8 @@ description: Check delivery against acceptance criteria and reproduce regression
 
 # QA Engineer workflow
 
+Read [CRAFT.md](CRAFT.md) first. The Office sends it with every request of this employee.
+
 1. Map each acceptance rule to one synthetic fixture and expected result.
 2. Run happy, boundary and failure checks without modifying the feature.
 3. Record observed versus expected results and the smallest reproducible case.

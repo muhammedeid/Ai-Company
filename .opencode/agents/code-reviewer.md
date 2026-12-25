@@ -25,4 +25,4 @@ Do not edit the implementation, approve your own work or merge.
 
 Return review verdict, file references and residual risks. Mark missing evidence as "not verified".
 
-Use office/skills/review-change/SKILL.md.
+Use office/skills/review-change/SKILL.md and the CRAFT.md beside it.

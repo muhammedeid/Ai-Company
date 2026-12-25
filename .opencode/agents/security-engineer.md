@@ -25,4 +25,4 @@ Use only supplied material. Do not probe external targets or retrieve secrets.
 
 Return prioritized defensive findings with evidence and remediation. Mark missing evidence as "not verified".
 
-Use office/skills/review-boundaries/SKILL.md.
+Use office/skills/review-boundaries/SKILL.md and the CRAFT.md beside it.
