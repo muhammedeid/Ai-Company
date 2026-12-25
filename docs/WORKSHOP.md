@@ -30,6 +30,7 @@ This happens before any review, on both screens. It uses no AI request and usual
 | Moves with the keyboard only | A control that the keyboard cannot reach, use or leave |
 | Switches movement off | Words that then never appear |
 | Opens the file without a server | Scripts and files that do not load |
+| Starts a game and stays in it for about ten seconds. On a computer it holds the Up arrow and turns to both sides. On a phone it only watches | An error or a stop during the play. The maker and the reviewers get three pictures of the play on each screen |
 | Runs the checks that the tester wrote for this page | Each check that fails, and what the page showed instead |
 
 - The maker gets the faults in the next round of the same task. A doubt is not reported, because a round is paid for.
@@ -38,6 +39,8 @@ This happens before any review, on both screens. It uses no AI request and usual
 - When the tester's checks arrive, the Office runs them at once. A failed check means that the page or the check is wrong, so the tester looks once more with the result. This second look is one request of the mandate, inside its limit. What still fails goes back to the developer before a review or an upload. The reviewer also reads every check that the tester changed or removed and that the page does not pass.
 - Movement is switched on for the pictures and the trial, even when this computer asks for less of it.
 - When a part of the trial breaks off, the reviewer and the card say that only a part of the page was tried. A line whose words look like a credential keeps its place and loses its words.
+
+A page counts as a game when it draws on a canvas, uses the arrow keys and its code speaks of a game or a score. The canvas must cover more than a third of the screen after the start. Nobody measures whether it is fun, fair or smooth: that needs the owner's hands.
 
 It does not judge the look or the wording. It does not drag, draw, choose files, follow a story over several pages or use another browser. It presses at most 60 controls on each screen, and the card says how many were left. The planted faults that it must find are in `tests/fixtures/visitor/faults.html`. A sound page beside it must stay without a report.
 

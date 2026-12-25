@@ -3,6 +3,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {findBrowser,openSite,screens} from './browser.mjs'
 import {tryPages} from './visitor.mjs'
+import {mayPlay,play} from './player.mjs'
 import {needsBuild,runChecks} from './checks.mjs'
 
 // Takes pictures of delivered pages, so that the author and the reviewers judge what a visitor sees.
@@ -75,7 +76,7 @@ const inspect=`(()=>{
 // `use` also lets a visitor try every control, in windows of its own beside the camera. What that finds comes back
 // as `faults`, with `tried` to say how far it went. `disk` is false for pages that need a server.
 // `checks` are the tester's. They run after the rest, and their results come back as `ran`.
-export async function photograph({files,pages,out,browser=findBrowser(),signal,use=false,disk=true,checks=[],limit=(use?150000:100000)+(checks.length?60000:0)}){
+export async function photograph({files,pages,out,browser=findBrowser(),signal,use=false,disk=true,checks=[],limit=(use?210000:100000)+(checks.length?60000:0)}){
   const site=await openSite({files,browser,signal,limit})
   const pictures=[],findings=[],polish=[],faults=[],open=pages.slice(0,3)
   const note=(list,most,page,view,text)=>{
@@ -141,7 +142,13 @@ export async function photograph({files,pages,out,browser=findBrowser(),signal,u
     const [seen,used]=await Promise.allSettled([look(),use?tryPages({site,files,pages:open,disk,fault:(...row)=>note(faults,14,...row),hint:(...row)=>note(polish,18,...row),keep:capture}):undefined])
     // A page that stops the camera may still have shown its visitor why.
     if(seen.status==='rejected'&&!faults.length)throw seen.reason
+    // The first page is played when it is a game. This is alone in the browser, so that the game runs at its own speed.
+    const game=[]
+    if(use&&mayPlay(files))for(const view of views){
+      const page=open[0],row=list=>text=>note(list,list===faults?16:18,page,view.name,text)
+      if(await play({site,page,view,fault:row(faults),hint:row(polish),keep:(tab,step,about)=>capture(tab,page,view.name,step,about)}).catch(()=>false))game.push(view.name)
+    }
     const ran=checks.length&&!needsBuild(files)?await runChecks(site,checks).catch(()=>undefined):undefined
-    return {pictures:pictures.sort((a,b)=>a.name<b.name?-1:1),findings,polish,...(use?{faults,tried:used.value??{cut:true}}:{}),...(ran?{ran}:{})}
+    return {pictures:pictures.sort((a,b)=>a.name<b.name?-1:1),findings,polish,...(use?{faults,tried:{...used.value??{cut:true},...(game.length?{game}:{})}}:{}),...(ran?{ran}:{})}
   }finally{await site.close()}
 }

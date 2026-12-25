@@ -19,7 +19,8 @@ const starts=[
   rule('typing ("[^"]*") in X',m=>'لما تكتب '+word(m[1])+' في '+call(m[2])),
   rule('pressing X',m=>'لما تضغط على '+call(m[1])),
   rule('using the keyboard on X',m=>'لما تستخدم '+call(m[1])+' بالكيبورد'),
-  rule('moving with the Tab key',()=>'وإنت بتتنقل بزرار Tab')
+  rule('moving with the Tab key',()=>'وإنت بتتنقل بزرار Tab'),
+  rule('playing for some seconds',()=>'بعد كام ثانية لعب')
 ]
 // What happens after one of those.
 const events=[
@@ -98,6 +99,7 @@ export function deeds({tried,proof=[]},t){
     done.push(used(desktop).replace(/^[a-z]/,c=>c.toUpperCase())+t(' على الكمبيوتر',' on a computer screen')+(!phone?'':same?t(' وعلى الموبايل',' and on a phone screen'):t('، و',', and ')+used(phone)+t(' على الموبايل',' on a phone screen')))
     if(keyboard)done.push(t('اتنقل بالكيبورد بين ','Moved with the keyboard through ')+amount(t,keyboard,stops,['stop','stops']))
     if(disk)done.push(t('فتحها كملف من غير سيرفر','Opened it as a file, without a server'))
+    if(tried.game?.length)done.push(t('شغّل اللعبة حوالي 10 ثواني وصوّرها','Started the game and photographed about 10 seconds of it'))
     const left=(desktop.left??0)+(phone?.left??0)
     if(left)unsure.push(amount(t,left,controls,['control','controls'])+t(' ما لحقش يجرّبهم',' it had no time for'))
     if(cut)unsure.push(t('جزء من التجربة ما كملش','a part of the trial that did not finish'))

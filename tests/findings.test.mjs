@@ -24,6 +24,8 @@ const lines={
   [`typing a very long word in ${field} and pressing ${load} makes the page 30px wider than the screen because of p#out`]:'لما تكتب كلمة طويلة جدًا في «Target» وتضغط على «Load all: now»: الصفحة بتبقى أعرض من الشاشة بـ30 بكسل',
   [`typing a very long word in ${field} makes the page 30px wider than the screen because of its content`]:'لما تكتب كلمة طويلة جدًا في «Target»: الصفحة بتبقى أعرض من الشاشة بـ30 بكسل',
   [`using the keyboard on ${load} freezes the page`]:'لما تستخدم «Load all: now» بالكيبورد: الصفحة بتقف وما بتردش',
+  'playing for some seconds: script error: x':'بعد كام ثانية لعب: خطأ برمجي: x',
+  'playing for some seconds freezes the page':'بعد كام ثانية لعب: الصفحة بتقف وما بتردش',
   'moving with the Tab key: script error: x':'وإنت بتتنقل بزرار Tab: خطأ برمجي: x',
   [`${load} cannot be pressed, because div.veil lies over it`]:'«Load all: now» مش بيتضغط، لأن حاجة تانية فوقه (div.veil)',
   [`${load} works with a mouse only. It is not a button or a link, so a keyboard cannot reach it`]:'«Load all: now» شغال بالماوس بس، والكيبورد ما بيوصلوش',
@@ -57,7 +59,7 @@ test('every line about a page has plain Arabic words, and its place comes last',
   }
   // A new kind of message needs its words here and in findings.mjs.
   const count=(file,pattern)=>readFileSync(path('apps/api/src/'+file),'utf8').match(pattern).length
-  assert.deepEqual([count('visitor.mjs',/\bonce\(/g),count('camera.mjs',/\breport\(/g),count('browser.mjs',/\bsay\(/g)],[13,4,6])
+  assert.deepEqual([count('visitor.mjs',/\bonce\(/g),count('camera.mjs',/\breport\(/g),count('browser.mjs',/\bsay\(/g),count('player.mjs',/\bfault\(/g)],[13,4,6,2])
 })
 
 test('unknown words are shown as they came, and lines without a page explain themselves',()=>{

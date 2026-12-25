@@ -1072,6 +1072,15 @@
       "after": [],
       "status": "done",
       "result": "Every form named in the request waits for the owner and every accident named in it is free, in Arabic and English, for a developer, a writer and a tester. 594 tests pass. The owner approved freeing the everyday sentences for code on 2026-12-25. Separate reviewers read it. Passports, registering and sign out are still free."
+    },
+    {
+      "id": "T077",
+      "project": "company",
+      "owner": "frontend-developer",
+      "title": "Play a delivered game for a few seconds and show its maker the play itself, and offer a small request limit for the short path",
+      "after": [],
+      "status": "done",
+      "result": "A canvas game is started, steered and photographed on both screens, and errors during the play reach its maker. The short path offers 5 requests. 597 tests pass on Linux. A rehearsal with stand-ins took 5 requests in total. A separate reviewer's 5 points are fixed. No live model has used it yet."
     }
   ]
 }

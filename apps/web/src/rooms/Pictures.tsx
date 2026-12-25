@@ -28,7 +28,8 @@ export function Pictures({list,load,name,t,like}:{list:Omit<Picture,'data'>[];lo
     const step=p.name.replace(/\.jpg$/,'').split('-').at(-1),by=p.by&&t('«','“')+apart(p.by)+t('»','”')
     return apart(p.page)+' · '+(step==='0a'?t('أول ما فتحت','just after loading'):step==='0b'?t('بعد نص ثانية','half a second later'):
       step==='u1'?t('بعد ملء الخانات','after filling the fields')+(by?t(' والضغط على ',' and pressing ')+by:''):
-      step==='u2'?by?t('بعد الضغط على ','after pressing ')+by:t('بعد استخدام الصفحة','after using the page'):t('مكان ','position ')+step)
+      step==='u2'?by?t('بعد الضغط على ','after pressing ')+by:t('بعد استخدام الصفحة','after using the page'):
+      /^p\d$/.test(step??'')?t('أثناء اللعب ','during the game ')+step!.slice(1):t('مكان ','position ')+step)
   }
   return <details className="pictures" data-testid="pictures" onToggle={e=>show(e.currentTarget.open)}>
     <summary>{t('صور الصفحة اللي الفريق راجعها','The page as the team saw it')} ({list.length})</summary>

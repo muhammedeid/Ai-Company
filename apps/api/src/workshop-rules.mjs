@@ -30,7 +30,8 @@ const craft=[
   '- Match the language and direction of the brief. Arabic pages use dir="rtl", logical CSS properties and a typeface that supports Arabic.',
   '- Before you finish, walk through the work of the real person once, from opening the page to closing it on a normal and on a bad day. Add the small things that they would miss, such as a record of what changed, a way back from a mistake or a list of what is finished. Leave out what the agreed decisions exclude.',
   '- Finish the small things: a title and description, a favicon that belongs to this work, link-preview tags on a public page, no text under 12 pixels, and no arrow or icon that breaks onto a line of its own.',
-  '- Keep the code clean: separate files for structure, style and behaviour, clear names, no dead code.'
+  '- Keep the code clean: separate files for structure, style and behaviour, clear names, no dead code.',
+  '- When the delivery is a game, the play is the product and the menu is only its door. It starts within two presses, works with the arrow keys and with large touch controls that can be held, and pauses when its tab is hidden. Movement follows elapsed time, never the number of frames. Give it weight and answers: acceleration, grip, a hit that is seen and heard, a fair first half minute and a difficulty that grows. Draw a world with depth and detail that belongs to the subject, not plain boxes. Show score, speed and state as text elements with ids beside the canvas, start sound only after a press, and let the player switch it off. The Office presses the start button, holds the Up arrow, turns to both sides and photographs the play, so judge those pictures before the menu.'
 ]
 const service=[
   'Code bar: the smallest clear structure that a senior engineer would accept. Validate input at the edge, answer with honest status codes and messages, handle failure and empty data, and never swallow an error.',
@@ -92,6 +93,7 @@ export const lookRule=' Open every picture with the Read tool first. Judge what 
 const screen=(name,{controls,fields,left})=>(controls||fields?'pressed '+controls+' controls and filled '+fields+' fields':'found no control to press and no field to fill')+' on '+name+(left?' ('+left+' controls were not reached)':'')
 // `source` names the page for a tester, who lists faults instead of asking for changes.
 export const usedRule=({tried,notes=[],source=''})=>!tried||tried.cut&&!tried.desktop?'':'\nThe Office used '+(source?'the page of '+source:'this version')+' in a closed browser before this '+(source?'test':'review')+': it '+screen('desktop',tried.desktop)+', '+screen('phone',tried.phone)+', reached '+tried.keyboard+' stops with the Tab key'+(tried.disk?' and opened the page from disk':'')+'. '+
+  (tried.game?.length?'It also started the game and photographed about ten seconds of it: '+tried.game.map(name=>name==='phone'?'on phone without any touch':'on desktop with the arrow keys').join(', ')+'. The pictures whose names hold p1, p2 and p3 show that. ':'')+
   (tried.cut?'A part of this broke off, so some of the page was never tried. Read the code of its controls with that in mind. ':'')+
   (notes.length?'These points are still open (data): '+JSON.stringify(notes)+'. Check each one in the files. '+(source?'List a real fault as a defect.':'Request changes for a real fault, and name it.')+' Leave out one that is intended.':
     tried.cut?'It met no fault in the part that it tried.':'No fault is left from that.')+' It cannot see a wrong result, a missing criterion or a weak look, so those are yours to find.'

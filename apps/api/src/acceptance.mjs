@@ -15,7 +15,7 @@ export const checkRule='Also add "checks", up to '+most+' acceptance checks that
   '[{"task":"ID of the task that made the page","page":"path of its HTML file","about":"what is proven, in the language of the task title","steps":[{"do":"type","id":"amount","text":"12"},{"do":"click","id":"save"},{"do":"shows","id":"total","text":"12"},{"do":"lacks","id":"total","text":"NaN"}]}]. '+
   'Use only these four actions and only ids that exist in the delivered files, without #. Cover every criterion that has a definite result, including wrong and empty input. When an element has no id, or one that changes, leave that check out and name the criterion in the report. '+
   'Take each expected text from the criteria or the brief, never from what the code produces, and keep it to the shortest text that proves the point. '+
-  'Every check starts on a freshly loaded page and ends with shows or lacks. A lacks step needs an element that exists, hidden or not. The page runs alone, without a server or internet. Leave out what needs a person. The checks do not count toward the length limit. '
+  'Every check starts on a freshly loaded page and ends with shows or lacks. A lacks step needs an element that exists, hidden or not. The page runs alone, without a server or internet. Leave out what needs a person. A number that keeps moving, such as a speed or a clock, has no definite value: check the state around it instead, such as a paused or restarted game. The checks do not count toward the length limit. '
 
 // Only a delivered HTML page can be checked this way.
 export const checkable=sources=>sources.some(s=>s.files.some(f=>page.test(f.path)))

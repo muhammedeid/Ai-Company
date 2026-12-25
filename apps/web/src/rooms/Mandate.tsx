@@ -47,7 +47,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
   const name=(id:string)=>id==='owner'?t('إنت','You'):id==='ci'?t('البناء','The build'):id==='tester'?t('الاختبار','Testing'):id==='inputs'?t('مهمة سابقة اتغيرت','An earlier task changed'):id==='coordinator'?t('المكتب','The Office'):data.employees.find(e=>e.id===id)?.role??id
   const {state,used=0,asks=[],log=[]}=value
   const cap=value.limit??0
-  const amounts=[10,20,30].map(n=><option key={n} value={n}>{n}</option>)
+  const amounts=[...(value.offer.short?[5]:[]),10,20,30].map(n=><option key={n} value={n}>{n}</option>)
   // The end of a project often needs only a few more.
   const [extra,add]=useState(4)
   const why:Record<string,[string,string]>={
