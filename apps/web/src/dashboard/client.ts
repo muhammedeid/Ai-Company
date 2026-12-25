@@ -150,6 +150,7 @@ export async function connect(code:string,onExpired?:()=>void):Promise<Client>{
      async start(body){return (await request<PlanSession>('/v1/planner/session',token,'POST',body)).data},
      async answer(ticket,answers){return (await request<PlanSession>('/v1/planner/session/answer',token,'POST',{ticket,answers})).data},
      async again(ticket){return (await request<PlanSession>('/v1/planner/session/again',token,'POST',{ticket})).data},
+     async path(ticket,full){return (await request<PlanSession>('/v1/planner/session/path',token,'POST',{ticket,full})).data},
      async topics(ticket,on){return (await request<PlanSession>('/v1/planner/session/topics',token,'POST',{ticket,on})).data},
      async drop(ticket){return (await request<PlanSession>('/v1/planner/session/drop',token,'POST',{ticket})).data}
    }

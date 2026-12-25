@@ -69,6 +69,12 @@ export function judge({author,strong,google='',shut=false,records={}}){
   return blind(records.google)?{provider:other,why:'record'}:{provider:google}
 }
 
+// The one report of small work comes from another model than the page: from Claude when it has one, else from Google.
+export function apartFrom({author,strong,google='',shut=false}){
+  const own=judge({author,strong}).provider
+  return own===author?judge({author,strong,google,shut}).provider:own
+}
+
 const recent=30*86400000
 const blank=()=>({tasks:0,first:0,returned:0,defects:0,minutes:[],reviews:0,caught:0,missed:0})
 const weak=row=>!!row&&row.tasks>=4&&row.first*2<row.tasks

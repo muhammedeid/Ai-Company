@@ -78,6 +78,7 @@ export async function tryChecks({files,checks,browser,signal}){
 const words={missing:()=>'the page has no element with this id at that moment',hidden:()=>'the element is hidden at that moment',off:()=>'the element is disabled or read-only at that moment',
   kind:t=>'nothing can be typed into a <'+t+'> element',options:t=>'its options are: '+t,stuck:()=>'the page stopped answering',withheld:()=>'what the page has there looks like a credential, so it is not repeated',error:t=>'the page reports a script error: '+t,text:t=>t?'it shows '+JSON.stringify(t):'it is empty'}
 export const failed=result=>!!result?.sees
+export const inWords=check=>check.page+' ('+check.about+'): '+describe(check)
 // One failed check in words, for the employee who corrects it. The last steps say the most.
 export function sentence(check,result){
   const steps=describe({steps:check.steps.slice(0,result.step)})

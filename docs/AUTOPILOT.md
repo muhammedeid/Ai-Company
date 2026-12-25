@@ -224,6 +224,34 @@ can change both while it is valid. Nothing is uploaded before that.
   [only shows them](PLANNING.md#words-that-only-name-a-topic).
 - Builds in a private repository use the account's GitHub Actions minutes.
 
+## The short path
+
+A single page used to cost up to 18 requests after the plan, and 10 of them were reviews. Small work, as
+[the plan](PLANNING.md#the-path-of-the-work) defines it, now takes about 3, and 2 more for a correction.
+
+1. One developer builds the page in the workshop, sees its pictures and improves it: two requests, or three when the
+   Office still finds a fault. The Office tries the page itself without a request.
+2. One tester, from another model than the page when one is allowed, reads every file, compares the page with the idea,
+   and writes the report, the defects and the browser checks. This report is the independent review. It is saved as the
+   approval of the exact version that it read, and nobody reviews the report again.
+3. A defect goes back to the developer once. If the next report still lists one, the owner decides.
+4. The owner sees the page, as always. It is not uploaded or offered for acceptance before a report about exactly this
+   version is clean, or the owner has accepted the defects that the report lists.
+
+- A changed page loses the approval and needs a new report. If an approval is lost, a review is asked for again.
+- A check that the tester changed or left out, and that the page does not pass, goes to a code reviewer first. Until that
+  one agrees, the report approves nothing.
+- The report and each new version of it come from another model than the page. Only when the owner allows one model, or
+  the other one cannot work now, does the maker's own model write it.
+- A page that was made without the workshop gets the usual reviewers, and so does a delivery with an extra review.
+- The owner's local model does not write this one report.
+- A later request of the owner about guarded work, such as a sign-in, brings the full reviews back.
+- When the mandate stops or ends, a page that is already approved can still be accepted, and defects that wait for the
+  owner's answer stay on the screen. Any other page gets the usual reviews until a new mandate starts.
+- The usual case is 3 requests after the plan. A third round, a tester's second look at a failed check, a changed check
+  and a correction each add one or two. The mandate form proposes a limit of 10, and nothing passes the limit.
+- These numbers are measured with stand-ins for the providers. A live project has not used this path yet.
+
 ## Acceptance checks
 
 When a project has an HTML page, the tester's report also holds up to 12 checks: type a value,
@@ -232,7 +260,7 @@ The Office runs them in Chrome or Edge on this computer as soon as the tester ha
 and again each time the page changes. With GitHub connected, the build runs them too, on every
 reviewed revision. A result from GitHub counts more than one from this computer.
 
-- The tester writes them from the acceptance criteria. An independent reviewer reads them
+- The tester writes them from the acceptance criteria. An independent reviewer reads them, except on [the short path](#the-short-path),
   before they run and asks for changes when a measurable criterion has no check.
 - They are data with four fixed actions and ids from the delivered page, not code. The Office
   drops a check that names an unknown page or id. `apps/api/src/acceptance.mjs` holds the rules.

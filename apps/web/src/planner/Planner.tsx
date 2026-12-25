@@ -132,11 +132,11 @@ export function Planner({client,t,busy,wait,saved,board,first,taken,template}:Pr
     return plan!.tasks.map((task,index)=>({...task,...fixes.find(row=>row.index===index)?.fix}))
   }
   // The decision can change who may do a task. A model that the owner picked by hand stays, and so do the other edits.
-  function decide(on:boolean){
+  function decide(call:'topics'|'path',on:boolean){
     const old=review
     if(!old?.session||!service)return
     void drive(async()=>{
-      const next=await service.topics(old.session!.ticket,on)
+      const next=await service[call](old.session!.ticket,on)
       const before=ready(old.session!,old.providers),after=ready(next,old.providers)
       follow(next)
       approve(false)

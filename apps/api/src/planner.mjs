@@ -13,7 +13,7 @@ import { materialLimit,saveMaterial } from './material.mjs'
 import { chooseExamples,examples as shelf,limits as shelfLimits } from './examples.mjs'
 import { createPlanning, planLimit } from './plan-session.mjs'
 import { closed, makerOf, planned, records, routeOf } from './staffing.mjs'
-import { flat, unmarked, ownerTasks, planTasks, planTopics, requests, unsaid } from './plan-rules.mjs'
+import { flat, unmarked, ownerTasks, planTasks, planTopics, requests, unsaid, wayOf } from './plan-rules.mjs'
 import { clean as usable,clean as acceptable } from './artifacts.mjs'
 
 const inputs = ['id','brief','lang','strategy','mode','ai','consent']
@@ -210,7 +210,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     if (phase !== 'ready') return base
     return { ...base,review:s.review,verdict:s.verdict,notes:s.notes,findings:s.findings,open:s.open,unsaid:unsaid(s),stack:s.plan.stack,look:s.plan.look,idea:s.kept ? s.idea : '',later:s.plan.later,
       ...(s.workshop ? { examples:s.examples.filter(e => shelf().some(x => x.id === e.id)),chosen:(s.chosen ?? []).filter(id => shelf().some(e => e.id === id)) } : {}),
-      topics:{ words:planTopics(s),on:s.topics.length > 0 },requests:requests(planTasks(s),brief,s.workshop),owner:ownerTasks(planTasks(s),brief,s.workshop),
+      topics:{ words:planTopics(s),on:s.topics.length > 0 },path:{ ...wayOf(s),possible:wayOf({ ...s,full:false },planTopics(s)).short },requests:requests(planTasks(s),brief,s.workshop,wayOf(s).short),owner:ownerTasks(planTasks(s),brief,s.workshop),
       plan:preview({ questions:[],tasks:substitute(s.plan.tasks,lang) },base.request,snapshot(validate(board()),base.request),!!s.material,s.topics) }
   }
   function held(body,...keys) {
@@ -262,6 +262,14 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
     planning.decide(s,req.body.on ? words : [])
     return view(s)
   })
+  // The owner may ask for every review of the full path. The Office alone decides whether the short one is possible.
+  app.post(place + '/path',req => {
+    const s = held(req.body,'full')
+    check(typeof req.body.full === 'boolean')
+    check(s.phase === 'ready' && wayOf({ ...s,full:false }).short,409)
+    planning.choose(s,req.body.full)
+    return view(s)
+  })
   // Also stops a running request from having any effect. Its reply is ignored.
   app.post(place + '/drop',req => { held(req.body); planning.drop(); return view() })
 
@@ -290,7 +298,7 @@ export function registerPlanner(app, { check, text, sensitive, transport, key:wr
       // The mandate follows the choice that the owner saw. A shared bot is never one of them.
       const topics = s?.topics.length ? { topics:s.topics } : {}
       return approvedRows.map(row => ({ ...row,...topics,...(s && input.strategy !== 'economy' ? { maker:makerOf(row) } : {}) }))
-    },s ? planning.decisions(s) : [])
+    },s ? planning.decisions(s) : [],s && wayOf(s).short ? 'short' : '')
     if (s) planning.drop()
     return reply.code(201).send(result)
   })

@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto'
-import {understandPrompt,planPrompt,reviewPrompt,improvePrompt,readUnderstanding,readPlan,readVerdict,inspect,burden,decisions} from './plan-rules.mjs'
+import {understandPrompt,planPrompt,reviewPrompt,improvePrompt,readUnderstanding,readPlan,readVerdict,inspect,burden,decisions,planTopics,wayOf} from './plan-rules.mjs'
 
 // One consent covers one idea: understand, ask the owner, plan, independent check, improve.
 // The session lives in memory only. Nothing reaches the board before the owner saves the plan.
@@ -32,7 +32,11 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
         if(s.phase==='repairing')throw error
         return settle(s,'repairing',{problem:error.message})
       }
-      settle(s,'checking',{problem:'',notes:inspect(s.plan,s.brief,s.lang,s.workshop)})
+      const notes=inspect(s.plan,s.brief,s.lang,s.workshop)
+      // Two tasks that pass the Office's own rules need no second opinion. The tester reads the idea later, and the owner can still ask for the check.
+      // Words that may only name a topic do not decide this, because the owner answers for them on the next screen.
+      if(!notes.length&&wayOf(s,planTopics(s)).short)return settle(s,'ready',{problem:'',notes,findings:[],verdict:'',open:[],review:'short',resume:'checking'})
+      settle(s,'checking',{problem:'',notes})
     },
     checking(s,raw){
       const {verdict,findings,idea}=parse(readVerdict,raw)
@@ -85,7 +89,7 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     busy:()=>working(current),
     begin(input,models){
       current={ticket:randomUUID(),...input,models,phase:'understanding',at:now(),used:0,summary:'',questions:[],answers:[],plan:null,
-        notes:[],findings:[],open:[],topics:[],review:'',verdict:'',left:[],problem:'',failure:'',resume:''}
+        notes:[],findings:[],open:[],topics:[],full:false,review:'',verdict:'',left:[],problem:'',failure:'',resume:''}
       void work(current)
       return current
     },
@@ -101,6 +105,7 @@ export function createPlanning({ask,staff,safe,now=Date.now}){
     },
     // The same reason for a new ticket: the other window did not see this decision.
     decide(s,topics){Object.assign(s,{ticket:randomUUID(),topics})},
+    choose(s,full){Object.assign(s,{ticket:randomUUID(),full})},
     drop(){current=undefined},
     decisions
   }

@@ -670,6 +670,284 @@ test('the camera sees the page as a visitor does and reports what is broken',{sk
   assert.match(text,/example\.com/)
 })
 
+const little=[['frontend-developer',[],'Shift page','opus'],['qa-engineer',['T001'],'Test the page','google']]
+const tidy=(defects=[])=>JSON.stringify({summary:'Report '+defects.length,files:[{path:'docs/test.md',content:'# Test '+Math.random()}],defects:defects.map(text=>({task:'T001',text})),checks:[]})
+async function shorter(t,rows=little,brief='Shift handover page',options={}){
+  const o=await fixture(t,rows,{brief,...options})
+  o.flow.reviseTasks(data=>{data.projects.find(p=>p.id==='studio').path='short'},{before(){},after(){}})
+  return o
+}
+
+test('small work needs three requests: two rounds of one maker and the report of one independent tester',async t=>{
+  const {calls,behavior,start,rest,act,until,flow,get}=await shorter(t)
+  behavior.read=()=>tidy()
+  assert.equal((await get()).mandate.offer.short,true)
+  await start()
+  const state=await rest()
+  assert.deepEqual(calls.map(c=>[c.role??'again',c.model]),[['frontend-developer','opus'],['again','opus'],['qa-engineer','sonnet']])
+  assert.match(calls[2].input,/only independent reviewer of this page/)
+  assert.ok(calls[2].seen.includes('reference/T001/pictures/1-desktop-1.jpg'))
+  // The clean report is the approval of the page, and nobody reviews the report again.
+  assert.deepEqual(state.items.map(i=>[i.required,i.votes.map(v=>[v.role,v.provider,v.verdict,v.finding])]),[[['qa-engineer'],[['qa-engineer','sonnet','approve','Report 0']]],[[],[]]])
+  assert.deepEqual([state.mandate.used,state.mandate.asks.map(a=>[a.task,a.kind])],[3,[['T001','code']]])
+  await act({action:'accept',task:'T001',folder:state.items[0].folder})
+  await until(s=>s.mandate.state==='finished')
+  assert.equal(calls.length,3)
+  assert.match(flow.board().tasks[1].result,/^Orchestrator accepted/)
+})
+
+test('a defect in small work goes back once, and what is left comes to the owner',async t=>{
+  const {calls,behavior,start,rest,act,until}=await shorter(t)
+  let left=['The total is wrong']
+  behavior.read=()=>tidy(left)
+  await start()
+  let state=await rest()
+  // One correction and one new report. The page never has an approval while a defect is open.
+  assert.deepEqual(calls.map(c=>c.role??'again'),['frontend-developer','again','qa-engineer','frontend-developer','qa-engineer'])
+  assert.match(calls[3].input,/The total is wrong/)
+  assert.deepEqual([state.mandate.used,state.mandate.asks.map(a=>[a.task,a.kind,a.fixable]),state.items[0].votes],[5,[['T002','defects',true]],[]])
+  await act({action:'known',task:'T002',folder:state.items[1].folder})
+  state=await until(s=>s.mandate.asks.some(a=>a.kind==='code'))
+  assert.match(state.items[0].votes[0].finding,/lists 1 defects, and the owner accepts them/)
+  await act({action:'accept',task:'T001',folder:state.items[0].folder})
+  await until(s=>s.mandate.state==='finished')
+  assert.equal(calls.length,5)
+})
+
+test('a corrected page is approved by the next report, and a change of the owner needs a new one',async t=>{
+  const {calls,behavior,start,rest,act}=await shorter(t)
+  let reports=0
+  behavior.read=()=>tidy(reports++?[]:['The total is wrong'])
+  await start()
+  let state=await rest()
+  assert.deepEqual([state.mandate.used,state.mandate.asks.map(a=>a.kind),state.items[0].votes.map(v=>v.verdict)],[5,['code'],['approve']])
+  calls.length=0
+  await act({action:'revise',task:'T001',folder:state.items[0].folder,note:'Make the title larger'})
+  state=await rest()
+  assert.deepEqual(calls.map(c=>c.role??'again'),['frontend-developer','qa-engineer'])
+  assert.deepEqual([state.mandate.asks.map(a=>a.kind),state.items[0].votes.map(v=>v.role)],[['code'],['qa-engineer']])
+})
+
+test('the one reviewer of small work is another model, and more work or guarded words bring every review back',async t=>{
+  const one=await shorter(t,[['frontend-developer',[],'Shift page','sonnet'],['qa-engineer',['T001'],'Test the page','sonnet']])
+  one.behavior.read=()=>tidy()
+  await one.start()
+  await one.rest()
+  assert.deepEqual(one.calls.map(c=>c.model),['sonnet','sonnet','opus'])
+  assert.equal((await one.get()).items[1].policy.why,'other')
+  for(const [rows,brief] of [[[...little,['technical-writer',['T001'],'Guide']]],[little,'Page for payments']]){
+    const o=await shorter(t,rows,brief)
+    o.behavior.read=({role})=>role==='qa-engineer'?tidy():'APPROVE\nLooks right'
+    assert.equal((await o.get()).mandate.offer.short,false)
+    await o.start()
+    const state=await o.rest()
+    assert.ok(['code-reviewer','ui-ux-designer'].every(role=>state.items[0].votes.some(v=>v.role===role)),JSON.stringify(state.items[0].votes))
+  }
+})
+
+test('a check that was bent to the page approves nothing until another employee has read it',async t=>{
+  const check=text=>({task:'T001',page:'index.html',about:'Adds two and two',steps:[{do:'shows',id:'sum',text}]})
+  // The page shows 2. The tester first expects 4, and then changes the check instead of naming the fault.
+  const trial=({checks})=>Object.fromEntries(checks.map(c=>[checkId(c),c.steps[0].text==='2'?{}:{step:1,sees:'text',text:'2'}]))
+  // The values that the tester expects, one for each answer. The last one stays.
+  for(const [good,values] of [[true,['4','2']],[false,['4','2']],[false,['4','2','4']]]){
+    const {calls,behavior,start,rest}=await shorter(t,little,undefined,{trial})
+    let answers=0
+    behavior.make=()=>({'index.html':'<h1 id="sum">2</h1><p>Version '+calls.length+'</p>'})
+    behavior.read=({role,input})=>role==='code-reviewer'?good?'APPROVE\nThe new value is right':'CHANGES\nThe criterion says 4':
+      input.includes('First line exactly')?'APPROVE\nLooks right':JSON.stringify({...JSON.parse(tidy()),checks:[check(values[Math.min(answers++,values.length-1)])]})
+    await start()
+    const state=await rest(),order=calls.map(c=>c.role??'again')
+    assert.deepEqual(order.slice(0,5),['frontend-developer','again','qa-engineer','qa-engineer','code-reviewer'])
+    if(good){
+      assert.deepEqual([order.length,state.items[0].votes.map(v=>v.role),state.mandate.asks.map(a=>a.kind)],[5,['qa-engineer'],['code']])
+      continue
+    }
+    // A refused report approves nothing. The tester corrects it, and the page waits all the time.
+    assert.equal(order[5],'qa-engineer')
+    assert.ok(!state.mandate.asks.some(a=>a.task==='T001'),JSON.stringify(state.mandate.asks))
+    assert.deepEqual(state.items[0].votes,[])
+    assert.ok(!state.mandate.log.some(e=>e.kind==='failed'),JSON.stringify(state.mandate.log))
+    // The right check is back, so the page is wrong. It gets its one correction, and then the owner decides.
+    if(values.length===3){
+      assert.deepEqual(order.slice(6),['qa-engineer','frontend-developer','again','qa-engineer','qa-engineer'])
+      assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T002','defects']])
+    }
+  }
+})
+
+test('the owner settles the defects of the version on the screen only, and can send the report back',async t=>{
+  const {calls,behavior,start,rest,act}=await shorter(t)
+  let left=['The total is wrong']
+  behavior.read=()=>tidy(left)
+  await start()
+  let state=await rest()
+  const [page,report]=state.items
+  calls.length=0
+  left=[]
+  await act({action:'revise',task:'T002',folder:report.folder,note:'The total is right, see the brief'})
+  state=await rest()
+  assert.deepEqual(calls.map(c=>c.role),['qa-engineer'])
+  assert.match(calls[0].input,/The total is right, see the brief/)
+  assert.deepEqual([state.items[0].folder,state.items[0].votes.map(v=>v.verdict),state.mandate.asks.map(a=>a.kind)],[page.folder,['approve'],['code']])
+})
+
+test('a report about another version of the page settles nothing',async t=>{
+  const {root,behavior,start,rest,act}=await shorter(t)
+  behavior.read=()=>tidy(['The total is wrong'])
+  await start()
+  const state=await rest(),file=join(root,'office/memory/private/worker-studio.json'),record=JSON.parse(readFileSync(file,'utf8'))
+  record.items[1].inputVersion='0'.repeat(64)
+  writeFileSync(file,JSON.stringify(record))
+  const answer=await act({action:'known',task:'T002',folder:state.items[1].folder})
+  assert.equal(answer.statusCode,409)
+  assert.deepEqual(JSON.parse(readFileSync(file,'utf8')).items[0].votes,[])
+})
+
+test('the maker of a small page never approves it while the owner allows another model',async t=>{
+  // Only Sonnet is there, also when a second provider was ticked and is not installed. Its own report has to do, and no second one is paid.
+  for(const antigravity of [false,true]){
+    const sole=await shorter(t)
+    sole.behavior.read=()=>tidy()
+    await sole.start({opus:false,antigravity})
+    const state=await sole.rest()
+    assert.deepEqual([sole.calls.map(c=>c.model),state.items[0].votes.map(v=>v.provider)],[['sonnet','sonnet','sonnet'],['sonnet']])
+  }
+  // The page came from another model than planned, so another one than its own corrects the report.
+  const o=await shorter(t),file=join(o.root,'office/memory/private/worker-studio.json')
+  let left=['The total is wrong']
+  o.behavior.read=({input})=>input.includes('First line exactly')?'APPROVE\nLooks right':tidy(left)
+  await o.start()
+  let state=await o.rest()
+  const record=JSON.parse(readFileSync(file,'utf8'))
+  assert.deepEqual([record.items[0].provider,record.items[1].provider],['opus','sonnet'])
+  record.items[0].provider='sonnet'
+  record.items[0].votes=[]
+  writeFileSync(file,JSON.stringify(record))
+  o.calls.length=0
+  left=[]
+  await o.act({action:'revise',task:'T002',folder:state.items[1].folder,note:'Look again'})
+  state=await o.rest()
+  assert.deepEqual([o.calls.map(c=>[c.role,c.model]),state.items[0].votes.map(v=>v.provider)],[[['qa-engineer','opus']],['opus']])
+  assert.equal(state.mandate.log.findLast(e=>e.kind==='revise').reason,'other')
+})
+
+test('without Opus the second provider writes and corrects the one report of a Sonnet page',async t=>{
+  const o=await shorter(t,[['frontend-developer',[],'Shift page','sonnet'],['qa-engineer',['T001'],'Test the page','sonnet']])
+  const exe=join(o.root,process.platform==='win32'?'agy.exe':'agy'),seen=[]
+  writeFileSync(exe,'mock')
+  Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
+  delete process.env.AI_COMPANY_AGY_HOLD
+  t.mock.method(child,'execFile',(file,args,opts,cb)=>({stdin:{on(){},end(input){
+    if(args[0]==='login')return cb(null,'')
+    seen.push(JSON.parse(input).message.content)
+    cb(null,[{event:'init',init:{permission_mode:'strict'}},{event:'step_update',step_update:{step_type:'agent_response'}},
+      {event:'result',result:{status:'SUCCESS',num_turns:1,response:tidy(seen.length<2?['The total is wrong']:[])}}].map(r=>JSON.stringify(r)).join('\n'))
+  }}}))
+  syncBuiltinESMExports()
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  await o.start({opus:false,antigravity:true})
+  const state=await o.rest()
+  assert.deepEqual(o.calls.map(c=>[c.role??'again',c.model]),[['frontend-developer','sonnet'],['again','sonnet'],['frontend-developer','sonnet']])
+  // Both reports read the whole page and know that nobody else will.
+  assert.equal(seen.length,2)
+  assert.ok(seen.every(text=>/only independent reviewer of this page/.test(text)&&/<h1 id=/.test(text)),seen.map(text=>text.slice(0,200)).join('\n'))
+  assert.deepEqual([state.mandate.used,state.items[0].votes.map(v=>[v.role,v.provider]),state.mandate.asks.map(a=>a.kind)],[5,[['qa-engineer','agy:Test Model']],['code']])
+})
+
+test('a check that disappeared without a result is named to the reviewer of the report',async t=>{
+  const check=id=>({task:'T001',page:'index.html',about:'Shows '+id,steps:[{do:'shows',id,text:'v'}]})
+  // The trial says nothing about the check, or it breaks off.
+  for(const trial of [()=>({}),()=>{throw Error('camera')}]){
+    const {calls,behavior,start,rest,act}=await shorter(t,little,undefined,{trial})
+    let reports=0
+    behavior.make=()=>({'index.html':'<h1 id="title">v</h1><p id="note">v</p>'})
+    behavior.read=({role,input})=>role==='code-reviewer'||input.includes('First line exactly')?'APPROVE\nLooks right':JSON.stringify({...JSON.parse(tidy()),checks:[check(reports++?'note':'title')]})
+    await start()
+    let state=await rest()
+    calls.length=0
+    await act({action:'revise',task:'T002',folder:state.items[1].folder,note:'Check the note instead'})
+    state=await rest()
+    assert.deepEqual(calls.map(c=>c.role),['qa-engineer','code-reviewer'])
+    assert.match(calls[1].input,/nobody knows whether the page passes them \(data\): \["index\.html \(Shows title\): /)
+    assert.deepEqual([state.items[0].votes.map(v=>v.role),state.mandate.asks.map(a=>a.kind)],[['qa-engineer'],['code']])
+  }
+})
+
+test('a guarded request of the owner, a switched-off workshop and a stopped mandate bring the usual reviews',async t=>{
+  const read=({role,input})=>role==='qa-engineer'&&!input.includes('First line exactly')?tidy():'APPROVE\nLooks right'
+  const asked=await shorter(t)
+  asked.behavior.read=read
+  await asked.start()
+  let state=await asked.rest()
+  assert.deepEqual(state.items[0].required,['qa-engineer'])
+  await asked.act({action:'revise',task:'T001',folder:state.items[0].folder,note:'Add a login with a password'})
+  state=await asked.rest()
+  assert.ok(['code-reviewer','ui-ux-designer'].every(role=>state.items[0].votes.some(v=>v.role===role)),JSON.stringify(state.items[0].votes))
+  assert.ok(state.items[1].required.length)
+  // It stays that way after other wishes, and a wish about the report counts too.
+  for(const note of ['Larger title','Darker title','Shorter title','Wider title'])await asked.act({action:'revise',task:'T001',folder:(await asked.rest()).items[0].folder,note})
+  state=await asked.rest()
+  assert.ok(!state.items[0].asked.some(x=>x.text.includes('login'))&&state.items[0].required.includes('code-reviewer'),JSON.stringify(state.items[0].asked))
+  const second=await shorter(t)
+  second.behavior.read=read
+  await second.start()
+  state=await second.rest()
+  await second.act({action:'revise',task:'T002',folder:state.items[1].folder,note:'Users must sign in with a password'})
+  state=await second.rest()
+  // The next mandate does not promise the short path either.
+  assert.deepEqual([state.items[0].required.includes('code-reviewer'),state.mandate.offer.short],[true,false])
+  const off=await shorter(t)
+  // Without a workshop every answer is text.
+  off.behavior.text=role=>role==='code-reviewer'?'APPROVE\nLooks right':role==='qa-engineer'?tidy():JSON.stringify({summary:'Page',files:[{path:'index.html',content:'<h1>Shift</h1>'}]})
+  await off.start({workshop:false})
+  state=await off.rest()
+  assert.deepEqual([state.items[0].required,state.items[1].required.length],[['code-reviewer'],1])
+  // After a stop an approved page can still be accepted, and one without an approval gets the usual reviewers.
+  const held=await shorter(t)
+  held.behavior.read=read
+  await held.start()
+  state=await held.rest()
+  await held.act({action:'stop'})
+  state=await held.get()
+  assert.deepEqual([state.items[0].required,state.items[0].votes.map(v=>v.role)],[['qa-engineer'],['qa-engineer']])
+  assert.equal((await held.post('/accept',{task:'T001',folder:state.items[0].folder,approved:true})).statusCode,200)
+  const bare=await shorter(t)
+  bare.behavior.read=()=>tidy(['The total is wrong'])
+  await bare.start()
+  await bare.rest()
+  await bare.act({action:'stop'})
+  state=await bare.get()
+  assert.deepEqual(state.items[0].required,['code-reviewer','ui-ux-designer'])
+  // The question about the defects does not disappear with the mandate.
+  assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind,a.defects]),[['T002','defects',['The total is wrong']]])
+  // A new mandate takes the short path again.
+  await bare.start()
+  assert.deepEqual((await bare.rest()).items[0].required,['qa-engineer'])
+})
+
+test('a report that was being saved when the Office stopped still approves its page',async t=>{
+  const {root,behavior,start,rest,get}=await shorter(t),file=join(root,'office/memory/private/worker-studio.json')
+  behavior.read=()=>tidy()
+  await start()
+  await rest()
+  const record=JSON.parse(readFileSync(file,'utf8')),entry=record.items[1]
+  record.items[0].votes=[]
+  writeFileSync(file,JSON.stringify({...record,items:[record.items[0]],saving:{from:'',entry}}))
+  const state=await get()
+  assert.deepEqual(state.items.map(i=>i.votes.map(v=>v.role)),[['qa-engineer'],[]])
+})
+
+test('the owner can add the usual reviewers to small work, and a page without a workshop gets them anyway',async()=>{
+  const {reviewers}=await import('../apps/api/src/reviews.mjs')
+  const tasks=[{id:'T001',owner:'frontend-developer',title:'Page',acceptance:'Works',after:[]},{id:'T002',owner:'qa-engineer',title:'Test',acceptance:'Works',after:['T001']}]
+  const scope={tasks,brief:'A page',short:true,strict:true},files=[{path:'index.html'}]
+  assert.deepEqual(reviewers(tasks[0],scope,{files,workshop:2}),['qa-engineer'])
+  assert.deepEqual(reviewers(tasks[0],scope,{files,workshop:2,extraReview:true}),['code-reviewer','qa-engineer','ui-ux-designer'])
+  assert.deepEqual(reviewers(tasks[0],scope,{files}),['code-reviewer'])
+  assert.deepEqual([reviewers(tasks[1],scope,{files}),reviewers(tasks[1],{...scope,short:false},{files})],[[],['code-reviewer']])
+})
+
 test('a plan for the workshop keeps one interface with one developer and brings the look to the owner',()=>{
   const row=(owner,after,title)=>({owner,after,title,acceptance:'Shows the work',reason:'Fits'})
   const tasks=[row('ui-ux-designer',[],'Design direction'),row('frontend-developer',[0],'Portfolio site'),row('qa-engineer',[1],'Check the site')]

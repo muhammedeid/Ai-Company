@@ -1,5 +1,5 @@
 import {ancestors,reviewers} from './reviews.mjs'
-import {reserved} from './mandate.mjs'
+import {reserved,small} from './mandate.mjs'
 import {criteriaLimit} from '../../../scripts/common.mjs'
 import {closed,makers,usual} from './staffing.mjs'
 import {fontList} from './fonts.mjs'
@@ -62,7 +62,8 @@ const staffing=(workshop,records)=>[
 const rules=(staff,workshop,records)=>[
   'Return raw JSON only: '+shape,
   'stack: the technology you choose, why it fits this idea, and one alternative with its cost. Up to 200 characters each. Respect a technology that the idea names. Otherwise prefer the smallest one that the build can check, without packages when the platform is enough. If a needed part cannot be checked by the build, say so in the reason.',
-  'tasks: 3 to 12, only what this idea needs. Fewer is better. Order them so that "after" holds earlier zero-based indexes.',
+  ...(workshop?['Short path: when one developer can make the whole product as pages that open from their files, plan exactly two tasks, the frontend-developer and then the qa-engineer. That developer makes the pages, the content, the behaviour and a short README.md on how to open it, what it stores and what it does not do, so never add a task for a guide, names or a contract. The report of the qa-engineer is then the only independent review, and the whole work takes about five requests instead of twenty. Give the pages to "opus" there, because one strong maker replaces several steps. Use more tasks only for a part that this developer cannot make, such as a service, or when the owner wants to approve the look first.']:[]),
+  'tasks: 2 to 12, only what this idea needs. Fewer is better. Order them so that "after" holds earlier zero-based indexes.',
   'title: starts with the thing to deliver and is specific to this idea. acceptance: results that a reviewer can check, with a real example value and one failure case. reason: why this role and this maker fit the work. One line each. Title and reason stay under 200 characters, acceptance under 500.',
   'owner: one of '+staff.join(', ')+'. Give code to the developer roles. Scripts, tools, bots and services belong to backend-developer.',
   ...staffing(workshop,records),
@@ -135,7 +136,7 @@ export function readPlan(raw,staff){
   const plan={stack:{choice:short(stack.choice,220),reason:short(stack.reason,220),alternative:short(stack.alternative,220)},
     look:list(value.look,420).slice(0,2),later:list(value.later,120).slice(0,most.later),tasks:[]}
   if(!plan.stack.choice||!plan.stack.reason)throw Error('The technology or its reason is missing.')
-  if(!Array.isArray(value.tasks)||value.tasks.length<2||value.tasks.length>most.tasks)throw Error('Use 3 to 12 tasks.')
+  if(!Array.isArray(value.tasks)||value.tasks.length<2||value.tasks.length>most.tasks)throw Error('Use 2 to 12 tasks.')
   // Every fault is named at once, because the plan is written again only one time.
   const faults=[]
   plan.tasks=value.tasks.map((t,i)=>{
@@ -164,7 +165,9 @@ const board=tasks=>tasks.map((t,i)=>({...t,id:'T'+i,status:'todo',after:t.after.
 // One draft and its reviews for each task, by the same rules that a mandate uses. Corrections come on top.
 // A workshop adds one round of improvement for a page, and a colleague who judges how it looks.
 const eyes=['frontend-developer','mobile-developer']
-export function requests(tasks,brief,workshop=false){
+export function requests(tasks,brief,workshop=false,short=false){
+  // One session builds the page and one improves it. The tester's report is the only review.
+  if(short)return 3
   const rows=board(tasks),scope={tasks:rows,brief,strict:true}
   return rows.reduce((sum,t)=>sum+1+reviewers(t,scope).length+(!workshop?0:eyes.includes(t.owner)?2:t.owner==='ui-ux-designer'?1:0),0)
 }
@@ -234,6 +237,15 @@ function problems({tasks},brief,lang,workshop){
   if(cost>roomy)add(say('The plan needs at least '+cost+' requests before any correction. Keep a first version under '+roomy+' and move the rest to later.',
     'الخطة محتاجة '+cost+' طلب على الأقل من غير أي تصليح. خلي أول نسخة أقل من '+roomy+' وأجّل الباقي.'))
   return found
+}
+
+// How much process the plan gets, and why. Small work needs a workshop, because the Office tries the page there without a request.
+// `why` names what keeps a plan on the full path: the owner's choice, no workshop, its parts, or a decision that belongs to the owner.
+export function wayOf(s,topics=s.topics){
+  const tasks=planTasks({...s,topics}),rows=board(tasks)
+  // An answer about sign-in, money or private data that no task states still needs someone to read the plan.
+  const why=s.full?'owner':!s.workshop?'workshop':small(rows,s.brief)?unsaid({...s,topics})?'guarded':'':rows.length===2&&small(rows.map(t=>({...t,title:'Page',acceptance:''})),'')?'guarded':'parts'
+  return {short:!why,why}
 }
 
 // The lines that every employee and reviewer of the project will read.

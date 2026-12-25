@@ -10,7 +10,7 @@ export type PlanSession={
   limit:number; ticket:string; used:number; models:PlanModels; request:PlanRequest
   summary:string; questions:PlanQuestion[]; answers:{question:string;answer:string}[]
   failure:''|'provider'|'format'|'limit'; again:boolean; problem?:string; material?:number
-  review?:'approved'|'improved'|'open'|'missing'; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
+  review?:'approved'|'improved'|'open'|'missing'|'short'; path?:{short:boolean;why:''|'owner'|'workshop'|'parts'|'guarded';possible:boolean}; verdict?:''|'approve'|'changes'; notes?:string[]; findings?:string[]; unsaid?:boolean; open?:string[]
   stack?:{choice:string;reason:string;alternative:string}; later?:string[]; look?:string[]; idea?:string; examples?:{id:string;name:string;note:string}[]; chosen?:string[]
   topics?:{words:string[];on:boolean}; requests?:number; owner?:{index:number;kind:string;word?:string;from?:'task'|'idea'}[]; plan?:PlanPreview
 }
@@ -20,6 +20,7 @@ export type PlanSessionService={
   answer(ticket:string,answers:string[]):Promise<PlanSession>
   again(ticket:string):Promise<PlanSession>
   topics(ticket:string,on:boolean):Promise<PlanSession>
+  path(ticket:string,full:boolean):Promise<PlanSession>
   drop(ticket:string):Promise<PlanSession>
 }
 
@@ -66,8 +67,9 @@ export function PlanProgress({s,t,busy,again,stop,open}:{s:PlanSession;t:Transla
   const rows=[
     {on:['understanding'],text:t('بيفهم الفكرة','Understands the idea'),by:s.models.plan},
     {on:['planning','repairing'],text:t('بيختار التقنية ويقسّم المهام','Chooses the technology and splits the work'),by:s.models.plan},
-    {on:['checking'],text:t('مراجع مستقل بيراجع الخطة','An independent reviewer checks the plan'),by:s.models.review},
-    {on:['improving'],text:t('بيعدّل الخطة لو فيه ملاحظات','Improves the plan if the reviewer found something'),by:s.models.plan}
+    // A small plan goes straight to the owner.
+    ...(s.review==='short'?[]:[{on:['checking'],text:t('مراجع مستقل بيراجع الخطة','An independent reviewer checks the plan'),by:s.models.review},
+      {on:['improving'],text:t('بيعدّل الخطة لو فيه ملاحظات','Improves the plan if the reviewer found something'),by:s.models.plan}])
   ]
   const failed=s.phase==='failed'
   const ready=s.phase==='ready'
@@ -118,7 +120,7 @@ export function PlanQuestions({s,t,busy,send,stop}:{s:PlanSession;t:Translate;bu
 }
 
 // Cost and owner decisions describe the plan as it arrived, so they are hidden once a task changes.
-export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{decide:(on:boolean)=>void;liked:string[];like:(ids:string[])=>void;s:PlanSession;t:Translate;tasks:PlanTask[];busy:boolean;edited:boolean;again:()=>void}){
+export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{decide:(call:'topics'|'path',on:boolean)=>void;liked:string[];like:(ids:string[])=>void;s:PlanSession;t:Translate;tasks:PlanTask[];busy:boolean;edited:boolean;again:()=>void}){
   const same=tasks.length===s.plan?.tasks.length&&tasks.every((x,i)=>['title','owner','acceptance'].every(k=>x[k as 'title']===s.plan?.tasks[i][k as 'title']))
   const [sure,confirm]=useState(false)
   const states={
@@ -126,6 +128,8 @@ export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{dec
     improved:s.verdict==='changes'?t('المراجع لقى ملاحظات، والخطة اتعدلت بعدها. النسخة المعدلة ما اتراجعتش تاني.','The reviewer found problems and the plan was changed. The new version was not checked again.'):
       t('فحص المكتب لقى نقص، والخطة اتعدلت بعده. النسخة المعدلة ما اتراجعتش تاني.','The Office found a gap and the plan was changed. The new version was not checked again.'),
     open:t('فيه ملاحظات على الخطة والتعديل ما وصلش. راجعها قبل ما تحفظ.','The plan has open findings and the improved version did not arrive. Read them before you save.'),
+    short:s.path?.short?t('خطة من مهمتين. المكتب فحصها بقواعده ومفيش مراجع قراها، والمختبر هيراجع النتيجة على فكرتك.','A plan of two tasks. The Office checked it by its rules and no reviewer read it. The tester compares the result with your idea.'):
+      t('محدش راجع الخطة دي غيرك. اطلب مراجعة قبل ما تحفظ.','Nobody else has reviewed this plan. Ask for a check before you save.'),
     missing:t('مراجعة الخطة ما وصلتش. محدش راجعها غيرك.','The check of this plan did not arrive. Nobody else has reviewed it.')
   }
   const kinds:Record<string,string>={look:t('شكل الصفحة النهائي','how the finished page looks'),design:t('شكل التصميم','the design direction'),access:t('أمان وصلاحيات','security or access'),database:t('قاعدة بيانات','database'),operations:t('تشغيل أو نشر','operations'),
@@ -138,7 +142,7 @@ export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{dec
   },{}))
   // Words about running systems may only name what the product shows. The owner knows that, the Office does not.
   const topics=s.topics?.words??[],topic=(word='')=>topics.find(x=>word.toLowerCase().match(/[a-z0-9/-]+/g)?.includes(x))
-  const good=s.review==='approved'||s.review==='improved'&&!s.open?.length
+  const good=s.review==='approved'||s.review==='short'&&!!s.path?.short||s.review==='improved'&&!s.open?.length
   return <article className="plan-form plan-summary" data-testid="planner-summary">
     <p dir={dirOf(s)}>{s.summary}</p>
     <dl>
@@ -152,23 +156,30 @@ export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{dec
         <dd>{t('الفريق هيشوف صور الشغل ده ويعمل حاجة مختلفة في نفس القوة. لحد 2.','The team sees pictures of this work and makes something different that is just as strong. Up to 2.')}</dd>
         {s.examples.map(e=><dd key={e.id}><label className="plan-check"><input type="checkbox" data-testid={'planner-example-'+e.id} checked={liked.includes(e.id)} disabled={busy||!liked.includes(e.id)&&liked.length>=2}
           onChange={()=>like(liked.includes(e.id)?liked.filter(x=>x!==e.id):[...liked,e.id])}/><span><bdi>{e.name}</bdi>{s.chosen?.includes(e.id)&&<em>&nbsp;{t('اختاره المنسق','Picked by the orchestrator')}</em>}</span></label></dd>)}</div>}
-      {same&&<div><dt>{t('تكلفة التنفيذ','Cost to build')}</dt><dd>{t('حوالي '+s.requests+' طلب من غير تصليحات، والتصليح ممكن يزودهم للضعف أو أكتر. التفويض الواحد حده 30.','About '+s.requests+' requests without corrections, which can double that or more. One mandate allows 30.')}</dd></div>}
+      {same&&s.path&&<div data-testid="planner-path" data-short={s.path.short}><dt>{t('طريق الشغل','How the work goes')}</dt>
+        <dd><b>{s.path.short?t('قصير. ','Short. '):t('كامل. ','Full. ')}</b>{s.path.short?t('مبرمج واحد يعمل الصفحة كلها ومعاها README، والمكتب يجربها بنفسه من غير طلبات، ومختبر مستقل واحد يراجعها. تصليحة واحدة، ولو لسه فيها عيب بترجعلك.','One developer makes the whole page with its README, the Office tries it without requests, and one independent tester reviews it. One correction, and then a remaining defect comes to you.'):
+          t('كل مهمة ليها مراجعينها. ','Every task has its reviewers. ')+{'':'',owner:t('إنت اخترت كده.','You chose this.'),workshop:t('الطريق القصير محتاج الورشة، وهي مش متاحة على الجهاز ده.','The short path needs the workshop, which is not available on this computer.'),
+            parts:t('الشغل أكبر من صفحة ومختبر.','The work is more than one page and a tester.'),guarded:s.path.possible?t('لو علّمت على الكلام اللي تحت، الطريق يبقى قصير.','Tick the words below and the path becomes short.'):t('فيه كلام محمي لازم يرجعلك.','Guarded words have to come back to you.')}[s.path.why]}</dd>
+        {(s.path.short||s.path.why==='owner')&&<dd className="plan-choice"><label className="plan-check"><input type="checkbox" data-testid="planner-full" checked={s.path.why==='owner'} disabled={busy} onChange={e=>decide('path',e.target.checked)}/>
+          <span><b>{t('عايز كل المراجعات','I want every review')}</b><small>{t('مراجع كود ومراجع شكل يقروا كل نسخة، وتقرير الاختبار بيتراجع هو كمان. الطلبات بتبقى الضعف أو أكتر.','A code reviewer and a design reviewer read every version, and the test report is reviewed too. It takes twice the requests or more.')}</small></span></label></dd>}</div>}
+      {same&&<div><dt>{t('تكلفة التنفيذ','Cost to build')}</dt><dd>{s.path?.short?t('حوالي '+s.requests+' طلبات، و2 كمان لو احتاجت تصليح.','About '+s.requests+' requests, and 2 more if it needs a correction.'):
+        t('حوالي '+s.requests+' '+((s.requests??0)<11?'طلبات':'طلب')+' من غير تصليحات، والتصليح ممكن يزودهم للضعف أو أكتر. التفويض الواحد حده 30.','About '+s.requests+' requests without corrections, which can double that or more. One mandate allows 30.')}</dd></div>}
       {same&&<div><dt>{t('هيرجع لقرارك','Comes back to you')}</dt>{held.length?<>{held.map((o,i)=><dd key={i}>{t('مهمة','Task')} {o.tasks.join(t('، ',', '))}: {topic(o.word)?topic(o.word)?.includes('-')?t('اسم خدمة','the name of a service'):kinds.operations:kinds[o.kind]??kinds.sensitive}{o.word&&<>{o.from==='idea'?t('، بسبب كلمة في وصف الفكرة: ',', because of a word in the idea: '):t('، بسبب كلمة في المهمة: ',', because of a word in the task: ')}<bdi><b>{o.word}</b></bdi></>}</dd>)}
         {held.some(o=>o.from==='idea'&&!topic(o.word))&&<dd><small>{t('لو الكلمة دي مجرد مثال أو اسم، غيّرها في الفكرة وخطط تاني عشان المهام ما ترجعلكش من غير داعي.','If that word is only an example or a name, change it in the idea and plan again, so the tasks do not come back to you without need.')}</small></dd>}</>:
         <dd>{s.unsaid&&<b>{t('إجاباتك فيها أمان أو دفع أو بيانات خاصة، ومفيش مهمة بتقول كده. ','Your answers mention security, payments or private data, and no task does. ')}</b>}{t('مفيش مهمة مكتوب فيها أمان أو صلاحيات أو بيانات خاصة. لو مهمة فيها حاجة منهم، اكتبها في معيار القبول.','No task mentions security, access or private data. If one involves them, say so in its acceptance criteria.')}</dd>}</div>}
-      {!!topics.length&&<div><dt>{t('كلام عن التشغيل وأسماء خدمات','Words about running systems, and service names')}</dt><dd className="plan-choice"><label className="plan-check"><input type="checkbox" data-testid="planner-topics" checked={!!s.topics?.on} disabled={busy} onChange={e=>decide(e.target.checked)}/>
+      {!!topics.length&&<div><dt>{t('كلام عن التشغيل وأسماء خدمات','Words about running systems, and service names')}</dt><dd className="plan-choice"><label className="plan-check"><input type="checkbox" data-testid="planner-topics" checked={!!s.topics?.on} disabled={busy} onChange={e=>decide('topics',e.target.checked)}/>
           <span><b>{t('المشروع بيعرض الكلام ده بس، ومحدش هنا بينفّذه أو بيبني الخدمات دي: ','This product only shows these words. Nobody here carries them out or builds these services: ')}{topics.map((x,i)=><Fragment key={x}>{i>0&&t('، ',', ')}<bdi>{x}</bdi></Fragment>)}</b>
             <small>{t('علّم هنا لو ده صح. المهام مش هترجعلك بسبب الكلام ده، وAntigravity يقدر يشتغل فيها لو سمحتله. قواعد أي كلام تاني عن الدخول والصلاحيات والبيانات الشخصية والفلوس زي ما هي.',
               'Tick this if it is true. Tasks do not come back to you because of these words, and Antigravity may work on them if you allow it. The rules for other words about sign-in, permissions, personal data and money stay as they are.')}</small></span></label></dd></div>}
     </dl>
     <div className="plan-verdict" data-good={good} data-testid="planner-review" data-review={s.review}>
       <strong>{states[s.review??'missing']}</strong>
-      <small>{t('خطط:','Planned by')} {modelName(s.models.plan,t)}{s.review!=='missing'&&<>{t('، راجع:',', checked by')} {modelName(s.models.review,t)}</>}</small>
+      <small>{t('خطط:','Planned by')} {modelName(s.models.plan,t)}{!['missing','short'].includes(s.review??'')&&<>{t('، راجع:',', checked by')} {modelName(s.models.review,t)}</>}</small>
       {!!s.open?.length&&<ul>{s.open.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul>}
       {!(s.review==='open'&&s.verdict==='changes')&&!!s.findings?.length&&<details><summary>{t('ملاحظات المراجع','What the reviewer said')} ({s.findings.length})</summary><ul>{s.findings.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></details>}
       {s.review!=='open'&&!!s.notes?.length&&<details><summary>{t('ملاحظات فحص المكتب','What the Office found')} ({s.notes.length})</summary><ul>{s.notes.map((x,i)=><li dir={dirOf(s)} key={i}>{x}</li>)}</ul></details>}
       {sure&&<p role="alert">{t('ده هيمسح التعديلات اللي عملتها في المهام. دوس تاني لو موافق.','This discards the changes you made to the tasks. Press again to continue.')}</p>}
-      {s.again&&<button type="button" disabled={busy} data-testid="planner-again" onClick={()=>edited&&!sure?confirm(true):again()}>{s.review==='missing'?t('اطلب المراجعة تاني','Request the check again'):t('اطلب التعديل تاني','Request the change again')}</button>}
+      {s.again&&<button type="button" disabled={busy} data-testid="planner-again" onClick={()=>edited&&!sure?confirm(true):again()}>{s.review==='short'?t('اطلب مراجعة الخطة','Ask for a check of the plan'):s.review==='missing'?t('اطلب المراجعة تاني','Request the check again'):t('اطلب التعديل تاني','Request the change again')}</button>}
     </div>
   </article>
 }

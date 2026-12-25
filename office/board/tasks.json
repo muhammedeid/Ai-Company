@@ -990,7 +990,8 @@
       "owner": "software-architect",
       "title": "Give small work a short path with the same checks",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "One page plus its tester takes a short path: with stand-ins 5 requests, planning included, and 7 with a correction. Separate reviewer read it 3 times, 17 findings changed. 581/581 tests, 10 fixes proven by removal. Not verified: a live run, and the last 3 corrections were read by nobody else."
     },
     {
       "id": "T068",

@@ -15,6 +15,7 @@ export const whys=(t:Translate):Record<string,string>=>({
   failed:t('المحاولة اللي قبلها ما نفعتش','the attempt before it did not work'),private:t('بيانات خاصة أو محمية بتفضل مع Claude','private or protected work stays with Claude'),
   limit:t('Opus مش مسموح أو مش متاح','Opus is not allowed or not available'),away:t('Antigravity مش مسموح أو مش متاح','Antigravity is not allowed or not available'),
   long:t('الملفات أطول من اللي Antigravity يقراه مرة واحدة','the files are too long for Antigravity to read at once'),
+  other:t('المراجع لازم يكون موديل غير اللي عمل الصفحة','the reviewer must not be the model that made the page'),
   record:t('سجل Antigravity الأخير ضعيف في الشغل ده','the recent record of Antigravity is weak at this'),local:t('إنت اخترته للمستندات والاختبارات','you chose it for documents and tests')
 })
 

@@ -1,12 +1,12 @@
 # Smart planning
 
-Status: built on 2026-12-23 and tested with stand-in replies only. No real model has
-planned a project this way yet.
+Status: built on 2026-12-23. [Real models](#first-plans-with-real-models) have planned projects this way since then.
+The short path of 2026-12-25 is tested with stand-in replies only.
 
 ## What it does
 
 The owner writes an idea. The orchestrator turns it into tasks that the Office can
-really deliver, and an independent reviewer checks the plan before the owner sees it.
+really deliver, and an independent reviewer checks the plan before the owner sees it. A [small plan](#the-path-of-the-work) skips that reader.
 
 1. **Understand.** One request returns a short summary and up to three questions. Each
    question has options and a suggested answer. Questions about technology are not allowed,
@@ -66,6 +66,19 @@ Saving stores the technology, the look direction, the owner's answers and what w
 Every employee and reviewer of that project receives these lines. They are part of an
 approval: changing them pauses a mandate like a change of the brief does. The owner can
 edit or remove them in the project's edit form.
+
+## The path of the work
+
+The Office decides how much process a plan gets, and the plan screen shows the path with its reason.
+
+- Short path: exactly two tasks, one page developer and then one tester, with the workshop available and nothing that
+  belongs to the owner's own decisions. The developer also writes the README. Such a plan is not read by a second AI.
+  It takes two requests when the first questions are answered, and the button for a check stays on the screen.
+- Full path: everything else. The screen says why: more than a page and a tester, guarded words in the tasks, the idea
+  or the answers, no workshop, or the owner's own choice. Words that [only name a topic](#words-that-only-name-a-topic) keep a plan on the full path until the owner ticks them.
+- The tick "I want every review" moves a short plan to the full path. No tick moves guarded work to the short one.
+- The choice is saved as `path: "short"` on the project. It is checked again at every step, so a third task or a guarded
+  word brings the full reviews back. Editing the agreed decisions removes it. What happens after saving is in [AUTOPILOT.md](AUTOPILOT.md#the-short-path).
 
 ## Words that only name a topic
 

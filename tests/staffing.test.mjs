@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {choose,closed,corrector,judge,makerOf,marked,measure,planned,routeOf} from '../apps/api/src/staffing.mjs'
+import {apartFrom,choose,closed,corrector,judge,makerOf,marked,measure,planned,routeOf} from '../apps/api/src/staffing.mjs'
 import {decisions,planPrompt,readPlan,reviewPrompt} from '../apps/api/src/plan-rules.mjs'
 import {verdict} from '../apps/api/src/reviews.mjs'
 
@@ -73,6 +73,16 @@ test('the record comes from what really happened to the work',()=>{
   assert.deepEqual([other.tasks,other.first,other.reviews,other.missed],[1,1,1,1])
   assert.equal(haiku,undefined)
   assert.equal(pick(task('technical-writer'),{records:{google:{tasks:4,first:1}}}),'sonnet record')
+})
+
+test('the one report of small work comes from another model than the page, when there is one',()=>{
+  const google='agy:Test'
+  assert.equal(apartFrom({author:'opus',strong:true,google}),'sonnet')
+  assert.equal(apartFrom({author:'sonnet',strong:true,google}),'opus')
+  assert.equal(apartFrom({author:'sonnet',strong:false,google}),google)
+  // Private work and a missing second provider leave one model.
+  assert.equal(apartFrom({author:'sonnet',strong:false,google,shut:true}),'sonnet')
+  assert.equal(apartFrom({author:'sonnet',strong:false}),'sonnet')
 })
 
 test('a plan names a maker and a direction, and the reviewer adds a second idea',()=>{

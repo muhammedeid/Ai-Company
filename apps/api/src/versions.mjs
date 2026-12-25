@@ -7,7 +7,7 @@ import {foundPictures} from './workshop.mjs'
 // Earlier deliveries stay on disk. The owner can go back to one without paying for the work again.
 // Rejected versions stay on record too, so they are never offered as if nobody had read them.
 const most=40
-const fields=['folder','files','inputVersion','summary','summaryDetail','defects','checks','provider','at','votes','signature','workshop','pictures','notes','tried','ran','ranWith','rewritten','removed','effort','asked','clash']
+const fields=['folder','files','inputVersion','summary','summaryDetail','defects','checks','provider','at','votes','signature','workshop','pictures','notes','tried','ran','ranWith','rewritten','removed','effort','asked','clash','sole','settled']
 
 // Call this before a new delivery replaces the entry. The owner's own objection is about what came next, so it is not kept.
 export function keepVersion(entry,kept=entry.earlier??[]){

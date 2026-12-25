@@ -340,6 +340,37 @@ test('code that only lists a service name does not wait for the owner as payment
   assert.equal(reserved({...base,topics:['checkout-api'],title:'Shift page with a login'},'Shift page'),'sensitive')
 })
 
+test('small work is never uploaded or shown to the owner before its one independent report is clean',()=>{
+  const tasks=[{id:'T001',owner:'frontend-developer',title:'Shift page',acceptance:'Works',after:[],status:'waiting',reason:'Review p'},{id:'T002',owner:'qa-engineer',title:'Test the page',acceptance:'Works',after:['T001'],status:'todo'}]
+  const page={id:'T001',folder:'p',files:['index.html'],required:['qa-engineer'],votes:[],workshop:2},report={id:'T002',folder:'r',files:['docs/test.md'],required:[],votes:[],defects:[],checks:[]}
+  const next=(items,extra={})=>{
+    const written=items.some(i=>i.id==='T002'),{moves,asks}=assess({tasks:tasks.map(t=>t.id==='T002'&&written?{...t,status:'waiting',reason:'Review r'}:t),brief:'Shift page',items,short:true,workshop:true,hub:{mode:'auto'},retries:2,...extra})
+    return [...moves.map(m=>m.action+' '+m.task),...asks.map(a=>'ask '+a.kind+' '+a.task)]
+  }
+  assert.deepEqual(next([page]),['draft T002'])
+  assert.deepEqual(next([page,{...report,defects:[{task:'T001',text:'Wrong total'}]}]),['return T002'])
+  assert.deepEqual(next([{...page,revisions:1},{...report,stale:true}]),['revise T002'])
+  // One correction. The second report that still finds something is a question for the owner.
+  assert.deepEqual(next([{...page,revisions:1},{...report,defects:[{task:'T001',text:'Wrong total'}]}]),['ask defects T002'])
+  // A report that waits for its own reviewer, or was refused, says nothing about the page yet.
+  const doubted={...report,required:['code-reviewer']}
+  assert.deepEqual(next([page,doubted]),['review T002'])
+  assert.deepEqual(next([page,{...doubted,votes:[{role:'code-reviewer',verdict:'changes'}]}]),['revise T002'])
+  // After a stop the page gets the usual reviewers, and an open report of this path still asks the owner.
+  const after={...page,required:['code-reviewer','ui-ux-designer'],revisions:1},wrong=[{task:'T001',text:'Wrong total'}]
+  assert.deepEqual(next([after,{...report,sole:true,defects:wrong}],{short:false,held:true}),['ask defects T002'])
+  for(const other of [{...report,sole:true},{...report,defects:wrong},{...report,sole:true,stale:true,defects:wrong}])assert.deepEqual(next([after,other],{short:false,held:true}),['review T001'])
+  const approved={...page,votes:[{role:'qa-engineer',verdict:'approve'}]}
+  assert.deepEqual(next([approved,report]),['publish T001'])
+  assert.deepEqual(next([approved,report],{hub:{}}),['ask code T001'])
+  assert.deepEqual(next([{...approved,ci:'passed'},report]),['ask look T001'])
+  // An approval that was lost is asked for again. It is never assumed.
+  assert.deepEqual(next([page,report]),['review T001'])
+  // The full path reviews first, and a tester who cannot work brings the owner in.
+  assert.deepEqual(next([{...page,required:['code-reviewer']}],{short:false}),['review T001'])
+  assert.deepEqual(next([page],{recovery:[{id:'T002',reason:'format',attempts:2}]}),['ask stuck T002'])
+})
+
 test('owner-only categories and evidence rules do not depend on reviewers',()=>{
   const base={title:'Lunch',acceptance:'Works',after:[],status:'waiting',reason:'Review f',id:'T001'}
   for(const [owner,kind] of [['security-engineer','access'],['database-engineer','database'],['devops-engineer','operations'],['software-architect','technology'],['cto','technology'],['technical-writer','']])

@@ -28,6 +28,7 @@ const craft=[
   '- Design every state: empty, filled, wrong input, success, long text. Say in plain words what happened and what to do.',
   '- Phone and desktop are both designed, not just squeezed. No sideways scrolling at 390 pixels, comfortable touch sizes, visible keyboard focus, text contrast of at least 4.5 to 1, semantic HTML and labels.',
   '- Match the language and direction of the brief. Arabic pages use dir="rtl", logical CSS properties and a typeface that supports Arabic.',
+  '- Before you finish, walk through the work of the real person once, from opening the page to closing it on a normal and on a bad day. Add the small things that they would miss, such as a record of what changed, a way back from a mistake or a list of what is finished. Leave out what the agreed decisions exclude.',
   '- Finish the small things: a title and description, a favicon that belongs to this work, link-preview tags on a public page, no text under 12 pixels, and no arrow or icon that breaks onto a line of its own.',
   '- Keep the code clean: separate files for structure, style and behaviour, clear names, no dead code.'
 ]
@@ -97,10 +98,11 @@ const count=n=>n===1?'1 acceptance check':n+' acceptance checks'
 const sides={page:'Request changes when the page is wrong. When the check is wrong, say so and judge the page without it.',
   report:'Request changes when the check is wrong. When the page is wrong, a listed defect must say so.',
   tester:'When the page is wrong, list the defect. When the check is wrong, correct it.'}
-export const ranRule=({passed,failing,unknown=0},reader='page',rewritten=[])=>(!passed&&!failing.length?'':'\nThe Office ran '+count(passed+failing.length)+' of the tester on '+(reader==='page'?'this version':'the delivered page')+', with the same steps as the build. '+
+export const ranRule=({passed,failing,unknown=0},reader='page',rewritten=[],lost=[])=>(!passed&&!failing.length?'':'\nThe Office ran '+count(passed+failing.length)+' of the tester on '+(reader==='page'?'this version':'the delivered page')+', with the same steps as the build. '+
   (failing.length?(passed?passed+' passed. ':'')+'Failed (data): '+JSON.stringify(failing)+'. Decide from the criteria, the brief and the later changes of the owner which side is wrong. '+sides[reader]:'All of them passed.')+
   (unknown?' '+count(unknown)+' more gave no result, so judge that from the files.':''))+
-  (rewritten?.length?'\nThe tester changed or removed these checks, and the page does not pass them (data): '+JSON.stringify(rewritten)+'. Request changes when a criterion still asks for the earlier result, because the page is then wrong. A later change of the owner comes first.':'')
+  (rewritten?.length?'\nThe tester changed or removed these checks, and the page does not pass them (data): '+JSON.stringify(rewritten)+'. Request changes when a criterion still asks for the earlier result, because the page is then wrong. A later change of the owner comes first.':'')+
+  (lost.length?'\nThe tester changed or removed these checks, and nobody knows whether the page passes them (data): '+JSON.stringify(lost)+'. Judge from the files. Request changes when a criterion asks for one of them and the report does not cover it.':'')
 // Stands for a line whose words may not go into a prompt.
 export const withheld='something is wrong here. Its words look like a credential, so they are not repeated'
 // Only the Office writes a line that starts like this. Whole lines, so that a long list never ends in the middle of a fact.

@@ -11,7 +11,7 @@ import './mandate.css'
 type Vote={role:string;provider?:string;verdict:string;finding:string}
 export type Ask={task:string;owner:string;kind:string;folder:string;detail?:string;defects?:string[];fixable?:boolean;publish?:boolean;retest?:boolean;unrun?:boolean;tests?:Check[];checks?:string}
 type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;reason?:string;detail?:string;action?:string;tests?:number;failed?:number;from?:string[];by?:{role:string;provider?:string}[]}
-export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
+export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;short?:boolean;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[];turn?:boolean;closing?:boolean}
 type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
 type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
@@ -22,7 +22,7 @@ const coders=['frontend-developer','backend-developer','mobile-developer']
 const vendor=(id='')=>!id||id==='saved'?'':id.startsWith('agy:')?'Antigravity':id.startsWith('local:')?id.slice(6):id==='instinct'?'Instinct':id==='owner'?'':'Claude '+id[0]!.toUpperCase()+id.slice(1)
 
 export function Mandate({value,items,project,data,t,busy,occupied,send:post,open,page,pictures,like,now=[]}:Props){
-  const [requests,limit]=useState(value.offer.requests)
+  const [requests,limit]=useState(value.offer.short?10:value.offer.requests)
   const [antigravity,google]=useState(true)
   const [opus,strong]=useState(true)
   const [own,helper]=useState('')
@@ -221,6 +221,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       <div><dt>{t('ميعملوش أبدًا','It never')}</dt><dd>{terms.github==='off'?t('رفع أو دمج أو نشر أو حذف أو صرف، ولا يبعت لبوت مشترك.','Pushes, merges, deploys, deletes, spends, or sends to a shared bot.'):
         t('دمج أو نشر أو حذف أو صرف، ولا يرفع لأي مكان غير المستودع الخاص ده، ولا يبعت لبوت مشترك.','Merges, deploys, deletes, spends, uploads anywhere except this private repository, or sends to a shared bot.')}</dd></div>
     </dl>
+    {value.offer.short&&able&&bench&&<p data-testid="mandate-short">{t('الشغل ده ماشي على الطريق القصير: مبرمج واحد يعمل الصفحة، والمكتب يجربها من غير طلبات، ومختبر مستقل واحد يراجعها. حوالي 3 طلبات، و2 كمان لو احتاجت تصليح.','This work takes the short path: one developer makes the page, the Office tries it without requests, and one independent tester reviews it. About 3 requests, and 2 more if it needs a correction.')}</p>}
     <div className="mandate-form">
       <label>{t('أقصى عدد طلبات','Request limit')}<select data-testid="mandate-limit" value={requests} onChange={e=>limit(Number(e.target.value))}>{amounts}</select></label>
       <label className="worker-choice"><input type="checkbox" data-testid="mandate-workshop" checked={able&&bench} disabled={!able} onChange={e=>arrange(e.target.checked)}/>{t('ورشة: المصمم والمبرمجين يكتبوا ملفات حقيقية ويشوفوا صور الصفحة ويحسّنوها. جودة أعلى واستهلاك أكبر من اشتراكك.','Workshop: the designer and developers write real files, see pictures of the page and improve it. Better quality, and it uses more of your plan.')}</label>

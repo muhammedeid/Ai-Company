@@ -90,6 +90,11 @@ export const defectRule='Always answer with the JSON object and add "defects": [
   'Leave out suggestions and checks that only need a person or a device. What only hinders an automatic check, such as an id that changes or is missing, is no defect unless it also changes what a person sees or keeps: name the criterion that stays unchecked in the report instead. Use [] when there are none. The orchestrator returns this list to the developer. '+
   'The tested code belongs to another employee: never return it or repair it. '
 
+// On the short path nobody else reads the work before the owner sees it.
+export const soleRule='You are the only independent reviewer of this page, so your report decides. Open every file, and look at the pictures of the page when the folder has them. '+
+  'Besides the criteria, compare the page with the idea and the agreed decisions. Also list as a defect: data that is lost or wrong, a state that nobody designed, such as an empty list, wrong input or a long text, '+
+  'text that is cut off or hard to read, a control that a keyboard cannot reach or that has no label, and anything that the page or its README promises and does not do. '
+
 function testedLater(task,tasks){
   const after=new Set([task.id])
   // Tasks are stored in dependency order.
@@ -104,6 +109,12 @@ function testedLater(task,tasks){
 // scope: {tasks, brief} of the same project. Without it, or once CI is tracked,
 // the full review applies.
 export function reviewers(task,scope,entry){
+  // Small work has one independent review: the tester's own report. The page waits for it, and nobody reviews the report again.
+  // Only a check that was changed or left out, and that this page does not pass, still needs someone else to read it.
+  if(scope?.short&&entry?.extraReview!==true){
+    if(task.owner==='qa-engineer')return entry?.rewritten?.length||entry?.removed?.length?['code-reviewer']:[]
+    if(entry?.workshop&&developer(task))return ['qa-engineer']
+  }
   const usual=usualReviewers(task,scope,entry)
   // A page made in a workshop is also judged by eye.
   if(entry?.workshop&&developer(task)&&entry.files.some(f=>/\.html?$/i.test(f.path)))return [...usual,'ui-ux-designer']

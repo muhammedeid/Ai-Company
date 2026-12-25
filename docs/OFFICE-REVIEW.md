@@ -239,17 +239,18 @@ During the guided session the owner asked twice what a waiting task needed. The 
 - A separate code review found six defects. All are fixed and covered by tests or a screen check.
 - Verified later, on 2026-12-23: a live project finished under a mandate with live providers and one passing GitHub Actions build. A live build failure under a mandate has not happened yet, so its return to the developer is tested only with a stand-in.
 
-### From a mandate to finished products: T034 to T068
+### From a mandate to finished products: T034 to T073
 
 The board holds the evidence of each task.
 
 | Theme | What changed | Tasks |
 | --- | --- | --- |
 | Builds and GitHub | Reviewed code goes to the owner's private repository and its build is read. A missed answer from GitHub is repeated once. A static site is ready for Cloudflare, with branch previews. | T037, T042, T049, T057 |
-| Testing | Test defects return to the developer. The tester's checks run in every build, and now on this computer before it. Reports and code keep their own roles. | T034, T038, T039, T063 |
+| Testing | Test defects return to the developer. The tester's checks run in every build, and now on this computer before it. Reports and code keep their own roles. What only hinders an automatic check is a note, not a defect. | T034, T038, T039, T063, T073 |
 | Pages | Makers write real files in a workshop, see pictures of the page and improve it. The Office uses each page as a visitor does before a review. The owner can preview a page and keep examples of work they like. | T035, T043, T048, T062 |
-| Planning | A plan starts from the idea instead of keywords, and can use the owner's own material. The owner can say once that a word such as deploy only names what the product shows. | T040, T041, T044, T045, T068 |
-| Who does what | The orchestrator chooses the maker by job, difficulty and a real record. Independent tasks run together. A defect that a reviewer names returns the work. Local models can join. | T036, T052, T053, T054 |
+| Planning | A plan starts from the idea instead of keywords, and can use the owner's own material. The owner can say once that a word such as deploy, or a name such as `checkout-api`, only names what the product shows. | T040, T041, T044, T045, T068, T072 |
+| Who does what | The orchestrator chooses the maker by job, difficulty and a real record. Independent tasks run together. A defect that a reviewer names returns the work. Local models can join. Two developers never replace the same file. | T036, T052, T053, T054, T069 |
+| Small work | One page takes a short path: one maker, the Office's own free trial, and one independent tester instead of a review for every step. The plan says which path it takes and why, and the owner can ask for every review. | T067 |
 | The owner's word | A change that the owner asks for ranks above older criteria, can be written at any time, and survives failed builds, pauses and stops. Earlier versions can come back. The decision card says what was tried and what is still open. | T046, T055, T056, T058, T059, T065 |
 | Recovery and speed | The board and the delivery record repair themselves after a stop. Files of a cut session are kept. Rooms open faster. | T047, T050, T051, T060 |
 
@@ -258,8 +259,8 @@ Not verified:
 - Whether the Office gives a better result than one chat with a strong model in general. The owner picked its page in one blind comparison on 2026-12-25 (T066, numbers in [the roadmap](ROADMAP.md)). It needs a second project of a different kind.
 - Whether dividing the work between providers improves it. In that comparison nearly everything was done by Claude (T072).
 - The hosted Windows and Linux run after commit `caba7e5`. That commit passed on both (T061).
-- The effect of T062, T063, T065 and T068 on a live project.
-- The last corrections of T062, T063, T065 and T068. One separate reviewer read this work twice. What followed the second reading has tests, but nobody else has read it.
+- The effect of T062, T063, T065, T067, T068, T069, T072 and T073 on a live project. The request numbers of the short path come from stand-ins for the providers.
+- The last corrections of T062, T063, T065, T067, T068, T069 and T072. A separate reviewer read each part two or three times. What followed the last reading has tests, but nobody else has read it.
 
 ### Next
 

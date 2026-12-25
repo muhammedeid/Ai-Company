@@ -15,7 +15,7 @@ const plan=(tasks=[task('backend-developer','Booking service'),task('frontend-de
   JSON.stringify({stack:{choice:'Node.js 22 without packages',reason:'The build can test it',alternative:'.NET, more files'},tasks,later:['Monthly reports']})
 const approve='{"verdict":"approve","findings":[]}'
 
-async function office(t,replies){
+async function office(t,replies,{workshop=true}={}){
   const root=mkdtempSync(path('planning-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   for(const file of ['apps/api/src','scripts','office/company.json','office/agents','office/skills','office/routing.json'])cpSync(path(file),join(root,file),{recursive:true})
@@ -26,7 +26,7 @@ async function office(t,replies){
   const handlers={},sent=[]
   const app={get:(url,fn)=>{handlers['GET '+url]=fn},post:(url,...args)=>{handlers[url]=args.at(-1)}}
   const check=(ok,status=400)=>{if(!ok)throw Error(String(status))}
-  registerPlanner(app,{check,sensitive:value=>value.includes('private-value'),models:()=>[...Object.values(models),'sonnet'],
+  registerPlanner(app,{check,workshop:()=>workshop,sensitive:value=>value.includes('private-value'),models:()=>[...Object.values(models),'sonnet'],
     text(value,n){check(typeof value==='string'&&value.trim()&&value.length<=n);return value.trim()},
     ask:async options=>{
       options.recheck()
@@ -294,7 +294,14 @@ test('through the real API, decisions reach the employee, can be edited and surv
   assert.equal((await edit({decisions:['Authorization: x']})).statusCode,400)
   assert.equal((await edit({})).statusCode,200)
   assert.equal((await seen()).length,2)
+  // The short path belongs to the decisions of the plan. The same ones keep it, and other ones bring every review back.
+  const flow=await import(pathToFileURL(join(root,'scripts/workflow.mjs')).href)
+  const way=()=>flow.board().projects.find(p=>p.id==='clinic').path
+  flow.reviseTasks(data=>{data.projects.find(p=>p.id==='clinic').path='short'},{before(){},after(){}})
+  assert.equal((await edit({decisions:await seen()})).statusCode,200)
+  assert.equal(way(),'short')
   assert.equal((await edit({decisions:Array(8).fill('قرار '.repeat(90).trim())})).statusCode,200)
+  assert.equal(way(),undefined)
   const backup=(await call('GET','backup')).json()
   assert.equal((await call('POST','backup/verify',backup)).json().projects,1)
   assert.equal((await edit({decisions:[]})).statusCode,200)
@@ -439,6 +446,55 @@ test('a service that the plan builds is never offered as an example',async t=>{
     assert.ok(words('The page',text).includes('billing-service'),text)
 })
 
+test('a small idea takes the short path in two requests, and the owner can refuse it',async t=>{
+  const start='{"summary":"x","questions":[]}',rows=[{...task('frontend-developer','Shift page with its README'),maker:'opus'},{...task('qa-engineer','Test the page',[0]),maker:'google'}]
+  const o=await office(t,[start,plan(rows)])
+  await o.start({brief:'A page for the shift handover'})
+  let v=await o.settled()
+  assert.deepEqual([v.phase,v.used,v.review,v.path,v.requests],['ready',2,'short',{short:true,why:'',possible:true},3])
+  assert.deepEqual(v.plan.tasks.map(x=>x.route),['claude-opus','google-fast'])
+  assert.match(o.sent[1].prompt,/Short path: when one developer can make the whole product/)
+  await assert.rejects(o.act('path',{full:'yes'}),/400/)
+  const first=v
+  v=await o.act('path',{full:true})
+  assert.deepEqual(v.path,{short:false,why:'owner',possible:true})
+  assert.ok(v.requests>5)
+  await assert.rejects(o.commit(first),/412/)
+  // The plan can still be read by the independent reviewer.
+  o.replies.push(approve)
+  await o.act('again')
+  v=await o.settled()
+  assert.deepEqual([v.review,v.used,v.path.why],['approved',3,'owner'])
+  await o.commit(await o.act('path',{full:false}))
+  assert.equal(o.board().projects.find(p=>p.id===input.id).path,'short')
+})
+
+test('only one page and its tester take the short path',async t=>{
+  const start='{"summary":"x","questions":[]}',page=task('frontend-developer','Shift page'),test=task('qa-engineer','Test the page',[0])
+  const run=async(rows,extra={},options)=>{const o=await office(t,[start,plan(rows),approve],options);await o.start({brief:'A small page',...extra});return {o,v:await o.settled()}}
+  for(const [rows,why,extra,options] of [
+    [[page,task('technical-writer','Guide',[0]),task('qa-engineer','Test the page',[0])],'parts'],[[task('backend-developer','Service'),test],'parts'],
+    [[task('frontend-developer','Page with a login'),test],'guarded'],[[page,test],'guarded',{brief:'A page for salaries and payments'}],[[page,test],'workshop',{},{workshop:false}]
+  ]){
+    const {o,v}=await run(rows,extra,options)
+    assert.deepEqual([v.used,v.review,v.path.short,v.path.why],[3,'approved',false,why],why)
+    await assert.rejects(o.act('path',{full:true}),/409/)
+    await o.commit(v)
+    assert.equal(o.board().projects.find(p=>p.id===input.id).path,undefined)
+  }
+  // An answer about a password that no task states still gets a reader.
+  const asks=JSON.stringify({summary:'x',questions:[question]}),s=await office(t,[asks,plan([page,test]),approve])
+  await s.start({brief:'A small page'})
+  await s.settled()
+  await s.act('answer',{answers:['Each user signs in with a password']})
+  const told=await s.settled()
+  assert.deepEqual([told.used,told.review,told.path],[3,'approved',{short:false,why:'guarded',possible:false}])
+  // A word that may only name a topic waits for the owner's answer, not for another request.
+  const {o,v}=await run([{...page,acceptance:'Shows the last deploy of checkout-api'},test])
+  assert.deepEqual([v.used,v.review,v.path],[2,'short',{short:false,why:'guarded',possible:true}])
+  assert.deepEqual((await o.act('topics',{on:true})).path,{short:true,why:'',possible:true})
+})
+
 test('an employee who prefers the shared bot does not get a released task',async t=>{
   const rows=[task('frontend-developer','Page with the last deploy'),task('qa-engineer','Test the page',[0])]
   const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),approve])
@@ -449,7 +505,7 @@ test('an employee who prefers the shared bot does not get a released task',async
 
 test('a new round of planning asks about these words again, and a plan without them asks nothing',async t=>{
   const rows=[task('frontend-developer','Page with the last deploy'),task('qa-engineer','Test the page',[0])]
-  const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),undefined])
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),undefined],{workshop:false})
   await o.start({brief:'A page for on-call engineers'})
   let v=await o.settled()
   assert.deepEqual([v.review,v.topics],['missing',{words:['deploy'],on:false}])

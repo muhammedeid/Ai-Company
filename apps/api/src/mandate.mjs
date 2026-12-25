@@ -38,6 +38,14 @@ export function reserved(task,brief){
   return risky(task,brief)?'sensitive':''
 }
 
+// Small work: one page made by one developer, then one tester. Nothing in it belongs to the owner's own decisions.
+// Checked again whenever it matters, so another task or a guarded word brings the full reviews back.
+export function small(tasks,brief){
+  const [page,test]=tasks
+  return tasks.length===2&&page.owner==='frontend-developer'&&!page.after.length&&test.owner==='qa-engineer'&&test.after.length===1&&test.after[0]===page.id&&
+    tasks.every(t=>!reserved(t,brief))
+}
+
 // Steps that use a request. The others are done by the Office itself.
 const paid=['draft','retry','revise','review']
 // Two tasks may run together when neither one reads the work of the other, directly or through a third task.
@@ -69,7 +77,7 @@ export function underway(task,queue){
 // Pure decision step. `items` are status rows, so stale votes and changed files are already excluded.
 // `true` stands for a revision without checks.
 const terms=tests=>checksKey(tests)||true
-export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},workshop=false,retries}){
+export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={},hub={},workshop=false,short=false,held=false,retries}){
   const byId=new Map(items.map(item=>[item.id,item]))
   const failures=new Map(recovery.map(row=>[row.id,row]))
   const usable=new Set(),moves=[],asks=[],ready=[]
@@ -163,6 +171,15 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     if(missing.length&&item.ci==='pending'&&published[item.folder]&&waiting(item)){
       moves.push({action:'build',task:t.id,key:'',poll:pollOf(item)});continue
     }
+    // On the short path the report of the tester is this review. It starts from the page as it is, and a clean one leaves its approval here.
+    // A report that needs a reviewer itself says nothing about the page until that one agrees.
+    const report=held&&missing.length||short&&missing.join()==='qa-engineer'?tasks.find(x=>x.owner==='qa-engineer'&&tested(x,tasks).includes(t.id)&&x.status!=='done'):undefined
+    if(report){
+      const written=byId.get(report.id),listed=!!written?.defects?.length&&!known[written.folder]
+      const unread=written&&(written.votes.some(v=>v.verdict==='changes')||written.required.some(role=>!written.votes.some(v=>v.role===role)))
+      // A mandate that stopped still shows the owner what its report found.
+      if(held?written?.sole&&!written.stale&&listed:!written||written.stale||unread||listed){usable.add(t.id);continue}
+    }
     if(missing.length){move('review',{roles:missing});continue}
     if(item.sql&&item.sql.status!=='passed'){ask('sql');continue}
     if(item.ci&&item.ci!=='passed'){
@@ -178,7 +195,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     const sources=tested(t,tasks)
     // Without an approved direction nobody has shown the owner how it looks. A passing build cannot answer that.
     const unseen=item.workshop&&coder(t)&&item.files.some(name=>/\.html?$/i.test(name))&&![...ancestors(t,tasks)].some(id=>taste(tasks.find(x=>x.id===id)))
-    const kind=(workshop&&item.workshop&&taste(t)?'design':'')||reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length?'evidence':
+    const kind=(workshop&&item.workshop&&taste(t)?'design':'')||reserved(t,brief)||(!t.acceptance?.trim()?'criteria':!item.votes.length&&!(short&&sources.length)?'evidence':
       sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'?unseen?'look':
         // Reviewers approved the last allowed version and still named a fault. It is shown, never dropped.
         item.votes.some(v=>v.defects)?'remarks':'':'code')
@@ -187,7 +204,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
       const fixes=assign(open,sources)
       const current=x=>{
         const task=tasks.find(t=>t.id===x.task),source=byId.get(x.task)
-        return task.status==='waiting'&&source&&task.reason==='Review '+source.folder&&(source.revisions??0)<retries
+        // Small work gets one correction. After that a second opinion is worth more than another round.
+        return task.status==='waiting'&&source&&task.reason==='Review '+source.folder&&(source.revisions??0)<(short||held?Math.min(1,retries):retries)
       }
       if(fixes&&fixes.every(current))move('return',{fixes})
       else ask('defects',undefined,{defects:open.map(d=>d.text),fixable:!!fixes&&fixes.every(x=>byId.has(x.task))})
@@ -241,21 +259,37 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   // The approved work: a different brief, repository or task list needs a new approval.
   function scopeOf(id,added){
     const {data,tasks}=project(id)
-    const {brief,repo,archived,decisions}=data.projects.find(p=>p.id===id)??{}
-    return tag([id,brief,repo??'',archived===true,tasks.filter(t=>t.id!==added).map(t=>[t.id,t.title,t.owner,t.after,t.acceptance??'',...(t.maker?[t.maker]:[]),...(t.topics?[t.topics]:[])]),...(decisions?[decisions]:[])])
+    const {brief,repo,archived,decisions,path:way}=data.projects.find(p=>p.id===id)??{}
+    return tag([id,brief,repo??'',archived===true,tasks.filter(t=>t.id!==added).map(t=>[t.id,t.title,t.owner,t.after,t.acceptance??'',...(t.maker?[t.maker]:[]),...(t.topics?[t.topics]:[])]),...(decisions?[decisions]:[]),...(way?[way]:[])])
+  }
+  // Work that may take the short path: small, made in the workshop, and without a later request of the owner about guarded work.
+  const could=(data,id,items)=>{
+    const p=data.projects.find(p=>p.id===id)
+    if(p?.path!=='short')return false
+    const tasks=data.tasks.filter(t=>t.project===id),page=items.find(e=>e.id===tasks[0]?.id)
+    return (!page||!!page.workshop)&&!items.some(e=>e.guarded)&&small(tasks,p.brief)
+  }
+  const fits=(data,id,items=host.items(id))=>load(id)?.workshop===true&&could(data,id,items)
+  // Only a running mandate works this way. After it, the usual reviews apply to a page that has no approval yet.
+  const short=(data,id)=>{
+    const items=host.items(id)
+    if(!fits(data,id,items))return false
+    if(strict(id))return true
+    const task=data.tasks.find(t=>t.project===id),page=items.find(e=>e.id===task.id)
+    return !!page&&reviewState(task,page,tag,projectScope(data,id)).votes.some(v=>v.role==='qa-engineer'&&v.verdict==='approve')
   }
   const running=(record,id)=>record?.state==='active'&&live.has(id)&&record.expires>now()
   const strict=id=>live.has(id)&&running(load(id),id)
   const measure=(id,report,record)=>{
-    const {tasks,brief}=project(id)
-    return assess({tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,
+    const {data,tasks,brief}=project(id),way=short(data,id)
+    return assess({short:way,held:!way&&fits(data,id),tasks,brief,items:report.items,recovery:report.recovery,tries:record.tries,polls:record.polls,known:record.known,
       hub:{mode:githubSettings().mode==='off'?'off':record.github,published:record.published,refused:record.refused,approved:record.approved},workshop:record.workshop===true,retries:report.retryLimit})
   }
 
   function view(id,report){
     const record=load(id)
     const hub=githubSettings(),linked=board().projects.find(p=>p.id===id)?.repo??''
-    const offer={github:{...hub,repo:linked,name:id},scope:scopeOf(id),requests:bounds.requests,days:bounds.days,workshop:host.workshop(),local:localProviders(),cloud:localModels().filter(m=>m.cloud).map(m=>'local:'+m.model)}
+    const offer={github:{...hub,repo:linked,name:id},scope:scopeOf(id),requests:bounds.requests,days:bounds.days,short:could(board(),id,host.items(id)),workshop:host.workshop(),local:localProviders(),cloud:localModels().filter(m=>m.cloud).map(m=>'local:'+m.model)}
     if(!record)return {state:'none',offer,closing:host.using(id)}
     // An answer that was still waiting when the Office closed is used as soon as somebody opens its project.
     if(record.answers?.length&&!timers.has(id))later(id)
@@ -320,6 +354,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     entry.votes=[...votes.filter(v=>v.role!==vote.role),{...vote,finding,verdict:'changes'}]
     if(fresh){entry.revisions=0;delete entry.ciAttempts}
     if(wish)entry.asked=[...(entry.asked??[]),{at:Date.now(),text:vote.finding}].slice(-4)
+    // Work that became guarded stays guarded, also after the request itself left the list.
+    if(wish&&reserved({owner:'frontend-developer',title:vote.finding,acceptance:'',topics:current.topics},''))entry.guarded=true
     host.persist(id,record)
   }
 
@@ -365,7 +401,10 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     }else if(['fix','known'].includes(action)){
       const record=host.record(id),report=record.items.find(e=>e.id===task)
       check(report?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder&&report.defects?.length,409)
-      if(action==='known')save(id,data=>{(data.known??={})[folder]=true})
+      if(action==='known'){
+        host.settle(id,task)
+        save(id,data=>{(data.known??={})[folder]=true})
+      }
       else{
         const fixes=assign(report.defects,tested(t,project(id).tasks))
         check(fixes?.every(x=>record.items.some(e=>e.id===x.task)),409)
@@ -684,6 +723,6 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
   }
 
   const changing=(id,task)=>!!load(id)?.answers?.some(a=>a.task===task&&a.action==='revise')
-  return {view,act,settled,strict,changing,kick(id){if(live.has(id))later(id)},
+  return {view,act,settled,strict,short,fits,changing,kick(id){if(live.has(id))later(id)},
     close(){closed=true;for(const timer of timers.values())clearTimeout(timer);live.clear()}}
 }
