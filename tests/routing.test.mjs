@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classify,decide,topicsIn } from '../apps/api/src/routing.mjs'
+import { classify,decide,servicesIn,topicsIn,without } from '../apps/api/src/routing.mjs'
 
 test('smart routing keeps explicitly private routine tasks off shared providers',()=>{
   const options={shared:true,antigravity:true,claudeLimit:1}
@@ -32,6 +32,20 @@ test('routing prioritizes risk over job title and never escalates without opt-in
     assert.equal(decide(task,['instinct'],policy,0).hold,'provider')
     assert.equal(decide(task,models,policy,2).hold,'budget')
   }
+})
+
+test('the name of a service is a topic only as a whole name, and the same word alone still counts',()=>{
+  const list='آخر deploy: لـcheckout-api نجح، Auth-Service رجع، billing-worker. Then payments-db'
+  assert.deepEqual(servicesIn(list),['checkout-api','auth-service','billing-worker','payments-db'])
+  // An address, a file, a path, a package or a longer name is no service of a list.
+  for(const text of ['checkout','check-out','https://auth-service.example.com/login','auth-service.js','src/auth-service','@acme/auth-service','auth-service-token','auth-service/login','src\\auth-service','auth-service:8080','payments api'])assert.deepEqual(servicesIn(text),[],text)
+  assert.equal(without('Pay in the checkout. See checkout-api',['checkout-api']).trim(),'Pay in the checkout. See')
+  assert.equal(without('See checkout-api',['checkout']),'See checkout-api')
+  assert.equal(without('See checkout-api',undefined),'See checkout-api')
+  const task=(title,topics)=>({owner:'frontend-developer',title,acceptance:'Works',topics})
+  assert.equal(classify(task('List with payments-api')),'sensitive')
+  assert.equal(classify(task('List with payments-api',['payments-api'])),'implementation')
+  assert.equal(classify(task('List with payments-api and card payments',['payments-api'])),'sensitive')
 })
 
 test('a word that the owner calls a topic stops counting, and protected words never do',()=>{

@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto'
 import {tested} from './reviews.mjs'
+import {rowRule} from './workshop-rules.mjs'
 import {clean,ensure} from './artifacts.mjs'
 
 // Acceptance checks are data that a tester writes: type, click, and what the page must show.
@@ -9,10 +10,10 @@ const actions=['type','click','shows','lacks']
 const page=/\.html?$/i
 const testers=(task,tasks)=>tasks.filter(x=>x.owner==='qa-engineer'&&tested(x,tasks).includes(task.id))
 
-export const pageRule='When you build a page, give every input, button, result and message its own id, and keep existing ids in later revisions.'
+export const pageRule='When you build a page, give every input, button, result and message its own id, and keep existing ids in later revisions.'+rowRule
 export const checkRule='Also add "checks", up to '+most+' acceptance checks that a browser runs on the delivered page in every build: '+
   '[{"task":"ID of the task that made the page","page":"path of its HTML file","about":"what is proven, in the language of the task title","steps":[{"do":"type","id":"amount","text":"12"},{"do":"click","id":"save"},{"do":"shows","id":"total","text":"12"},{"do":"lacks","id":"total","text":"NaN"}]}]. '+
-  'Use only these four actions and only ids that exist in the delivered files, without #. Cover every criterion that has a definite result, including wrong and empty input. '+
+  'Use only these four actions and only ids that exist in the delivered files, without #. Cover every criterion that has a definite result, including wrong and empty input. When an element has no id, or one that changes, leave that check out and name the criterion in the report. '+
   'Take each expected text from the criteria or the brief, never from what the code produces, and keep it to the shortest text that proves the point. '+
   'Every check starts on a freshly loaded page and ends with shows or lacks. A lacks step needs an element that exists, hidden or not. The page runs alone, without a server or internet. Leave out what needs a person. The checks do not count toward the length limit. '
 

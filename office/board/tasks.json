@@ -1032,7 +1032,8 @@
       "owner": "backend-developer",
       "title": "Let the owner say that names such as checkout-api are only invented services",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "The plan lists names such as checkout-api and one tick releases exactly that name. In a rehearsal the test task went back to Antigravity after the tick. All 564 tests pass on Linux. A separate reviewer read it twice; the last guard fixes have tests but were not read again. Not verified: a live plan."
     },
     {
       "id": "T073",
@@ -1040,7 +1041,8 @@
       "owner": "qa-engineer",
       "title": "Keep what only hinders an automatic check out of the defects for the owner",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "Testers no longer list what only hinders an automatic check, the report names the unchecked criterion, and makers count the ids of a list. Prompt rules only, with tests of the text and a separate review. Not verified: how the models follow them in a live run."
     }
   ]
 }

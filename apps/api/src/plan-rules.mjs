@@ -1,9 +1,9 @@
 import {ancestors,reviewers} from './reviews.mjs'
 import {reserved} from './mandate.mjs'
 import {criteriaLimit} from '../../../scripts/common.mjs'
-import {makers,usual} from './staffing.mjs'
+import {closed,makers,usual} from './staffing.mjs'
 import {fontList} from './fonts.mjs'
-import {topicsIn} from './routing.mjs'
+import {servicesIn,topicsIn} from './routing.mjs'
 
 // What the planner is told, what it may answer, and what the Office checks by itself.
 const coders=['frontend-developer','backend-developer','mobile-developer']
@@ -70,7 +70,7 @@ const rules=(staff,workshop,records)=>[
   'End with qa-engineer. Its "after" lists every code task, screens included, so that the finished product is tested. For Node or .NET the code task also delivers its automatic tests and the project file that runs them.',
   ...(workshop?['Few tasks is not a small product. Carry every wish of the owner about look, motion, feeling and quality into the title or acceptance of the design and interface tasks, in the owner\'s words. Never reduce it to a simple page. A developer who makes everything alone needs no separate task for shared names.']:[]),
   'Never write credentials or sample tokens. Describe an access header in plain words.',
-  'State sign-in, permissions, personal data and payments openly in the title or acceptance of each task that touches them. Never use such a word for an example or an invented name, because it holds the task back: call a sample service orders or search, not payments or auth.',
+  'State sign-in, permissions, personal data and payments openly in the title or acceptance of each task that touches them. Never use such a word for an example or an invented name, because it holds the task back: call a sample service orders or search, not payments, checkout, billing or auth. This also counts inside a name such as checkout-api. Keep the names of sample services out of the titles.',
   'Keep the plan small enough for 30 requests. Put the rest in "later", up to 6 short items. An empty list is fine.'
 ].join('\n')
 const request=s=>[data('Idea',s.brief),...source(s),data('Answers from the owner',s.answers.map(a=>({question:a.question,answer:a.answer})))].join('\n')
@@ -194,10 +194,25 @@ export function cause(task,brief){
 export const unsaid=s=>!!reserved({owner:'backend-developer',title:s.answers.map(a=>a.answer).join(' · '),acceptance:'',topics:s.topics},'')&&!ownerTasks(planTasks(s),s.brief).length
 // The tasks of a plan, with the words that the owner called a topic of the product.
 export const planTasks=({plan,topics=[]})=>topics.length?plan.tasks.map(t=>({...t,topics})):plan.tasks
+// A service that somebody builds here is no example. A title names what is built, in any spelling. Elsewhere the sentence says so.
+// This only catches the plain ways to say it. The sentence that the owner ticks is the real answer.
+const gap='(?:(?:an?|the|our|new|small|simple|internal|service|called|named|خدمة|سيرفس|جديدة|صغيرة|اسمها)[ \\t]+)'
+const strong='(?:\\b(?:build|implement|develop|program)(?:s|ing)?|(?<!\\p{L})[ول]?(?:ال)?(?:بناء|نبني|ابني|يبني|تطوير|نطور|تنفيذ|ننفذ|نفذ|برمجة|نبرمج|برمج))[ \\t]+'+gap+'{0,4}(?:ال)?ـ?'
+// These also describe data, as in "create a checkout-api problem", so more of the sentence has to fit.
+const weak='(?:\\b(?:create|make|write|code)(?:s|ing)?[ \\t]+'+gap+'{1,4}|(?<!\\p{L})[ول]?(?:اعمل|نعمل|يعمل|إنشاء|انشاء|اكتب|نكتب)[ \\t]+(?:خدمة|سيرفس)[ \\t]+'+gap+'{0,3})'
+function builds(name,titles,said){
+  const any=name.replaceAll('-','[\\s_-]?'),has=(rule,text)=>RegExp(rule,'iu').test(text.normalize('NFKC'))
+  return has('(?<![a-z0-9])'+any+'s?(?![a-z0-9])',titles)||has(strong+any+'(?![\\w-])',said)||
+    has(weak+any+'(?=[ \\t]*(?:$|[.,،:;\\n]|(?:that|which|to|with|in|for|and)\\b|\\p{Script=Arabic}))',said)||
+    has(any+'[ \\t]+(?:(?:must|should|will|has to) be|is|gets)[ \\t]+(?:built|implemented|developed|written)',said)
+}
 // Every word of this kind in the plan, so that one decision covers them all. An answer alone holds nothing back.
 export function planTopics({plan,brief,answers}){
   const held=[brief,...plan.tasks.flatMap(t=>[t.title,t.acceptance])].join('\n')
-  return topicsIn(held).length?topicsIn([held,...answers.map(a=>a.answer)].join('\n')):[]
+  const titles=plan.tasks.map(t=>t.title).join('\n'),said=[held,...answers.map(a=>a.answer)].join('\n')
+  // Only a name that holds work back is worth a question.
+  const all=text=>[...topicsIn(text),...servicesIn(text).filter(name=>closed({task:{owner:'backend-developer',title:name,acceptance:''}})&&!builds(name,titles,said))]
+  return all(held).length?all(said).slice(0,24):[]
 }
 
 // Problems the Office can see without asking an AI.

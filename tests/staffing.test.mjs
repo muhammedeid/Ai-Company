@@ -38,6 +38,11 @@ test('limits and failures come before the plan',()=>{
   assert.equal(closed({task:task('technical-writer'),also:['Technology: HTML','Not in this version: payments and login']}),false)
   assert.deepEqual(['Internal only: supplier prices','البيانات السرية','<main role="main">Log in</main>'].map(marked),[true,true,false])
   assert.equal(closed({task:task('technical-writer'),parents:[task('frontend-developer')],brief:'A lunch page that we deploy'}),false)
+  // The owner's word about a service name covers the task, what it reads and what was said about it. Nothing else opens.
+  const guide={...task('technical-writer','Guide to the row of checkout-api'),topics:['checkout-api']},page={...task('frontend-developer'),acceptance:'checkout-api is listed'}
+  assert.equal(closed({task:{...guide,topics:undefined},parents:[page]}),true)
+  assert.equal(closed({task:guide,parents:[page],brief:'A page with checkout-api',also:['The row of checkout-api is missing']}),false)
+  for(const text of ['Pay at the checkout','A page with auth-service','Holds passwords'])assert.equal(closed({task:guide,parents:[{title:text,acceptance:''}]}),true,text)
 })
 
 test('a maker corrects its own work once, and another model reviews it',()=>{

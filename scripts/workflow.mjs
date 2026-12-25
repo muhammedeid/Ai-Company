@@ -52,7 +52,7 @@ export function validate(data, staff = team(), config = company()) {
     }
     if (t.maker !== undefined) requireThat(['opus','sonnet','google'].includes(t.maker),'Unknown maker')
     if (t.topics !== undefined) requireThat(Array.isArray(t.topics) && t.topics.length > 0 && t.topics.length <= 24 &&
-      t.topics.every(word => typeof word === 'string' && /^\S{2,20}$/.test(word)),'Invalid task topics')
+      t.topics.every(word => typeof word === 'string' && /^\S{2,40}$/.test(word)),'Invalid task topics')
     requireThat(/^[PT]\d+$/.test(t.id) && !seen.has(t.id) && projects.has(t.project), 'Invalid task ID or project ' + t.id)
     requireThat(staff.has(t.owner) && phases.includes(t.status), 'Unknown owner or state for ' + t.id)
     requireThat(Array.isArray(t.after) && new Set(t.after).size === t.after.length &&

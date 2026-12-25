@@ -396,6 +396,49 @@ test('the owner says once that a word only names what the product shows',async t
   assert.ok(o.board().tasks.every(x=>!x.topics))
 })
 
+test('a check that no steady id allows is named in the report, and nobody asks for it',async()=>{
+  const {checkRule}=await import('../apps/api/src/acceptance.mjs'),{defectRule,reviewPrompt:report}=await import('../apps/api/src/reviews.mjs')
+  const judge=report({owner:'code-reviewer',strict:true},{id:'T002',owner:'qa-engineer',title:'Test',acceptance:'Works',after:['T001']},{defects:[],checks:[]},'report',[],[],true,checkRule)
+  assert.equal(judge.match(/the page gives no stable id for it/g)?.length,2)
+  assert.match(checkRule,/no id, or one that changes, leave that check out and name the criterion in the report/)
+  assert.match(defectRule,/no defect unless it also changes what a person sees or keeps/)
+})
+
+test('an invented service name does not take the work from the second provider once the owner has said so',async t=>{
+  const row=(owner,title,acceptance,maker,after=[])=>({...task(owner,title,after),acceptance,maker})
+  const rows=[row('frontend-developer','Shift page','Adding a problem of checkout-api shows it in the list','sonnet'),row('technical-writer','Guide to the page','Has the summary of checkout-api','google',[0]),
+    row('qa-engineer','Test the page','Adds a problem of checkout-api and closes it','google',[0])]
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),approve])
+  await o.start({brief:'A page for the shift handover'})
+  let v=await o.settled()
+  assert.deepEqual(v.topics,{words:['checkout-api'],on:false})
+  assert.deepEqual(v.plan.tasks.map(x=>x.route),['claude-standard','claude-standard','claude-standard'])
+  assert.ok(v.owner.some(x=>x.kind==='sensitive'))
+  v=await o.act('topics',{on:true})
+  assert.deepEqual(v.plan.tasks.map(x=>x.route),['claude-standard','google-fast','google-fast'])
+  assert.deepEqual(v.owner,[{index:0,kind:'look'}])
+  await o.commit(v)
+  assert.deepEqual(o.board().tasks.map(x=>x.topics),Array(3).fill(['checkout-api']))
+})
+
+test('a service that the plan builds is never offered as an example',async t=>{
+  const rows=[{...task('backend-developer','Build auth-service'),maker:'sonnet'},{...task('qa-engineer','Test the service',[0]),acceptance:'auth-service answers',maker:'google'}]
+  const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),approve])
+  await o.start({brief:'A small service'})
+  const v=await o.settled()
+  assert.deepEqual(v.topics,{words:[],on:false})
+  assert.ok(v.owner.some(x=>x.kind==='sensitive'))
+  const {planTopics}=await import('../apps/api/src/plan-rules.mjs')
+  const words=(title,acceptance,brief='A small product',answer='yes')=>planTopics({plan:{tasks:[{title,acceptance},{title:'Test it',acceptance:'Works'}]},brief,answers:[{answer}]})
+  for(const title of ['The program in apps/auth-service','Write auth-service.js','The auth service','AuthService in Node','Build the auth services'])assert.deepEqual(words(title,'auth-service answers'),[],title)
+  for(const [acceptance,brief] of [['billing-service charges each order','Build a billing-service that charges customers'],['We implement the new billing-service'],['billing-service بيرد','عايز تنفيذ خدمة billing-service للعملاء'],['بناء الـbilling-service'],
+    ['billing-service charges each order','Create a billing-service that charges customers'],['It works','Write a billing-service.'],['ترد','اعمل خدمة billing-service للعملاء'],['ترد','محتاج إنشاء خدمة billing-service'],['billing-service must be built with Node'],['It works','Build a small internal billing-service']])
+    assert.deepEqual(words('The backend',acceptance,brief),[],acceptance)
+  // Naming one as data in a list or in a problem is the case that the question exists for.
+  for(const text of ['Build a page that shows the state of billing-service','Build a page for billing-service','The last build of billing-service failed','Build rows for billing-service','بناء صفحة لـbilling-service','Build the page. billing-service appears first','Create a billing-service problem and close it','اعمل مشكلة في billing-service','Make billing-service red','مشكلة جديدة لـbilling-service تظهر في الأول','A deploy of billing-service failed'])
+    assert.ok(words('The page',text).includes('billing-service'),text)
+})
+
 test('an employee who prefers the shared bot does not get a released task',async t=>{
   const rows=[task('frontend-developer','Page with the last deploy'),task('qa-engineer','Test the page',[0])]
   const o=await office(t,['{"summary":"x","questions":[]}',plan(rows),approve])

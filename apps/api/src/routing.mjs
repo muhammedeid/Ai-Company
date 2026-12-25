@@ -3,12 +3,20 @@
 // Only words with one meaning belong here. "Recovery" can be a password, "integration" a payment gateway and "deploy_token" a secret, so they always count.
 // The same goes for a pair such as "deploy key" or "production data", and for the Arabic words, which also mean publishing and productivity.
 const operations=/\b(?:(?:deploy(?:s|ed|ing|ments?)?|rollback|infrastructure|ci\/cd)\b(?![\s-]+keys?\b)|production\b(?![\s-]+(?:keys?|data\w*|access|accounts?|users?)\b))/giu
-export const topicsIn=text=>[...new Set((text.normalize('NFKC').match(operations)??[]).map(word=>word.toLowerCase()))]
+// The hyphenated name of a service, such as checkout-api in a list of deployments. It names a program, not work on payments.
+const services=/(?<![\w@./\\-])[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:api|service|svc|worker|gateway|queue|db|web|app|job|proxy|server|cron)(?![\w@/\\-]|[.:]\w)/giu
+const found=(rule,text)=>[...new Set((text.normalize('NFKC').match(rule)??[]).map(word=>word.toLowerCase()))]
+export const topicsIn=text=>found(operations,text)
+export const servicesIn=text=>found(services,text).filter(name=>name.length<=40)
+// The text without the words that the owner called a topic of the product. Every other word still counts.
+export function without(text,topics){
+  const full=String(text).normalize('NFKC'),drop=word=>topics.includes(word.toLowerCase())?' ':word
+  return topics?.length?full.replace(services,drop).replace(operations,drop):full
+}
 
 // Local policy only. A route describes an intended use, not a benchmark or a price.
 export function classify(task){
-  const full=[task.title,task.acceptance].join(' ').normalize('NFKC')
-  const text=task.topics?.length?full.replace(operations,word=>task.topics.includes(word.toLowerCase())?' ':word):full
+  const text=without([task.title,task.acceptance].join(' '),task.topics)
   if(['security-engineer','software-architect','cto'].includes(task.owner) ||
     /\b(security|architecture|threat|oauth|rbac|authentication|authorization|credentials?|secrets?|encryption|production|destructive|data loss)\b|أمن|امن المعلومات|حماية|مصادقة|تشفير|صلاحيات|معمار|إنتاج|انتاج/i.test(text))return 'critical'
   // Keep explicitly private tasks off the shared bot, even for routine roles.

@@ -333,6 +333,13 @@ test('words that the owner called a topic of the product do not hold its work ba
   await until(s=>s.mandate.reason==='scope','pause')
 })
 
+test('code that only lists a service name does not wait for the owner as payment work',()=>{
+  const base={id:'T001',owner:'frontend-developer',title:'Shift page',acceptance:'A problem of checkout-api is listed',after:[],status:'waiting',reason:'Review f'}
+  assert.equal(reserved(base,'Shift page'),'sensitive')
+  assert.equal(reserved({...base,topics:['checkout-api']},'Shift page with checkout-api'),'')
+  assert.equal(reserved({...base,topics:['checkout-api'],title:'Shift page with a login'},'Shift page'),'sensitive')
+})
+
 test('owner-only categories and evidence rules do not depend on reviewers',()=>{
   const base={title:'Lunch',acceptance:'Works',after:[],status:'waiting',reason:'Review f',id:'T001'}
   for(const [owner,kind] of [['security-engineer','access'],['database-engineer','database'],['devops-engineer','operations'],['software-architect','technology'],['cto','technology'],['technical-writer','']])

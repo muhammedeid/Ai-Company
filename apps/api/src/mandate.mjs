@@ -1,6 +1,7 @@
 import {existsSync} from 'node:fs'
 import {change,json,path,LockedError,acceptedAs} from '../../../scripts/common.mjs'
 import {board,validate,reviseTasks} from '../../../scripts/workflow.mjs'
+import {without} from './routing.mjs'
 import {risky,reviewState,projectScope,ancestors,developer,tested} from './reviews.mjs'
 import {agyProvider} from './antigravity.mjs'
 import {localModels,localProviders} from './local-models.mjs'
@@ -33,7 +34,7 @@ export function reserved(task,brief){
   if(['security-engineer','database-engineer','devops-engineer'].includes(task.owner))
     return {'security-engineer':'access','database-engineer':'database','devops-engineer':'operations'}[task.owner]
   if(['software-architect','cto'].includes(task.owner)&&!agreed(task.title))return 'technology'
-  if(coder(task)&&guarded.test([task.title,task.acceptance].join(' ').normalize('NFKC')))return 'sensitive'
+  if(coder(task)&&guarded.test(without([task.title,task.acceptance].join(' '),task.topics)))return 'sensitive'
   return risky(task,brief)?'sensitive':''
 }
 

@@ -76,7 +76,15 @@ and the Office does not, so the plan asks once.
 - The tick covers the exact words that the screen lists. The Office collects them, and any other word is guarded as before.
 - It then stops counting these words in this project: for tasks that come back to the owner, for the number of
   reviewers and for the makers that may work on a task. The estimate and the makers on the screen change at once.
-- Only these can be listed: deploy and its forms, rollback, infrastructure, CI/CD and production, in English. A word
+- The name of a service in invented data counts too. A row such as `checkout-api` in an example used to look like payment
+  work, so the guide and the tests moved away from the second provider and the finished page waited for the owner. The
+  plan now lists such a name beside the words. The tick releases the whole name only: "checkout" alone still counts, and
+  so does any other word about payments or sign-in in the same task.
+- A name is listed only when it is lower-case words joined by hyphens that end in a kind of service, such as `-api`,
+  `-service`, `-worker` or `-db`. An address, a path, a file and a package are not. A service that the
+  plan builds is not listed either: one that a title names in any spelling, or one that follows a word such as "build"
+  in the idea or the acceptance. This is a guard, not proof, so tick only when the sentence on the screen is true.
+- These words can be listed too: deploy and its forms, rollback, infrastructure, CI/CD and production, in English. A word
   with a second meaning stays out: recovery can be a password, an integration can be a payment gateway, and the Arabic
   words also mean publishing and productivity. So do pairs such as "deploy key" and "production data". The rules for sign-in, permissions, privacy, personal data, secrets and money do not change.
 - Work of the DevOps, database and security roles still waits for the owner, and so do pipeline, SQL and shell files.

@@ -1,5 +1,8 @@
 import {fontList} from './fonts.mjs'
 
+// Without a steady id, the buttons of a list can be seen by a person and never by a check.
+export const rowRule=' Buttons in the rows of a list need one too. Count them, such as edit-1 for the first row, and never use a random value or the time, because then no check can press them.'
+
 // What a workshop employee is told. The craft bar is the point: a working page that looks unfinished is a failed delivery.
 const common=[
   'You are working alone in this folder with file tools only. Write the complete delivery as real files here. There is no length limit: use as many files and lines as good work needs, up to 60 text files of 256 KB each.',
@@ -10,7 +13,7 @@ const common=[
 ]
 const page=[
   'Pages must open directly from these files in a browser: plain HTML, CSS and classic JavaScript files with relative paths, loaded with <script src defer> and never with type="module", because Chrome refuses modules in a page opened from disk; no build step, no packages, no CDN and nothing from the internet.',
-  'Give every input, button, result and message its own id, and keep existing ids in later revisions. Acceptance checks use them, and a check expects a result within three seconds.',
+  'Give every input, button, result and message its own id, and keep existing ids in later revisions. Acceptance checks use them, and a check expects a result within three seconds.'+rowRule,
   'Fonts: link the ones you want by these paths. The Office adds the files, so do not create them. Any other font falls back to the system.\n'+fontList
 ]
 const craft=[

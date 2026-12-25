@@ -156,7 +156,10 @@ least two faults were found later. It gets that work again when these results ar
   normally need none. With Antigravity allowed and connected, it reviews ordinary
   text that Claude wrote, unless its record is weak. Risky work stays on Claude.
 - A test or evidence task that covers a developer's work returns its defects as a list,
-  not only as text. Open defects go back to the developer, then the work is reviewed
+  not only as text. A defect is something that breaks a criterion or that a user would notice.
+  What only hinders an automatic check, such as a random id on a button, is no defect: the report
+  names the criterion that stayed unchecked, and makers are told to count the ids of a list.
+  Open defects go back to the developer, then the work is reviewed
   and tested again. Each round uses about four requests.
 - The review of a test report judges the report. A correct listed defect is a reason to
   approve it, because the defect then reaches the developer. A tester never repairs the

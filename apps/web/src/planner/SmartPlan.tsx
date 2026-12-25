@@ -137,7 +137,7 @@ export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{dec
     return all
   },{}))
   // Words about running systems may only name what the product shows. The owner knows that, the Office does not.
-  const topics=s.topics?.words??[],topic=(word='')=>topics.some(x=>word.toLowerCase().includes(x))
+  const topics=s.topics?.words??[],topic=(word='')=>topics.find(x=>word.toLowerCase().match(/[a-z0-9/-]+/g)?.includes(x))
   const good=s.review==='approved'||s.review==='improved'&&!s.open?.length
   return <article className="plan-form plan-summary" data-testid="planner-summary">
     <p dir={dirOf(s)}>{s.summary}</p>
@@ -153,13 +153,13 @@ export function PlanSummary({s,t,tasks,busy,edited,again,liked,like,decide}:{dec
         {s.examples.map(e=><dd key={e.id}><label className="plan-check"><input type="checkbox" data-testid={'planner-example-'+e.id} checked={liked.includes(e.id)} disabled={busy||!liked.includes(e.id)&&liked.length>=2}
           onChange={()=>like(liked.includes(e.id)?liked.filter(x=>x!==e.id):[...liked,e.id])}/><span><bdi>{e.name}</bdi>{s.chosen?.includes(e.id)&&<em>&nbsp;{t('اختاره المنسق','Picked by the orchestrator')}</em>}</span></label></dd>)}</div>}
       {same&&<div><dt>{t('تكلفة التنفيذ','Cost to build')}</dt><dd>{t('حوالي '+s.requests+' طلب من غير تصليحات، والتصليح ممكن يزودهم للضعف أو أكتر. التفويض الواحد حده 30.','About '+s.requests+' requests without corrections, which can double that or more. One mandate allows 30.')}</dd></div>}
-      {same&&<div><dt>{t('هيرجع لقرارك','Comes back to you')}</dt>{held.length?<>{held.map((o,i)=><dd key={i}>{t('مهمة','Task')} {o.tasks.join(t('، ',', '))}: {topic(o.word)?kinds.operations:kinds[o.kind]??kinds.sensitive}{o.word&&<>{o.from==='idea'?t('، بسبب كلمة في وصف الفكرة: ',', because of a word in the idea: '):t('، بسبب كلمة في المهمة: ',', because of a word in the task: ')}<bdi><b>{o.word}</b></bdi></>}</dd>)}
+      {same&&<div><dt>{t('هيرجع لقرارك','Comes back to you')}</dt>{held.length?<>{held.map((o,i)=><dd key={i}>{t('مهمة','Task')} {o.tasks.join(t('، ',', '))}: {topic(o.word)?topic(o.word)?.includes('-')?t('اسم خدمة','the name of a service'):kinds.operations:kinds[o.kind]??kinds.sensitive}{o.word&&<>{o.from==='idea'?t('، بسبب كلمة في وصف الفكرة: ',', because of a word in the idea: '):t('، بسبب كلمة في المهمة: ',', because of a word in the task: ')}<bdi><b>{o.word}</b></bdi></>}</dd>)}
         {held.some(o=>o.from==='idea'&&!topic(o.word))&&<dd><small>{t('لو الكلمة دي مجرد مثال أو اسم، غيّرها في الفكرة وخطط تاني عشان المهام ما ترجعلكش من غير داعي.','If that word is only an example or a name, change it in the idea and plan again, so the tasks do not come back to you without need.')}</small></dd>}</>:
         <dd>{s.unsaid&&<b>{t('إجاباتك فيها أمان أو دفع أو بيانات خاصة، ومفيش مهمة بتقول كده. ','Your answers mention security, payments or private data, and no task does. ')}</b>}{t('مفيش مهمة مكتوب فيها أمان أو صلاحيات أو بيانات خاصة. لو مهمة فيها حاجة منهم، اكتبها في معيار القبول.','No task mentions security, access or private data. If one involves them, say so in its acceptance criteria.')}</dd>}</div>}
-      {!!topics.length&&<div><dt>{t('كلام عن التشغيل','Words about running systems')}</dt><dd className="plan-choice"><label className="plan-check"><input type="checkbox" data-testid="planner-topics" checked={!!s.topics?.on} disabled={busy} onChange={e=>decide(e.target.checked)}/>
-          <span><b>{t('المشروع بيعرض الكلام ده بس، ومحدش هنا بينفّذه: ','This product only shows these words, and nobody here carries them out: ')}{topics.map((x,i)=><Fragment key={x}>{i>0&&t('، ',', ')}<bdi>{x}</bdi></Fragment>)}</b>
-            <small>{t('علّم هنا لو ده صح. المهام مش هترجعلك بسبب الكلام ده، وAntigravity يقدر يشتغل فيها لو سمحتله. قواعد الدخول والصلاحيات والبيانات الشخصية والفلوس زي ما هي.',
-              'Tick this if it is true. Tasks do not come back to you because of these words, and Antigravity may work on them if you allow it. The rules for sign-in, permissions, personal data and money stay as they are.')}</small></span></label></dd></div>}
+      {!!topics.length&&<div><dt>{t('كلام عن التشغيل وأسماء خدمات','Words about running systems, and service names')}</dt><dd className="plan-choice"><label className="plan-check"><input type="checkbox" data-testid="planner-topics" checked={!!s.topics?.on} disabled={busy} onChange={e=>decide(e.target.checked)}/>
+          <span><b>{t('المشروع بيعرض الكلام ده بس، ومحدش هنا بينفّذه أو بيبني الخدمات دي: ','This product only shows these words. Nobody here carries them out or builds these services: ')}{topics.map((x,i)=><Fragment key={x}>{i>0&&t('، ',', ')}<bdi>{x}</bdi></Fragment>)}</b>
+            <small>{t('علّم هنا لو ده صح. المهام مش هترجعلك بسبب الكلام ده، وAntigravity يقدر يشتغل فيها لو سمحتله. قواعد أي كلام تاني عن الدخول والصلاحيات والبيانات الشخصية والفلوس زي ما هي.',
+              'Tick this if it is true. Tasks do not come back to you because of these words, and Antigravity may work on them if you allow it. The rules for other words about sign-in, permissions, personal data and money stay as they are.')}</small></span></label></dd></div>}
     </dl>
     <div className="plan-verdict" data-good={good} data-testid="planner-review" data-review={s.review}>
       <strong>{states[s.review??'missing']}</strong>
