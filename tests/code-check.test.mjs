@@ -59,6 +59,7 @@ test('the Office reads a delivery beside the files of others and reports only it
 const npm=`#!/usr/bin/env node
 const [cmd,...rest]=process.argv.slice(2)
 if(cmd==='install'&&process.env.NO_PACKAGE){console.error('npm error code '+process.env.NO_PACKAGE);process.exit(1)}
+if(cmd==='ci'){console.error('npm error code EUSAGE');process.exit(1)}
 if(cmd==='audit'){if(process.env.NO_AUDIT)process.exit(1)
   console.log(JSON.stringify({vulnerabilities:{lodash:{name:'lodash',severity:'high',isDirect:true,fixAvailable:{name:'lodash',version:'4.18.1'}},send:{name:'send',severity:'low',isDirect:true,fixAvailable:true},
     qs:{name:'qs',severity:'high',isDirect:false,fixAvailable:{name:'express',version:'4.22.3'}},express:{name:'express',severity:'critical',isDirect:true,fixAvailable:{name:'express',version:'4.22.3'}}}}));process.exit(1)}
@@ -100,6 +101,9 @@ test('the build names the place of each fault for Node, .NET and Python',{skip:p
     put('net/Program.cs','class P{}')
     assert.deepEqual(verify('net').lines,['code-lint Program.cs:7 CS4014','code-types Program.cs:9 CS0103','package-risk Api.csproj Newtonsoft.Json'])
     assert.deepEqual(verify('net',{NO_LIST:'1'}).lines,['tool-missing dotnet-list'])
+    // A lock file that no longer fits is no fault of the code.
+    put('node/package-lock.json','{}')
+    assert.deepEqual(verify('node').lines,node.lines)
     // A version that does not exist is for the maker, a server that does not answer is not.
     const lost=verify('node',{NO_PACKAGE:'ETARGET'})
     assert.deepEqual([lost.lines,diagnose(lost.out).code],[['package-missing package.json'],'package-missing'])

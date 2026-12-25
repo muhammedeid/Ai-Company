@@ -32,9 +32,11 @@ const severe=/^(high|critical)$/i
 // A package or version that does not exist is for the maker. A server that does not answer is not.
 const absent=/npm (?:err!|error) code (?:ETARGET|E404|ERESOLVE|EINVALIDPACKAGENAME)|No matching distribution found|ResolutionImpossible|conflicting dependencies|Invalid requirement|error NU(?:1101|1102|1103|1107|1605)\b/i
 export function installPackages(step,dir){
-  const mode=existsSync(join(dir,'package-lock.json'))?'ci':'install'
-  step.start(dir,'npm '+mode)
-  const r=call(dir,'npm',mode,'--ignore-scripts','--no-audit','--no-fund')
+  let mode=existsSync(join(dir,'package-lock.json'))?'ci':'install'
+  const install=()=>{step.start(dir,'npm '+mode);return call(dir,'npm',mode,'--ignore-scripts','--no-audit','--no-fund')}
+  let r=install()
+  // A maker without a command line cannot renew the lock file after changing a version, so package.json decides then.
+  if(!r.ok&&mode==='ci'&&/npm (?:err!|error) code EUSAGE/i.test(r.all)){console.log('package-lock.json does not fit package.json any more.');mode='install';r=install()}
   if(r.ok)console.log(r.all.trimEnd())
   else if(absent.test(r.all))report(step,[['package-missing',place(step.root,dir,'package.json')]],r.all)
   else missing(step,'npm-'+mode,r.all)

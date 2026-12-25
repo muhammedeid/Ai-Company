@@ -1018,7 +1018,8 @@
       "owner": "devops-engineer",
       "title": "Run lint, type check and a package security check in the build of a delivery",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "A delivery's build reports real mistakes, wrong types and unsafe or missing packages for Node, .NET and Python with file and line, and the Office reads JS/TS before a review. 609/609 on Linux, real tools tried on planted faults and sound projects, separate reviewer's findings closed. Not yet run on GitHub or live"
     },
     {
       "id": "T071",

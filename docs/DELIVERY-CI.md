@@ -27,7 +27,7 @@ costs a request. So from the project's ESLint only a fixed list of rules counts,
   Packages that only build a Node.js project do not count.
 - A checker of types or packages that cannot run, for example because its server does not answer, stops the build and goes to DevOps.
   Vue and Svelte files are the exception: without `vue-tsc` in the project only their own build judges them.
-- A package or version that does not exist goes back to the maker.
+- A package or version that does not exist goes back to the maker. A lock file that no longer fits `package.json` is renewed for that build only.
 - All faults of one build go back to the maker together, with file and line. The Office accepts a path only when the delivery
   holds that file, a package only when the delivery asks for it, and a rule only by its number or from a fixed list. No other
   word of the log reaches a prompt. A fault in a file of another delivery is investigated, not returned to this maker.
