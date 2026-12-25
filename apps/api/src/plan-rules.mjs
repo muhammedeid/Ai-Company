@@ -1,5 +1,5 @@
-import {ancestors,reviewers} from './reviews.mjs'
-import {reserved,small} from './mandate.mjs'
+import {ancestors,reviewers,risky} from './reviews.mjs'
+import {guarded,reserved,small,subject} from './mandate.mjs'
 import {criteriaLimit} from '../../../scripts/common.mjs'
 import {closed,makers,usual} from './staffing.mjs'
 import {fontList} from './fonts.mjs'
@@ -181,9 +181,9 @@ export const ownerTasks=(tasks,brief,workshop=false)=>tasks.flatMap((t,index)=>{
 
 // The words that hold a task back, so the owner can tell a real risk from an example name.
 export function cause(task,brief){
-  // The same split as the gate: sign-in words count in a developer's task, and the idea is read by the general rule.
-  const held=(title,from)=>reserved({owner:from==='task'?task.owner:'qa-engineer',title,acceptance:'',topics:task.topics},'')==='sensitive'
-  for(const [from,text] of [['task',task.title+' '+task.acceptance],['idea',brief]]){
+  // The same split as the gate: sign-in words count in the task itself, and the idea is read by the general rule.
+  const held=(text,from)=>from==='task'&&guarded.test(text)||risky({title:text,acceptance:'',topics:task.topics},'')
+  for(const [from,text] of [['task',subject(task)],['idea',brief]]){
     const words=text.split(/[\s,،.:;؛()"«»]+/).filter(Boolean)
     for(let size=1;size<=3;size++)for(let i=0;i+size<=words.length;i++){
       const word=words.slice(i,i+size).join(' ')

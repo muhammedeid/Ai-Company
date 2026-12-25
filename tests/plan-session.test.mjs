@@ -362,6 +362,13 @@ test('the owner sees which word holds a task back',async t=>{
   // Only the word that really holds this role back is named.
   assert.deepEqual(ownerTasks([task('qa-engineer','Test the admin screen')],'Outage of the payments service'),[{index:0,kind:'sensitive',word:'payments',from:'idea'}])
   assert.deepEqual(ownerTasks([task('code-reviewer','Check the admin screen')],'Outage of the orders service'),[])
+  // A guide and a report are held by the words of their own subject.
+  assert.deepEqual(ownerTasks([task('technical-writer','Guide to sign in'),task('qa-engineer','اختبار كشف المرتبات')],'Outage of the orders service'),
+    [{index:0,kind:'sensitive',word:'sign in',from:'task'},{index:1,kind:'sensitive',word:'المرتبات',from:'task'}])
+  assert.deepEqual(ownerTasks([{...task('qa-engineer','Test the screen'),acceptance:'Each role sees its salaries'},task('qa-engineer','Test the user roles')],'Outage of the orders service').map(x=>x.word),['salaries','roles'])
+  // The idea is read by the general rule, so "patients" there holds nothing and is not named.
+  assert.deepEqual(ownerTasks([task('qa-engineer','Test the screen')],'Patients see their payments'),[{index:0,kind:'sensitive',word:'payments',from:'idea'}])
+  assert.deepEqual(ownerTasks([task('qa-engineer','Test the screen')],'Patients book a visit'),[])
 })
 
 test('the owner says once that a word only names what the product shows',async t=>{
@@ -474,7 +481,7 @@ test('only one page and its tester take the short path',async t=>{
   const run=async(rows,extra={},options)=>{const o=await office(t,[start,plan(rows),approve],options);await o.start({brief:'A small page',...extra});return {o,v:await o.settled()}}
   for(const [rows,why,extra,options] of [
     [[page,task('technical-writer','Guide',[0]),task('qa-engineer','Test the page',[0])],'parts'],[[task('backend-developer','Service'),test],'parts'],
-    [[task('frontend-developer','Page with a login'),test],'guarded'],[[page,test],'guarded',{brief:'A page for salaries and payments'}],[[page,test],'workshop',{},{workshop:false}]
+    [[task('frontend-developer','Page with a login'),test],'guarded'],[[page,task('qa-engineer','Test the page and its salaries',[0])],'guarded'],[[page,test],'guarded',{brief:'A page for salaries and payments'}],[[page,test],'workshop',{},{workshop:false}]
   ]){
     const {o,v}=await run(rows,extra,options)
     assert.deepEqual([v.used,v.review,v.path.short,v.path.why],[3,'approved',false,why],why)

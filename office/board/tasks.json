@@ -1044,6 +1044,15 @@
       "after": [],
       "status": "done",
       "result": "Testers no longer list what only hinders an automatic check, the report names the unchecked criterion, and makers count the ids of a list. Prompt rules only, with tests of the text and a separate review. Not verified: how the models follow them in a live run."
+    },
+    {
+      "id": "T074",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Keep guides and test reports about protected work for the owner, like the code",
+      "after": [],
+      "status": "done",
+      "result": "One word list now holds code, documents and reports of every role, and the plan names the word. A report may still name an author, an admin screen or an expiry date. All 565 tests pass on Linux and a separate reviewer approved the rule on the third reading. Not verified: a live plan."
     }
   ]
 }
