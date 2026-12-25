@@ -42,8 +42,8 @@ test('limits and failures come before the plan',()=>{
   const guide={...task('technical-writer','Guide to the row of checkout-api'),topics:['checkout-api']},page={...task('frontend-developer'),acceptance:'checkout-api is listed'}
   assert.equal(closed({task:{...guide,topics:undefined},parents:[page]}),true)
   assert.equal(closed({task:guide,parents:[page],brief:'A page with checkout-api',also:['The row of checkout-api is missing']}),false)
-  for(const text of ['Users sign up, then log into the page','Guide for admins','يدخل بكلمة سر','إنشاء حساب للموظف'])assert.equal(closed({task:task('technical-writer'),brief:text}),true,text)
-  for(const text of ['Every change is logged in the list','طريقة حساب الإجمالي'])assert.equal(closed({task:task('technical-writer'),brief:text}),false,text)
+  for(const text of ['Users sign up, then log into the page','Guide for admins','يدخل بكلمة سر','إنشاء حساب للموظف','Only the author can edit','A note can be deleted by its author','تاريخ انتهاء صلاحية الجلسة'])assert.equal(closed({task:task('technical-writer'),brief:text}),true,text)
+  for(const text of ['Every change is logged in the list','طريقة حساب الإجمالي','A minus sign in red','The author of each note','تاريخ انتهاء الصلاحية'])assert.equal(closed({task:task('technical-writer'),brief:text}),false,text)
   for(const text of ['Pay at the checkout','A page with auth-service','Holds passwords'])assert.equal(closed({task:guide,parents:[{title:text,acceptance:''}]}),true,text)
 })
 

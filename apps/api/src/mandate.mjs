@@ -55,19 +55,38 @@ const ordinary=new RegExp([
   // A paper is signed in a town, and a name is signed in a box.
   String.raw`\b(?:contracts?|forms?|documents?|receipts?|papers?) (?:is|are|was|were|must be) signed in\b|\bsigns in(?= the box\b)`,
   // Goods come in too.
-  String.raw`(?<!\p{L})[وف]?(?:[هح]?[يتنأا])?سج\u0651?ل(?:وا|ي)? دخول(?= (?:وخروج )?(?:ال)?(?:بضاع|بضائع|منتج|صنف|[أا]صناف|شحن|كرت|كراتين|عربي|مخزون|خام))`
+  String.raw`(?<!\p{L})[وف]?(?:[هح]?[يتنأا])?سج\u0651?ل(?:وا|ي)? دخول(?= (?:وخروج )?(?:ال)?(?:بضاع|بضائع|منتج|صنف|[أا]صناف|شحن|كرت|كراتين|عربي|مخزون|خام))`,
+  // A minus sign and a change log are things. The article shows it, and every other "sign in" or "log in" counts, also before a place.
+  String.raw`\b(?:an?|the|each|every|its) (?:[a-z]+ )?(?:minus|plus|equals?|percent|currency|dollar|euro|pound|warning) sign (?:in|on)`+spot,
+  String.raw`(?<!\b(?:after|before|on|make) )\b(?:an?|the|each|its) (?:change|error|activity|event|audit|update) log in`+spot
 ].join('|'),'giu')
-// The text without its ordinary sentences. A dot stands in their place and keeps the words around it apart.
-export const plain=text=>text.replace(ordinary,'·')
 
-// A report on any page may name an author, the admin screen or an expiry date, whose Arabic word also means permission.
+// The author of a note is a name to show, and the Arabic word for permission is also in the expiry date of a product.
+// An expiry date is free beside the name of a product. Alone, it and the author are free only in a sentence
+// with no other words than these, which show and sort things. The lists name no people: "each user sees" can be a right.
+const showing=/^(?:the|an?|of|each|every|all|its|and|or|with|by|in|on|under|above|below|beside|next|page|list|card|table|row|column|header|footer|shows?|displays?|lists?|sort(?:s|ed|ing)?|order(?:s|ed)?|filter(?:s|ed|ing)?|search(?:es|ing)?|group(?:s|ed)?|names?|titles?|dates?|years?|time|prices?|ratings?|genres?|photos?|pictures?|text|small|bold|gr[ae]y|notes?|books?|recipes?|articles?|posts?|stories|story|poems?|quotes?|comments?|news|songs?|authors?|authored|·)$/iu
+const goods='(?:و|ب|ل)?(?:ال|لل)?(?:منتج|صنف|[أا]صناف|دوا(?!م)|[أا]دوي|سلع|بضاع|[أا]كل|طعام|خام|عبو|علب)\\p{L}*'
+const listing=new RegExp('^(?:'+goods+'|و?(?:ال)?(?:كل|لكل|في|فيه|فيها|على|مع|معاه|معاها|تحت|جنب|حسب|عرض|يعرض|تعرض|بيعرض|يظهر|تظهر|بيظهر|بتظهر|ترتيب|مترتب[ةه]?|فلتر[ةه]?|تاريخ|تواريخ|انتهاء|صلاحي[ةه]|[إا]نتاج|[اإ]سم|سعر|كمي[ةه]|صور[ةه]|قايم[ةه]|جدول|صفح[ةه]|عمود|صف)|·)$','iu')
+const expiry=new RegExp('(?:تاريخ|تواريخ) (?:انتهاء )?الصلاحي[ةه](?!\\p{L})','giu')
+const dated=new RegExp('(?:(?:تاريخ|تواريخ) (?:انتهاء )?|انتهاء )صلاحي[ةه](?= (?:كل )?'+goods+')|(?<!\\p{L})'+goods+' (?:ال)?منتهي[ةه]? الصلاحي[ةه](?!\\p{L})','giu')
+// A limit in another sentence may be about the author, and an author who can do something is a person with a right.
+const limit=/\b(?:only|except|unless|nobody|no one|none|else|other people|others|own|person)\b|\bauthors? (?:can|sees?|sorts?|filters?|shows?|lists?)\b|\bshow(?:s|ing)? (?:(?:an?|the|each|every|all) )?authors?\b(?! (?:of|names?)\b)|(?<!\p{L})(?:بس|فقط|محدش|غير|[إا]لا|ممنوع)(?!\p{L})/iu
+const free=(text,words,rule)=>text.replace(/[^.;؛!?؟·\n]+/g,part=>part.trim().split(/[\s,،"]+/).filter(Boolean).every(word=>words.test(word))?part.replace(rule,'·'):part)
+// The text without its ordinary sentences. A dot stands in their place and keeps the words around it apart.
+export const plain=text=>{
+  const rest=text.replace(ordinary,'·')
+  return limit.test(text)?rest:free(free(rest.replace(dated,'·'),showing,/\bauthor(?:s|ed)?\b/giu),listing,expiry)
+}
+
+// A report on any page may also name the admin screen, and any author or expiry date.
 const everyday=/\bauthor(?:s|ed)?\b|\badmin(?:s|istrators?)?(?=[ -](?:screen|page|panel|dashboard)s?\b)|(?:شاش|صفح|لوح)[ةه] (?:(?:ال)?تحكم )?(?:ال)?[أا]دمن(?!\p{L})|(?:(?:تاريخ|تواريخ)(?: انتهاء)? (?:ال)?|(?:انتهاء|منتهي[ةه]?) ال)صلاحي[ةه]/giu
 // The words of a task that can hold it back. Code, guides and reports follow one list, because each of them tells how the work is done.
 export function subject({owner,title,acceptance,topics}){
-  const [name,terms]=[title,acceptance??''].map(text=>plain(without(text,topics)))
-  if(!['qa-engineer','code-reviewer'].includes(owner))return name+' '+terms
-  // The acceptance of a report may also say role and session, as in the role of a button. The dot keeps the words around it apart.
-  return (name+' '+terms.replace(/\b(?:roles?|sessions?)\b/giu,'·')).replace(everyday,'·')
+  const [name,terms]=[title,acceptance??''].map(text=>without(text,topics))
+  // The title and the acceptance are two texts, so "a warning sign" and "On a phone" do not become "sign on".
+  if(!['qa-engineer','code-reviewer'].includes(owner))return plain(name+' · '+terms)
+  // The acceptance of a report may also say role and session, as in the role of a button.
+  return plain(name+' · '+terms.replace(/\b(?:roles?|sessions?)\b/giu,'·')).replace(everyday,'·')
 }
 
 // Decisions that stay with the owner whatever the reviewers say.

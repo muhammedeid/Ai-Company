@@ -442,6 +442,24 @@ test('every form of a protected word holds the work, in Arabic and in English',(
   for(const title of ['Test the admins page','اختبار شاشة الأدمن'])assert.equal(answers(title),'sensitive sensitive free',title)
 })
 
+test('an ordinary sentence that only looks protected holds no work, and its protected neighbour still does',()=>{
+  for(const title of [
+    'The total shows a minus sign in red','A warning sign on the page','A plus sign in the corner','The change log in the page','The error log in the console',
+    'The author of each note','Each note shows its author and the time','Filter the notes by author','A list with the author of each note',
+    'تاريخ انتهاء الصلاحية','كل منتج بيظهر معاه تاريخ انتهاء الصلاحية','يعرض تاريخ انتهاء صلاحية كل منتج','عرض تاريخ الصلاحية لكل منتج','تواريخ انتهاء صلاحية المنتجات','المنتجات منتهية الصلاحية'
+  ])assert.equal(answers(title),goes,title)
+  // The end of a title and the start of an acceptance are no phrase.
+  assert.equal(answers('Show the author of each note','Nobody else sees the pin button'),'sensitive sensitive free')
+  assert.equal(answers('Page with a warning sign','On a phone the sign stays visible'),goes)
+  for(const title of [
+    'Sign in on the page','Log in the system with a code','The sign in button in red','Registration plus sign in the header','Show the warning sign in page','Each day 30 percent sign in every morning',
+    'The minus sign in red and the salaries','Authorised staff','The change log in the page of the admins','صلاحية المدير','تاريخ انتهاء الصلاحية وصلاحية الحذف','Only 40 percent sign in the app','After an update log in the app','Staff can change log in the settings','Each update log in the user again','Press the plus sign on the card to sign the guest in'
+  ])assert.equal(answers(title),waits,title)
+  // Who may do something, and what ends besides a product, still count in code and guides. Reports never waited for these.
+  for(const title of ['Only the author can delete a note','A note can be deleted by its author','Restrict editing to the author','Show the delete button to the author','Authors manage their posts','Let each author update a recipe','The post is editable by its author','Who may delete a note: the author','Show the author of each note a pin button','Confirm the author of every comment with an email code','Show the author of each note. Only that person can delete it','Set the author name from the cookie','حدد تاريخ الصلاحية لكل ممرضة','كود التفعيل وتاريخ انتهاء الصلاحية','حدد للموظف تاريخ انتهاء الصلاحية','The author of the note can edit it','Guide for authors','Each author sees his notes','Show each author all their posts','Show each author all posts','Each user sees posts by author','تعديل تاريخ انتهاء صلاحية المنتجات للأمين بس','يظهر تاريخ الصلاحية مع اسم المستخدم','تاريخ انتهاء صلاحية الجلسة','تاريخ انتهاء صلاحية المستخدم','رقم الكارت وتاريخ انتهاء الصلاحية','تاريخ انتهاء الصلاحية لكل موظف'])
+    assert.equal(answers(title),'sensitive sensitive free',title)
+})
+
 test('a second provider reviews Claude work when the owner allowed it, but never risky work',async t=>{
   const {root,start,until,act,rest}=await fixture(t,[['technical-writer',[],'Lunch guide'],['technical-writer',[],'Describe payments'],['business-analyst',[],'Lunch rules']])
   const exe=join(root,process.platform==='win32'?'agy.exe':'agy')

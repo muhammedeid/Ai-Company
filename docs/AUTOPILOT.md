@@ -57,9 +57,13 @@ browser when they open its preview.
 - The task is not in a category reserved for the owner. The same words count in code, documents and
   reports, so a guide to sign-in or a test of the salaries page waits like the code does. The list holds
   more than one form of a word, in Arabic and English, such as signing in, admins, a password or a new
-  account. A change that is "logged in the list" is ordinary work. A test or review report does not wait
-  for naming an author, an admin screen or an expiry date, or for the words role and session in its
-  acceptance, because a report on any page can use them.
+  account. Ordinary sentences that only look like one do not wait: a change that is logged in the list,
+  a minus sign in red, the change log in the page, a list with the author of each note, or the expiry
+  date of a product. The word author, and an expiry date without the name of a product, are free only in
+  a sentence that shows or sorts things and has no other words. A person, a right or a limit such as
+  "only" in it keeps it waiting. A test or review report does not wait for naming any author, an admin
+  screen or an expiry date, or for the words role and session in its acceptance, because a report on any
+  page can use them.
 - Tests that cover the work report no open defect.
 - Revisions stay within the existing limit. A repeated failure changes the
   approach once, then goes to the owner.

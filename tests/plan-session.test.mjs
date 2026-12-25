@@ -377,6 +377,10 @@ test('the plan names the word that holds the task, not a sentence that only look
   for(const [title,expected] of [['Guide to signing in','signing in'],['Only administrators can delete a note','administrators'],['دليل تغيير كلمة السر','كلمة السر'],['دليل إنشاء حساب','إنشاء حساب'],['Guide to creating an account','creating an account'],
     ['Every change is logged in the list of user accounts','user accounts'],['الموظف يسجل دخوله','يسجل دخوله']])
     for(const owner of ['frontend-developer','technical-writer','qa-engineer'])assert.equal(word(title,undefined,owner),expected,owner+': '+title)
+  // These look protected from close by, and the sentence shows that they are not.
+  for(const start of ['The total shows a minus sign in red','The change log in the page','The author of each note'])assert.equal(word(start+'. Beside it are the bank details'),'bank details',start)
+  assert.equal(word('تاريخ انتهاء الصلاحية. كشف المرتبات'),'المرتبات')
+  assert.equal(word('Page with a warning sign','On a phone it shows the user accounts'),'user accounts')
   // A comma or a full stop ends a phrase.
   assert.equal(word('Each row has a sign. In the footer, the bank details'),'bank details')
 })
@@ -506,6 +510,8 @@ test('only one page and its tester take the short path',async t=>{
   await s.act('answer',{answers:['Each user signs in with a password']})
   const told=await s.settled()
   assert.deepEqual([told.used,told.review,told.path],[3,'approved',{short:false,why:'guarded',possible:false}])
+  // A minus sign is no reason for the full path.
+  assert.deepEqual((await run([{...page,acceptance:'The total shows a minus sign in red'},test])).v.path,{short:true,why:'',possible:true})
   // A word that may only name a topic waits for the owner's answer, not for another request.
   const {o,v}=await run([{...page,acceptance:'Shows the last deploy of checkout-api'},test])
   assert.deepEqual([v.used,v.review,v.path],[2,'short',{short:false,why:'guarded',possible:true}])

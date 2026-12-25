@@ -1070,8 +1070,8 @@
       "owner": "backend-developer",
       "title": "Hold every form of the sign-in, admin, password and account words, and free the everyday sentences that only look like them",
       "after": [],
-      "status": "waiting",
-      "reason": "The missing forms are in. The owner decides whether the everyday sentences that only look protected may be freed for code"
+      "status": "done",
+      "result": "Every form named in the request waits for the owner and every accident named in it is free, in Arabic and English, for a developer, a writer and a tester. 594 tests pass. The owner approved freeing the everyday sentences for code on 2026-12-25. Separate reviewers read it. Passports, registering and sign out are still free."
     }
   ]
 }
