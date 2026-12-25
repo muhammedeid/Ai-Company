@@ -1,4 +1,5 @@
 import {fontList} from './fonts.mjs'
+import {phoneRules} from './ready-files.mjs'
 
 // Without a steady id, the buttons of a list can be seen by a person and never by a check.
 export const rowRule=' Buttons in the rows of a list need one too. Count them, such as edit-1 for the first row, and never use a random value or the time, because then no check can press them.'
@@ -46,7 +47,7 @@ const direction=[
 ]
 const final='When you finish, answer with a short handoff only, under 400 characters, in the language of the task title: what you delivered, what the owner should replace, and what is not verified.'
 
-const role=owner=>owner==='ui-ux-designer'?[...page,...craft,...direction]:owner==='backend-developer'?[...service,'If you also deliver a page: '+page.join(' ')]:[...page,...craft]
+const role=owner=>owner==='ui-ux-designer'?[...page,...craft,...direction]:owner==='backend-developer'?[...service,'If you also deliver a page: '+page.join(' ')]:owner==='mobile-developer'?[...page,...phoneRules,...craft]:[...page,...craft]
 export const refer=(id,about,{files,fonts,pictures},code)=>'- reference/'+id+'/ ('+about+'): '+(files.join(', ')||'fonts only')+(pictures?'. Pictures of it are in reference/'+id+'/pictures/':'')+
   (code?'. These files are delivered beside yours at the same relative path, without the reference/'+id+'/ part. Use them, never copy them.':'')+
   (fonts?(code?'':'.')+' Its fonts/ files are delivered too. The Office keeps them out of this folder, so do not report them as missing.':'')

@@ -7,6 +7,9 @@ const rules = [
   [/OFFICE_CHECK code-lint\b/,'code-lint','frontend-developer','The code has a mistake that breaks it when it runs, such as a name that does not exist. Correct the cause at each place.'],
   [/OFFICE_CHECK package-risk\b/,'package-risk','backend-developer','A package has a known serious security hole. Ask for a version that closes it, or do without the package.'],
   [/OFFICE_CHECK package-missing\b/,'package-missing','backend-developer','A package cannot be installed as the delivery asks for it. Use names and versions that exist and fit together.'],
+  [/OFFICE_CHECK phone-app\b/,'phone-app','mobile-developer','phone-app.json is wrong. It needs a name of up to 30 plain characters, an id such as com.example.tickets, and a page, an svg icon and a colour such as #0a7f5a that really exist. A server program belongs into the folder api, because everything beside the pages goes into the app. Pages must not load files from the top folders api, server, backend, functions, migrations, test, tests, docs or ci, which stay out of the app.'],
+  // The Office itself makes the native project, so its maker cannot correct this.
+  [/OFFICE_CHECK phone-build\b/,'phone-build','devops-engineer','The pages are fine, but the native app around them was not built. Check the runner, the Android tools and the versions in ci/phone.mjs.'],
   [/OFFICE_CHECK page-syntax\b/,'page-syntax','frontend-developer','A script file does not parse. Complete the file and check its brackets and quotes.'],
   [/OFFICE_CHECK page-missing\b/,'page-missing','frontend-developer','The page asks for a style, script, image or font file that is not in the delivery. Correct the path or add the file.'],
   [/OFFICE_CHECK page-error\b/,'page-error','frontend-developer','The page throws a JavaScript error while it loads or is used. Handle missing data and failed requests.'],

@@ -1,6 +1,6 @@
 import { readOutput,ensure,clean } from './artifacts.mjs'
 import { classify } from './routing.mjs'
-import { isFont } from './fonts.mjs'
+import { isReady } from './ready-files.mjs'
 import { lookRule, noPictures } from './workshop-rules.mjs'
 
 export function contract(task){
@@ -17,6 +17,8 @@ export function allReviewers(task){
     'software-architect':['code-reviewer','security-engineer'],
     'frontend-developer':['code-reviewer','qa-engineer'],
     'backend-developer':['code-reviewer','qa-engineer'],
+    // A phone app signs people in and keeps what they sign in with.
+    'mobile-developer':['code-reviewer','security-engineer'],
     'devops-engineer':['security-engineer','qa-engineer'],
     'ui-ux-designer':['frontend-developer'],
     'code-reviewer':['qa-engineer'],
@@ -42,7 +44,7 @@ export function owners(task,items,tasks){
   if(!developer(task))return found
   for(const e of items)if(e.id!==task.id&&tasks.some(t=>t.id===e.id&&developer(t)))for(const f of e.files){
     const path=f.path.toLowerCase()
-    if(!isFont(f.path)&&!e.clash?.includes(path))holders.set(path,[...holders.get(path)??[],e.id])
+    if(!isReady(f.path)&&!e.clash?.includes(path))holders.set(path,[...holders.get(path)??[],e.id])
   }
   for(const f of own?.files??[])if(!own.clash?.includes(f.path.toLowerCase()))holders.delete(f.path.toLowerCase())
   for(const [path,ids] of holders){
@@ -126,7 +128,7 @@ function usualReviewers(task,scope,entry){
   const all=allReviewers(task)
   if(!scope||entry?.extraReview===true||task.ci||risky(task,scope.brief))return all
   if(['qa-engineer','code-reviewer'].includes(task.owner))return []
-  if(['frontend-developer','backend-developer'].includes(task.owner)&&testedLater(task,scope.tasks))return ['code-reviewer']
+  if(developer(task)&&testedLater(task,scope.tasks))return ['code-reviewer']
   return all
 }
 
@@ -149,8 +151,8 @@ export function reviewState(task,entry,tag,scope){
 
 export function materials(id,entry,sensitive,shown=file=>file.content){
   return entry.files.map((file,i)=>{
-    // A supplied font is large and has nothing to review.
-    if(isFont(file.path))return file.path
+    // A file of the Office itself is large and has nothing to review.
+    if(isReady(file.path))return file.path
     const text=readOutput(id,entry,i)
     ensure(clean(text,sensitive),'unsafe')
     return file.path+'\n'+shown({path:file.path,content:text})

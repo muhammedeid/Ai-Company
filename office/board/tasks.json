@@ -1110,6 +1110,24 @@
       "after": [],
       "status": "done",
       "result": "Before this only the role name reached the model. Now each of 14 employees gets the craft of its job with work, corrections and reviews. 613 tests pass, a separate reviewer approved. Tested with stand-ins only."
+    },
+    {
+      "id": "T081",
+      "project": "company",
+      "owner": "mobile-developer",
+      "title": "Give makers a phone app kit and a practice Azure Boards server",
+      "after": [],
+      "status": "done",
+      "result": "phone/phone.js and a practice Azure Boards server reach mobile makers, reviewers and testers. 4 new tests pass: permissions, server rules, lost answer, no unencrypted address. Tried with stand-ins, not on a phone."
+    },
+    {
+      "id": "T082",
+      "project": "company",
+      "owner": "devops-engineer",
+      "title": "Build an installable Android app and an iPhone project from a phone delivery",
+      "after": [],
+      "status": "done",
+      "result": "phone.mjs wraps the pages for Android and iPhone with own icon, log off, no backup. 620 tests pass, a separate reviewer's points are all applied. Wrapped on Linux only. The native builds on GitHub and a real phone are not verified."
     }
   ]
 }

@@ -23,6 +23,8 @@ costs a request. So from the project's ESLint only a fixed list of rules counts,
 | .NET | Six compiler warnings that name a real slip, such as a call that nobody waits for | The compiler | `dotnet list package --vulnerable` |
 | Python | `ruff`, only its rules for code that breaks | `mypy` | `pip-audit` |
 
+- A delivery with `phone-app.json` is also built as an Android app by `phone.mjs`. A wrong setting goes back to the maker. A native build that
+  fails goes to DevOps, because the Office makes that project itself.
 - Only high and critical holes stop a build. `pip-audit` gives no weight, so there each hole counts that a newer version closes.
   Packages that only build a Node.js project do not count.
 - A checker of types or packages that cannot run, for example because its server does not answer, stops the build and goes to DevOps.

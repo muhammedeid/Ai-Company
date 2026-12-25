@@ -98,7 +98,7 @@ export function inspect({manifest,slug,files},runId,get,logs){
 }
 
 // The Office's own check names faults in the delivered files, so they belong to the developer who wrote them.
-const written=['page-syntax','code-types','code-lint','package-risk','package-missing'],authored=[...written,'acceptance','page-overflow','page-error','page-empty','page-missing','not-covered']
+const written=['page-syntax','code-types','code-lint','package-risk','package-missing'],authored=[...written,'acceptance','page-overflow','page-error','page-empty','page-missing','not-covered','phone-app']
 const developers=['frontend-developer','backend-developer','mobile-developer']
 // `open` reads one file of the delivery.
 export function recordResult(data,t,next,entry,open=()=>''){
@@ -156,7 +156,7 @@ export async function waitForDelivery(slug,get,pause,current){
   const sha=head()
   check(/^[a-f0-9]{40}$/.test(sha),'Invalid branch head')
   const url=base+'/actions/workflows/delivery-check.yml/runs?head_sha='+sha+'&per_page=100'
-  for(let poll=0;poll<20;poll++){
+  for(let poll=0;poll<60;poll++){
     if(poll)await pause(15000)
     current()
     if(poll)check(head()===sha,'Branch changed. Start a new watch.')
@@ -172,7 +172,7 @@ export async function waitForDelivery(slug,get,pause,current){
     check(['success','failure'].includes(latest.conclusion),'No usable conclusion')
     return latest.id
   }
-  throw Error('No completed delivery run after 20 checks. No result recorded.')
+  throw Error('No completed delivery run after 60 checks. No result recorded.')
 }
 
 export async function watchCI(id,task,get=url=>github('GET',url),logs=failedLog){

@@ -8,7 +8,7 @@ concurrency:
 jobs:
   verify-delivery:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,3 +18,10 @@ jobs:
           node-version: 22
       - name: Verify delivery
         run: node ci/verify.mjs
+      # Only a phone app leaves this folder.
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('phone-build/*.apk') != ''
+        with:
+          name: android-trial
+          path: phone-build/
+          retention-days: 14

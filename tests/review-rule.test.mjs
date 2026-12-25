@@ -39,8 +39,14 @@ test('risky wording in the task or the project keeps every review', () => {
   }
 })
 
+test('a phone app is read for security as soon as people sign in', () => {
+  const app = title => [task('T1','mobile-developer',[],{ title }), task('T2','qa-engineer',['T1'],{ status:'todo' })]
+  assert.deepEqual(rule(app('Lunch app for phones'),'T1'), ['code-reviewer'])
+  assert.deepEqual(rule(app('Ticket app with sign-in and permissions'),'T1'), ['code-reviewer','security-engineer'])
+})
+
 test('other roles, tracked CI, an added review and unknown context are unchanged', () => {
-  for (const owner of ['database-engineer','devops-engineer','software-architect','security-engineer','ui-ux-designer','mobile-developer']) {
+  for (const owner of ['database-engineer','devops-engineer','software-architect','security-engineer','ui-ux-designer']) {
     const tasks = [task('T1',owner), task('T2','qa-engineer',['T1'],{ status:'todo' })]
     assert.deepEqual(rule(tasks,'T1'), allReviewers(tasks[0]), owner)
   }

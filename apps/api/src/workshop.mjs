@@ -2,7 +2,8 @@ import {copyFileSync,existsSync,lstatSync,readFileSync,readdirSync,rmSync,writeF
 import {randomUUID} from 'node:crypto'
 import {join} from 'node:path'
 import {clean,clearFolder,directory,ensure,handoff,largestFile,projectId,safeName} from './artifacts.mjs'
-import {isFont,readFont,wantedFonts} from './fonts.mjs'
+import {isFont} from './fonts.mjs'
+import {isPhone,isReady,phoneFiles,phoneNote,readReady,wantedReady} from './ready-files.mjs'
 import {again} from './workshop-rules.mjs'
 
 // A workshop is a folder where one employee writes real files, sees pictures of the result and improves it.
@@ -47,10 +48,11 @@ export function openBench(id,task,sensitive,material='',examples=[],others=()=>n
   for(const name of readdirSync(parent))if(!inUse.has(name))void clearFolder(join(parent,name))
   const base=['projects',id,'workshop',task+'-'+randomUUID()],folder=directory(base,true)
   const taken=new Map(),shared=[]
+  let phone=false
   const put=(prefix,files)=>{
     for(const {path,content} of files){
-      // Fonts are large and never edited, so the Office adds them at the end.
-      if(isFont(path))continue
+      // Nobody edits these, so the Office adds them at the end.
+      if(isReady(path))continue
       ensure(safeName(path),'path')
       const parts=[...prefix,...path.split('/')],name=parts.pop()
       writeFileSync(join(directory([...base,...parts],true),name),content,{flag:'wx',mode:0o600})
@@ -64,6 +66,12 @@ export function openBench(id,task,sensitive,material='',examples=[],others=()=>n
     }
     return found
   }
+  // Read-only copies. Whoever makes, judges or tests a phone app has to know what it can use.
+  const kit=()=>{
+    if(phone)return
+    phone=true
+    for(const name of phoneFiles)writeFileSync(join(directory([...base,'reference','phone'],true),name.split('/').pop()),readReady(name),{flag:'wx',mode:0o600})
+  }
   if(material)put(['reference'],[{path:'material.md',content:material}])
   // Only pictures, under neutral names. The owner's name for the work and their note go into the prompt as data.
   const shown=examples.filter(e=>e.pictures.length).map((e,i)=>{
@@ -73,13 +81,16 @@ export function openBench(id,task,sensitive,material='',examples=[],others=()=>n
   })
   inUse.add(base.at(-1))
   return {folder,parts:base,material:!!material,examples:shown,
-    start:files=>put([],files),
+    start(files){put([],files);if(files.some(f=>isPhone(f.path)))kit()},
+    kit,
+    note:()=>phone?[phoneNote]:[],
     show:entry=>pictures([],entry),
     // Another employee's delivery. `code` files are published beside the new ones.
     refer(entry,files,code){
       put(['reference',entry.id],files)
+      if(files.some(f=>isPhone(f.path)))kit()
       if(code)for(const file of files){taken.set(file.path.toLowerCase(),entry.id);shared.push(file)}
-      return {files:files.map(f=>f.path).filter(name=>!isFont(name)),fonts:files.some(f=>isFont(f.path)),pictures:pictures(['reference',entry.id],entry).length}
+      return {files:files.map(f=>f.path).filter(name=>!isReady(name)),fonts:files.some(f=>isFont(f.path)),pictures:pictures(['reference',entry.id],entry).length}
     },
     shared:()=>shared,
     // An empty folder for the next pictures, so that none of the last round stays beside them.
@@ -95,7 +106,7 @@ export function openBench(id,task,sensitive,material='',examples=[],others=()=>n
       const walk=parts=>{
         for(const row of readdirSync(join(folder,...parts),{withFileTypes:true})){
           const path=[...parts,row.name].join('/')
-          if(!parts.length&&own.includes(row.name)||isFont(path))continue
+          if(!parts.length&&own.includes(row.name)||isReady(path))continue
           if(row.isDirectory()){if(parts.length<6)walk([...parts,row.name]);else problems.push(path+': the folder is too deep.');continue}
           const file=join(folder,...parts,row.name),{size,nlink}=lstatSync(file)
           if(!row.isFile()||nlink!==1){problems.push(path+': only ordinary files are allowed.');continue}
@@ -153,7 +164,7 @@ export async function craft({bench,first,ask,shoot,read=async()=>[],more,fix=fal
       text='The session ended before its handoff. The files that it wrote were kept.'
     }
     const {files,problems,clash=[]}=bench.collect(),pages=pagesOf(files)
-    const added=wantedFonts(files).filter(name=>!bench.shared().some(f=>f.path===name)).map(path=>({path,content:readFont(path)}))
+    const added=wantedReady(files).filter(name=>!bench.shared().some(f=>f.path===name)).map(path=>({path,content:readReady(path)}))
     let view={pictures:[],findings:[]}
     if(!problems.length&&pages.length){
       step({round,act:'look'})

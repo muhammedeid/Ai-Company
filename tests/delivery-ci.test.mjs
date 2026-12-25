@@ -75,8 +75,8 @@ test('watch has a hard polling limit even if no run appears',async()=>{
   f.runs.workflow_runs=[]
   f.runs.total_count=0
   let waits=0
-  await assert.rejects(waitForDelivery(f.repo.full_name,f.get,async()=>{waits++},()=>{}),/20 checks/)
-  assert.equal(waits,19)
+  await assert.rejects(waitForDelivery(f.repo.full_name,f.get,async()=>{waits++},()=>{}),/60 checks/)
+  assert.equal(waits,59)
 })
 
 test('verified success requires the exact delivery and does not approve the task or fetch logs',()=>{

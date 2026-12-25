@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Ticket sample</title>
+  <link rel="icon" href="icon.svg">
+  <style>body{margin:0;padding:max(24px,env(safe-area-inset-top)) 20px;font:17px/1.5 system-ui;background:#f3f7f6;color:#0b3d3a}input,button{display:block;box-sizing:border-box;width:100%;min-height:48px;margin:8px 0 16px;font:inherit}</style>
+  <script src="phone/phone.js" defer></script>
+  <script src="phone/practice-boards.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Practice ticket</h1>
+    <label for="subject">Title</label>
+    <input id="subject" enterkeyhint="send" autocomplete="off">
+    <button id="send" type="button">Create the issue</button>
+    <p id="result" role="status">Nothing was sent yet.</p>
+    <p id="place"></p>
+  </main>
+</body>
+</html>

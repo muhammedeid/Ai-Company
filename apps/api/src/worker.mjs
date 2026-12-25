@@ -26,7 +26,7 @@ import {photograph,findBrowser} from './camera.mjs'
 import {proveWorkshop,takeSeat} from './claude.mjs'
 import {keepVersion,useVersion,versionsOf} from './versions.mjs'
 import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage,standsAlone} from './workshop.mjs'
-import {isFont} from './fonts.mjs'
+import {isReady} from './ready-files.mjs'
 import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
 import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld,changedOnly,readRule} from './workshop-rules.mjs'
@@ -98,7 +98,7 @@ const told=votes=>votes.some(v=>['owner','coordinator'].includes(v.role)&&v.verd
 // Google has no workshop, so it gets the files as text. That needs more room than an ordinary request.
 const room=provider=>provider.startsWith('agy:')?wideText:48000
 // Styles are most of a page and say nothing about how it works.
-const worded=file=>isFont(file.path)?null:/\.(css|svg)$/i.test(file.path)?'(Not included: '+file.path+', '+file.content.length+' characters of styling.)':file.content
+const worded=file=>isReady(file.path)?null:/\.(css|svg)$/i.test(file.path)?'(Not included: '+file.path+', '+file.content.length+' characters of styling.)':file.content
 
 export function registerWorker(app,{check,tag,sensitive,context,transport,key,executeClaude,occupied,readBuild,mandateOptions,uploadDelivery,workshop:{prove=proveWorkshop,camera=photograph,browser=findBrowser,trial=tryChecks}={},origin='http://127.0.0.1:4317'}){
   const {request:requestText,work,isPaused}=gatewayFor(app)
@@ -727,11 +727,13 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(bench){
       const own=contents(id,entry),parts=references(id,state,bench,row.after)
       bench.start(own)
+      if(row.fix&&row.owner==='mobile-developer')bench.kit()
+      parts.push(...bench.note())
       const pictures=bench.show(entry)
       prompt=row.workshop==='write'?revisePrompt({owner:row.owner,parents:parts,pictures:pictures.length>0,memory:notes,approach:row.approach,craft:jobCraft(row.owner),
         payload:JSON.stringify({brief:ctx.brief,decisions:ctx.decisions,task:row.id,title:ctx.task.title,acceptance:ctx.acceptance}),
         findings:findings.map(v=>({from:v.role,finding:v.finding}))})+names+wishes:
-        reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!/^fonts\//.test(name)),pictures),parts,findings,testing,checks)+known+decided+notes
+        reviewPrompt({...row,look:entry.workshop&&entry.files.some(f=>isPage(f.path))?pictures.length?'seen':'unseen':''},ctx.task,entry,seeFiles(own.map(f=>f.path).filter(name=>!isReady(name)),pictures),parts,findings,testing,checks)+known+decided+notes
     }else{
       prompt=reviewPrompt({...row,grow,room:room(row.provider)},ctx.task,entry,body,refs,findings,testing,checks)+names+known+decided+notes
       ensure(prompt.length<=room(row.provider),'limit')
@@ -1249,12 +1251,14 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(item.workshop){
         bench=openBench(id,item.id,sensitive,item.material?readMaterial(id):'',gather(item),()=>others(id,state,ctx.task))
         parents.push(...references(id,state,bench,inputs))
+        if(item.workshop==='write'&&item.owner==='mobile-developer')bench.kit()
+        parents.push(...bench.note())
       }else for(const dep of inputs){
         const entry=state.items.find(row=>row.id===dep)
         if(entry){
           const excerpts=[]
           for(const [index,file] of entry.files.entries()){
-            if(isFont(file.path))continue
+            if(isReady(file.path))continue
             const content=readOutput(id,entry,index)
             ensure(safe(content),'unsafe')
             excerpts.push({path:entry.files[index].path,text:item.provider.startsWith('agy:')?worded({path:file.path,content}):content})

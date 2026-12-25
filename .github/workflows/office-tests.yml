@@ -77,6 +77,38 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: node scripts/check-web.mjs
 
+  # The toolkit for phone apps, tried with the small sample of the tests. The results can be installed.
+  phone-app:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            system: android
+          - os: macos-latest
+            system: ios
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the sample app
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          cp -R office/phone tests/fixtures/phone-app/phone
+          node scripts/delivery-gate/phone.mjs "$SYSTEM" tests/fixtures/phone-app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-app-${{ matrix.system }}
+          path: tests/fixtures/phone-app/phone-build/
+          retention-days: 14
+
   sql-gate-fixture:
     runs-on: windows-2022
     timeout-minutes: 8

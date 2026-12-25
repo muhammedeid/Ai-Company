@@ -73,6 +73,22 @@ Every version of a delivery stays on this computer. While a delivery waits for t
 - If that new review asks for changes, the Office asks the owner and does not change the version by itself.
 - An earlier upload or upload approval does not come back. The Office asks again.
 
+## Phone apps
+
+The mobile developer makes an app for Android and iPhone as ordinary pages, so the Office can open, use, photograph and test it like any
+other page. `phone-app.json` names the app, its icon and its first page. The Office adds two files that nobody edits, from `office/phone`:
+
+- `phone/phone.js` sends requests from the phone itself, which needs no change on the server, and keeps sign-in data in the Keychain of the
+  iPhone or the Keystore of Android. It refuses an address without https. When a change may have been saved although no answer came, it
+  says so, because sending it again could create the same record twice.
+- `phone/practice-boards.js` is a practice Azure DevOps Server 2022 inside the page: a form with custom fields, a rule that only the server
+  knows, a person without permission, a refused sign-in and a lost answer. Everything in it is invented. It follows the public description
+  of the REST interface and was not compared with a real server.
+
+The build on GitHub puts [Capacitor](https://capacitorjs.com) around the same files and offers `android-trial.apk` for download. It is signed
+for trials only. The iPhone build is started by hand, because a Mac on GitHub costs more, and it opens only in the simulator. An app for a real
+iPhone needs an Apple developer account. Its log is off and it stays out of phone backups, because requests carry sign-in data.
+
 ## Safety
 
 - Claude writes only inside the task folder. It runs no commands and has no internet access.
@@ -83,6 +99,7 @@ Every version of a delivery stays on this computer. While a delivery waits for t
 
 ## Limits
 
+- No phone app was started on a real phone yet. The wrapping was tried on Linux, the two native builds were not.
 - Chrome or Edge must be installed.
 - Pages that need a build step, such as React with Vite, cannot be photographed or tried here. Their build still runs on GitHub.
 - An upload does not remove files that a later revision dropped.

@@ -17,7 +17,7 @@ export const refusals=['account','repo-name','repo-missing','repo-public','repo-
 export class Refusal extends Error{}
 const refuse=(ok,code)=>{if(!ok)throw new Refusal(code)}
 export const repoName=name=>typeof name==='string'&&/^[a-zA-Z0-9][\w.-]{0,99}$/.test(name)&&!/\.(git|wiki)$/i.test(name)
-const gate=()=>Object.fromEntries([['.github/workflows/delivery-check.yml','delivery-check.yml'],['ci/verify.mjs','verify.mjs'],['ci/steps.mjs','steps.mjs'],['ci/quality.mjs','quality.mjs'],['ci/source.mjs','source.mjs']]
+const gate=phone=>Object.fromEntries([['.github/workflows/delivery-check.yml','delivery-check.yml'],['ci/verify.mjs','verify.mjs'],['ci/steps.mjs','steps.mjs'],['ci/quality.mjs','quality.mjs'],['ci/source.mjs','source.mjs'],['ci/phone.mjs','phone.mjs'],...(phone?[['.github/workflows/phone-ios.yml','phone-ios.yml']]:[])]
   .map(([name,source])=>[name,read('scripts/delivery-gate/'+source)]))
 
 // A plain site can be put online from the repository by the owner. The Office only adds the settings and never deploys.
@@ -27,7 +27,8 @@ const inner=/\.md$|(^|\/)(docs?|notes?|tests?|specs?)\/|\.(test|spec)\.m?js$|(?<
 const hosted=['wrangler.jsonc','.assetsignore'],owned=/^wrangler\.(json|toml)$/i
 export function hosting(paths,name){
   const shown=paths.filter(p=>!inner.test(p)).sort()
-  if(!shown.includes('index.html')||!shown.every(p=>site.test(p))||shown.some(p=>/(^|\/)package\.json$/i.test(p)||owned.test(p)))return {}
+  // The pages of a phone app are no site.
+  if(paths.includes('phone-app.json')||!shown.includes('index.html')||!shown.every(p=>site.test(p))||shown.some(p=>/(^|\/)package\.json$/i.test(p)||owned.test(p)))return {}
   const worker=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60).replace(/^-+|-+$/g,'')||'site'
   const folders=[...new Set(shown.flatMap(p=>p.split('/').slice(0,-1).map((_,i,parts)=>parts.slice(0,i+1).join('/'))))].sort()
   // Cloudflare builds a preview of every other branch only when this block is present. It may stay empty.
@@ -43,7 +44,7 @@ export function prepare(id,task,folder,name,account,safe){
   refuse(repo.toLowerCase().startsWith('https://github.com/'+account.toLowerCase()+'/'),'account')
   const {t,entry,manifest,slug}=snapshot(data,id,task,repo)
   check(entry.folder===folder,'Delivery changed')
-  const files=gate()
+  const files=gate(entry.files.some(f=>f.path==='phone-app.json'))
   entry.files.forEach((file,i)=>{
     refuse(!/^(ci|\.github)\//i.test(file.path),'reserved-path')
     const content=readOutput(id,entry,i)

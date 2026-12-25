@@ -20,7 +20,7 @@ async function fixture(t,rows,{shots=()=>[],used=()=>({}),trial=()=>({}),browser
   const root=mkdtempSync(path('workshop-')),env={...process.env}
   let api
   t.after(async()=>{process.env=env;try{await api?.close();await delay(30)}finally{rmSync(root,{recursive:true,force:true})}})
-  for(const file of ['apps/api/src','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills','office/fonts'])
+  for(const file of ['apps/api/src','scripts','office/company.json','office/templates','office/routing.json','office/agents','office/skills','office/fonts','office/phone'])
     cpSync(path(file),join(root,file),{recursive:true})
   mkdirSync(join(root,'office/board'))
   const tasks=rows.map(([owner,after,title,maker],i)=>({id:'T00'+(i+1),project:'studio',owner,title,...(maker?{maker}:{}),status:'todo',after,route:'claude-standard',modelId:'sonnet',acceptance:'Shows the work',rationale:'Testing'}))

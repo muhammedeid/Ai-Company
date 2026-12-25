@@ -8,9 +8,10 @@ import {basename,dirname,extname,join,relative,resolve,sep} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {act} from './steps.mjs'
 import {installPackages,audit,inspectPackage,inspectPython,inspectSource,buildDotnet,buildPackage} from './quality.mjs'
+import {appFile,buildPhone} from './phone.mjs'
 
 const root=resolve(process.argv[2]??'.')
-const skip=new Set(['node_modules','bin','obj','dist','build','ci','.git','.github'])
+const skip=new Set(['node_modules','bin','obj','dist','build','ci','.git','.github','phone-build'])
 const walk=(dir,out=[])=>{
   for(const e of readdirSync(dir,{withFileTypes:true})){
     if(e.isDirectory()){if(!skip.has(e.name))walk(join(dir,e.name),out)}
@@ -166,6 +167,7 @@ async function openPages(){
   }
 }
 if(pages.length||acceptance.length)try{await openPages()}catch(error){fail('browser-failed',error.message)}
+for(const file of files.filter(f=>basename(f)===appFile))buildPhone(step,file)
 let delivered
 try{delivered=JSON.parse(readFileSync(join(root,'ci','delivery.json'),'utf8')).files}catch{/* A manual run checks everything it finds. */}
 const inert=/(^|[\\/])(LICENSE|\.gitignore|\.editorconfig|\.gitattributes)$|\.(md|txt|css|json|svg|png|jpe?g|webp|gif|ico|woff2?|csv|csproj|slnx?|toml|lock|map)$|openapi\.ya?ml$/i
