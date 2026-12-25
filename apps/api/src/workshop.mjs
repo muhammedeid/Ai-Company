@@ -39,13 +39,14 @@ export function readPictures(id,entry){
 
 // Folders in use. Two tasks of one mandate may work at the same time.
 const inUse=new Set()
-export function openBench(id,task,sensitive,material='',examples=[]){
+// `others` gives the paths that independent tasks deliver, and it is asked again at every look, because they may finish meanwhile.
+export function openBench(id,task,sensitive,material='',examples=[],others=()=>new Map()){
   ensure(projectId(id)&&/^T\d+$/.test(task),'path')
   const parent=directory(['projects',id,'workshop'],true)
   // Anything else here was left behind by an Office that stopped.
   for(const name of readdirSync(parent))if(!inUse.has(name))rmSync(join(parent,name),{recursive:true,force:true,maxRetries:5,retryDelay:100})
   const base=['projects',id,'workshop',task+'-'+randomUUID()],folder=directory(base,true)
-  const taken=new Set(),shared=[]
+  const taken=new Map(),shared=[]
   const put=(prefix,files)=>{
     for(const {path,content} of files){
       // Fonts are large and never edited, so the Office adds them at the end.
@@ -77,7 +78,7 @@ export function openBench(id,task,sensitive,material='',examples=[]){
     // Another employee's delivery. `code` files are published beside the new ones.
     refer(entry,files,code){
       put(['reference',entry.id],files)
-      if(code)for(const file of files){taken.add(file.path.toLowerCase());shared.push(file)}
+      if(code)for(const file of files){taken.set(file.path.toLowerCase(),entry.id);shared.push(file)}
       return {files:files.map(f=>f.path).filter(name=>!isFont(name)),fonts:files.some(f=>isFont(f.path)),pictures:pictures(['reference',entry.id],entry).length}
     },
     shared:()=>shared,
@@ -87,7 +88,7 @@ export function openBench(id,task,sensitive,material='',examples=[]){
       return directory([...base,'pictures'],true)
     },
     collect(){
-      const files=[],problems=[]
+      const files=[],problems=[],clash=[],held=others()
       let total=0
       const walk=parts=>{
         for(const row of readdirSync(join(folder,...parts),{withFileTypes:true})){
@@ -97,7 +98,7 @@ export function openBench(id,task,sensitive,material='',examples=[]){
           const file=join(folder,...parts,row.name),{size,nlink}=lstatSync(file)
           if(!row.isFile()||nlink!==1){problems.push(path+': only ordinary files are allowed.');continue}
           if(!safeName(path)||/^(ci|\.github|\.claude)\//i.test(path)||/(^|\/)claude(\.local)?\.md$/i.test(path)){problems.push(path+': this name, place or file type is not accepted. Use letters, digits, hyphens and underscores and an ordinary text source file, or remove it.');continue}
-          if(taken.has(path.toLowerCase())){problems.push(path+': another task already delivers this path. Use its file and remove this one.');continue}
+          if(taken.has(path.toLowerCase())){problems.push(path+': another task ('+taken.get(path.toLowerCase())+') already delivers this path. Use its file and remove this one.');continue}
           if(size>largestFile){problems.push(path+': larger than '+largestFile/1024+' KB. Split it.');continue}
           const content=readFileSync(file,'utf8').replace(/^\uFEFF/u,'')
           if(!content.trim()){problems.push(path+': the file is empty.');continue}
@@ -105,13 +106,16 @@ export function openBench(id,task,sensitive,material='',examples=[]){
           if(!clean(content,sensitive)){problems.push(path+': contains something that looks like a credential, a value assigned to a name such as password, secret or token, or a hidden control character. Remove it or rename the variable.');continue}
           total+=content.length
           files.push({path,content})
+          // Finished work is never lost because of its name. What the maker leaves like this goes back when it is saved.
+          const owner=held.get(path.toLowerCase())
+          if(owner)clash.push(path+': another task ('+owner+') already delivers this path. Use its file, or move yours into a folder of its own, and remove this one.')
         }
       }
       walk([])
       if(files.length>most.files)problems.push('There are '+files.length+' files. Deliver at most '+most.files+'.')
       if(total>most.total)problems.push('The files are too large together. Stay under '+most.total/1000000+' MB.')
       if(!files.length&&!problems.length)problems.push('No file was written. Write the delivery into the working folder.')
-      return {files:files.sort((a,b)=>a.path.localeCompare(b.path)),problems}
+      return {files:files.sort((a,b)=>a.path.localeCompare(b.path)),problems,clash}
     },
     close(){
       inUse.delete(base.at(-1))
@@ -143,14 +147,14 @@ export async function craft({bench,first,ask,shoot,more,fix=false,known,wishes='
       if(!cut)throw error
       text='The session ended before its handoff. The files that it wrote were kept.'
     }
-    const {files,problems}=bench.collect(),pages=pagesOf(files)
+    const {files,problems,clash=[]}=bench.collect(),pages=pagesOf(files)
     const added=wantedFonts(files).filter(name=>!bench.shared().some(f=>f.path===name)).map(path=>({path,content:readFont(path)}))
     let view={pictures:[],findings:[]}
     if(!problems.length&&pages.length){
       step({round,act:'look'})
       view=await shoot([...bench.shared(),...files,...added],pages)
     }
-    view={...view,findings:[...(cut?[unfinished]:[]),...view.findings]}
+    view={...view,findings:[...(cut?[unfinished]:[]),...clash,...view.findings]}
     // The maker hears about a fault of this kind once. It may have a reason, and a reviewer reads what is left.
     // A small correction of a page that nobody tried before is not the moment to repair the rest of it.
     // A check of the tester that fails is told again while its answer still changes.

@@ -33,6 +33,40 @@ export function risky(task,brief){
 
 export const developer=task=>['frontend-developer','backend-developer','mobile-developer'].includes(task.owner)
 
+// The code of one project is published side by side, so one file has one owner: the developer who delivered it first.
+// Returns the paths that this task may not deliver, each with the task that owns it. `clash` marks a path that a delivery took from its owner.
+// A task that directly follows another one has read its files, so it may hand over a newer version of them. The versions before
+// that one are replaced on purpose. A third task with the same path has not been read, so its file stays. A workshop is stricter by itself.
+export function owners(task,items,tasks){
+  const own=items.find(e=>e.id===task.id),found=new Map(),holders=new Map()
+  if(!developer(task))return found
+  for(const e of items)if(e.id!==task.id&&tasks.some(t=>t.id===e.id&&developer(t)))for(const f of e.files){
+    const path=f.path.toLowerCase()
+    if(!isFont(f.path)&&!e.clash?.includes(path))holders.set(path,[...holders.get(path)??[],e.id])
+  }
+  for(const f of own?.files??[])if(!own.clash?.includes(f.path.toLowerCase()))holders.delete(f.path.toLowerCase())
+  for(const [path,ids] of holders){
+    const read=ids.filter(id=>task.after.includes(id)),known=new Set(read.flatMap(id=>[id,...ancestors(tasks.find(t=>t.id===id),tasks)]))
+    const other=ids.find(id=>!known.has(id))
+    if(other)found.set(path,other)
+  }
+  return found
+}
+// Told before the work starts, because a second program with the same file names is the usual cause.
+// Only Claude hears about the work of the others. Their titles and paths were never checked for another provider.
+export function ownRule(task,items,tasks,full=true){
+  const others=developer(task)?tasks.filter(t=>t.id!==task.id&&developer(t)):[]
+  if(!others.length)return ''
+  const taken=[]
+  let size=0
+  if(full)for(const [path,id] of owners(task,items,tasks)){const line=path+' ('+id+')';if((size+=line.length+2)>2000)break;taken.push(line)}
+  return '\nOther developers deliver code into the same project'+(full?' (data): '+JSON.stringify(others.map(t=>({task:t.id,title:t.title}))):'.')+
+    '\nOne file has one owner. The pages of the project stay at the top. A service or another separate program keeps all its files, also its README and package.json, in a folder of its own, such as api/, unless the task or the agreed decisions name another place.'+
+    (taken.length?' These paths exist already, so never deliver them: '+taken.join(', ')+'.':'')
+}
+export const clashText=(clash,taken)=>'These files belong to another task of this project, and yours would replace them: '+clash.map(path=>path+' ('+taken.get(path)+')').join(', ')+
+  '. Use the file of the other task, or move yours into a folder of its own, and remove yours from this path. Correct every link to it.'
+
 export function ancestors(task,tasks){
   const byId=new Map(tasks.map(t=>[t.id,t])),seen=new Set(),queue=[...task.after]
   while(queue.length){
@@ -92,7 +126,8 @@ export function projectScope(data,id){
 export function reviewState(task,entry,tag,scope){
   const required=reviewers(task,scope,entry)
   const signature=tag([task.title,task.acceptance,task.owner,task.after,entry.folder,entry.files])
-  const votes=signature===entry.signature?entry.votes??[]:[]
+  // A taken file name stays taken when the words of the task change.
+  const votes=signature===entry.signature?entry.votes??[]:(entry.votes??[]).filter(v=>v.role==='coordinator')
   const pending=required.filter(role=>!votes.some(v=>v.role===role))
   return {required,signature,votes,pending,changes:votes.some(v=>v.verdict==='changes')}
 }

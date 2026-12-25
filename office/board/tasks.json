@@ -981,7 +981,8 @@
       "owner": "project-manager",
       "title": "Measure the Office against one strong session on the shift handover idea",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "The owner picked the Office blindly. No faults on either side. The Office used 21 requests and 16.2 minutes, one Opus session 1 and 6.8. One project is a signal, not proof. Google only checked the plan, so the division between providers was not measured (T072). Numbers in docs/ROADMAP.md."
     },
     {
       "id": "T067",
@@ -1006,7 +1007,8 @@
       "owner": "backend-developer",
       "title": "Keep two developers of one project from replacing the same file without a word",
       "after": [],
-      "status": "todo"
+      "status": "done",
+      "result": "A second developer with the same file gets the work back with the name of the other task, before any review or upload. All 559 tests pass on Linux. A separate reviewer read it twice: 9 points, all fixed; the last one-line fix has a test but was not read again. Not verified: a live project with two developers."
     },
     {
       "id": "T070",
@@ -1021,6 +1023,22 @@
       "project": "company",
       "owner": "technical-writer",
       "title": "Give every project repository a short AGENTS.md with the commands that passed",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T072",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Let the owner say that names such as checkout-api are only invented services",
+      "after": [],
+      "status": "todo"
+    },
+    {
+      "id": "T073",
+      "project": "company",
+      "owner": "qa-engineer",
+      "title": "Keep what only hinders an automatic check out of the defects for the owner",
       "after": [],
       "status": "todo"
     }

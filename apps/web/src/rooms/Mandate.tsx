@@ -44,7 +44,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
   }
   const tasks=data.tasks.filter(x=>x.project===project)
   const title=(id?:string)=>tasks.find(x=>x.id===id)?.title??id??''
-  const name=(id:string)=>id==='owner'?t('إنت','You'):id==='ci'?t('البناء','The build'):id==='tester'?t('الاختبار','Testing'):id==='inputs'?t('مهمة سابقة اتغيرت','An earlier task changed'):data.employees.find(e=>e.id===id)?.role??id
+  const name=(id:string)=>id==='owner'?t('إنت','You'):id==='ci'?t('البناء','The build'):id==='tester'?t('الاختبار','Testing'):id==='inputs'?t('مهمة سابقة اتغيرت','An earlier task changed'):id==='coordinator'?t('المكتب','The Office'):data.employees.find(e=>e.id===id)?.role??id
   const {state,used=0,asks=[],log=[]}=value
   const cap=value.limit??0
   const amounts=[10,20,30].map(n=><option key={n} value={n}>{n}</option>)
@@ -182,7 +182,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     return !!list?.length&&<Checks id={item.id} list={list} built={ran?item.ci==='passed'?'passed':'failed':undefined} failed={item.ciFailed} open={!!pending} t={t}/>
   }
   // The Office writes some points of the tester's list itself, one to a line.
-  const words=(v:Vote)=>v.role!=='tester'?v.finding:v.finding.split('\n').map(line=>line.replace(/^(\d+\. )?([^]*)$/,(_,no='',text)=>no+finding(text,t))).join('\n')
+  const words=(v:Vote)=>!['tester','coordinator'].includes(v.role)?v.finding:v.finding.split('\n').map(line=>line.replace(/^(\d+\. )?([^]*)$/,(_,no='',text)=>no+finding(text,t))).join('\n')
   const opinions=(votes:Vote[])=>votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{words(v)}</span></p>)
   const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
   const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1

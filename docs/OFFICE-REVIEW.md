@@ -255,7 +255,8 @@ The board holds the evidence of each task.
 
 Not verified:
 
-- Whether the Office gives a better result than one chat with a strong model. This is the next measurement (T066).
+- Whether the Office gives a better result than one chat with a strong model in general. The owner picked its page in one blind comparison on 2026-12-25 (T066, numbers in [the roadmap](ROADMAP.md)). It needs a second project of a different kind.
+- Whether dividing the work between providers improves it. In that comparison nearly everything was done by Claude (T072).
 - The hosted Windows and Linux run after commit `caba7e5`. That commit passed on both (T061).
 - The effect of T062, T063, T065 and T068 on a live project.
 - The last corrections of T062, T063, T065 and T068. One separate reviewer read this work twice. What followed the second reading has tests, but nobody else has read it.

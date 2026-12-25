@@ -94,10 +94,29 @@ The rule is written before the result:
 
 One project is a signal, not proof. It is repeated on a different kind of project before anyone claims that the Office is better.
 
+**Result, 2026-12-25 (T066).** The owner picked the Office without knowing which version it was. The owner gave no reason.
+
+| | The Office | One Opus session |
+| --- | --- | --- |
+| Picked by the owner | yes | |
+| Faults met by the visitor | 0 | 0 |
+| Requests | 21, 3 of them for the plan | 1 |
+| Working minutes | 16.2 | 6.8 |
+| Decisions of the owner during the work | 2 | 0 |
+
+By the rule above, phase 5 is next. What the run also showed:
+
+- The single session delivered more: a log of updates for each problem, notes for the next shift, a list of finished items and a light theme. The Office's page was simpler, with larger numbers.
+- The plan gave the guide and the test steps to Google, with a reason. The Office then moved both to Claude, because the plan used `checkout-api` as an example and the word "checkout" counts as payment. The same word brought the page back to the owner. So only Google's look at the plan came from a second company, and the division of work by provider is still not measured (T072).
+- The tester reported that some buttons have changing internal names. That stops an automatic check, not a user, but it came to the owner as a defect (T073).
+- The page went back twice before it was accepted, and the guide and the report once each. That is 4 of the 18 steps after the plan, and their reviews come on top.
+
 ### Phase 4. Fit the process to the job
 
 | Item | Done when |
 | --- | --- |
+| The name of a service in invented data, such as `checkout-api`, does not count as payment or sign-in once the owner has said so with the plan (T072) | The same plan keeps its division between providers, and real payment and sign-in work still comes back to the owner |
+| What only hinders an automatic check is a note to the maker, not a defect for the owner (T073) | The report of the shift handover page brings no question to the owner |
 | A short path for small work: one maker, the Office's own checks, one independent review | A one-page idea finishes in at most 8 requests, planning included, with the same checks |
 | The maker continues its own session in the next round, instead of reading everything again (T064, moved here from phase 2 because its evidence needs AI requests) | The second round is measurably shorter on the same work |
 | Two ideas from two providers and a third that judges, only where the look decides and the owner allows it | The chosen idea beats the single one in a blind choice |
@@ -108,9 +127,10 @@ One project is a signal, not proof. It is repeated on a different kind of projec
 | Item | Done when |
 | --- | --- |
 | Work in parts: each part can be used, and the checks of earlier parts run again | A project of three parts finishes without breaking an earlier one |
-| One file has one owner in a project (T069). Today a second developer who delivers the same file name replaces the first one without a word. A trial against a stand-in for GitHub showed this on 2026-12-24. | The second file goes back to its maker with both task names, before any upload |
-| The build also runs the project's own lint and type check, and reports packages with known holes (T070) | A delivery with each of the three faults returns to its maker with the exact lines, before a paid review |
+| One file has one owner in a project (T069). Two developers who did not read each other's work could deliver the same file name, and the later upload replaced the first file without a word. A trial against a stand-in for GitHub showed this on 2026-12-24. Finished on 2026-12-25. | The second file goes back to its maker with the name of the other task, before any review or upload |
+| The build also runs the project's own lint and type check, and reports packages with known holes, with ready commands for each kind of project: .NET, Python, PHP, Go, Flutter and Node (T070) | A delivery with each of the three faults returns to its maker with the exact lines, before a paid review |
 | Every project repository carries a short `AGENTS.md` with its rules and the commands that passed (T071) | Another tool or person builds the project with that file alone |
+| One last review of the whole project before it is called finished. Today each task is reviewed alone, so nobody checks that the parts agree. | A planted conflict between two accepted parts is found, and goes back to the right maker |
 | Interfaces with a build step, such as React with Vite, are tried in the workshop | Their pages are photographed and used like plain pages |
 | One service with a database, from the owner's field | It is built, tested and measured again with the rule of phase 3 |
 | A release kit in every delivery: pipeline, preview, run guide, health check and way back | The owner, who knows this field best, accepts it without rewriting it |

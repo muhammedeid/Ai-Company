@@ -71,6 +71,10 @@ const places={desktop:['على الكمبيوتر','on a computer'],phone:['عل
 export function finding(line,t,many=false){
   if(line.startsWith('The session that wrote these files ended'))return t('الموظف ما لحقش يكمّل الملفات دي. قارنها بالمطلوب قبل ما تعتمدها.','The session that made these files ended early. Compare them with the task before you accept.')
   if(line.startsWith('Measured by the Office in a browser: '))return t('المكتب جرّب الصفحة، وفيه اختبارات قبول فشلت. التفاصيل تحت.','The Office tried the page and acceptance tests failed. See the details below.')
+  const same=/^These files belong to another task of this project, and yours would replace them: ([^]*?)\. Use the file of the other task/u.exec(line)?.[1]
+  if(same)return t('فيها ملفات بنفس اسم ملفات مهمة تانية، وكانت هتمسحها: ','It has files with the same names as those of another task, and would have replaced them: ')+apart(same)
+  const other=/^(.+): another task \((T\d+)\) already delivers this path/u.exec(line)
+  if(other)return t('الملف ده بيسلّمه حد تاني: ','Another task already delivers this file: ')+apart(other[1]+' ('+other[2]+')')
   // Written by an earlier Office, which read the code only.
   if(/^\S+\.html?: a script uses type="module"/iu.test(line))return t('لو فتحتها كملف من غير سيرفر: الكود ما بيشتغلش',line)
   // A tester's own point can look the same, so only the name of a page counts as one.

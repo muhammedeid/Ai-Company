@@ -10,6 +10,7 @@ import {Pictures,type Picture} from './Pictures'
 import './worker.css'
 import {executionPlan} from './execution-plan.mjs'
 import {presets,presetOf} from './presets.mjs'
+import {finding} from './findings.mjs'
 
 type Config={extend?:{goal:string;paths:string[]};externalReview?:boolean;callLimit?:number;requireEvidence?:boolean;recover?:string;balance?:boolean;ciBenchmark?:boolean;antigravity?:boolean;focus?:string;rework?:boolean;shared:boolean;opus:boolean;claudeLimit:number;model:string;limit:number;reuse:boolean;drafts:boolean}
 type Row={live?:boolean;over?:boolean;step?:{round:number;act:string};extend?:{goal:string;paths:string[]};retry?:{previous:string;attempt:number;cap:number;reason:string};workload?:{doing:number;queued:number};policy?:Policy;benchmark?:{correct:number;total:number;ms:number;previous:string};recheck?:boolean;review?:boolean;fix?:boolean;tier?:string;id:string;owner:string;provider:string;title:string}
@@ -420,6 +421,7 @@ export function Worker({open=false,delivery='',onState,onActivity,library,id,dat
           {task?.status==='done'&&!!entry.pictures?.length&&<Pictures key={entry.folder} list={entry.pictures} load={()=>service.pictures(id,entry.id,entry.folder)} t={t} name={task.title} like={(name,note)=>service.example(id,entry.id,entry.folder,name,note)}/>}
           {entry.summaryDetail&&<details><summary>{t('عرض الملخص كامل','Full delivery summary')}</summary><pre dir="auto">{entry.summaryDetail}</pre></details>}
           {(!!entry.required.length||!!entry.optional?.length)&&task?.status==='waiting'&&<div className="smart-policy">
+            {entry.votes.filter(v=>v.role==='coordinator').map(v=><p key={v.role} role="alert" data-testid={'clash-'+entry.id}>{finding(v.finding,t)}</p>)}
             <strong>{t('المراجعين','Reviewers')}</strong>
             {entry.required.map(role=>{
               const vote=entry.votes.find(v=>v.role===role)

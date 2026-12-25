@@ -190,7 +190,8 @@ test('the Office sends its own findings back, and a rejected look is corrected i
 })
 
 test('the plan gives a hard part to Opus, and Sonnet builds the rest',async t=>{
-  const {calls,start,rest}=await fixture(t,[['backend-developer',[],'Booking engine','opus'],['frontend-developer',[],'Booking page','google']])
+  const {calls,behavior,start,rest}=await fixture(t,[['backend-developer',[],'Booking engine','opus'],['frontend-developer',[],'Booking page','google']])
+  behavior.make=(call,{cwd})=>({[(/[\\/]T001-/.test(cwd)?'api/':'')+'index.html']:'<h1 id="title">v'+calls.length+'</h1>'})
   await start()
   const state=await rest()
   assert.deepEqual(state.mandate.log.filter(e=>e.kind==='draft').map(e=>[e.task,e.provider,e.reason]),[['T001','opus','plan'],['T002','sonnet','private']])
@@ -236,7 +237,7 @@ test('two makers work in separate folders at once, and neither takes the request
     for(let i=0;i<300&&folders.length<2;i++)await delay(5)
     beside.push(readdirSync(join(root,'projects/studio/workshop')).length)
     await delay(20)
-    return {'index.html':'<h1 id="title">'+call.role+'</h1>'}
+    return {[call.role+'/index.html']:'<h1 id="title">'+call.role+'</h1>'}
   }
   assert.equal((await start({requests:2})).statusCode,200)
   let state=await until(s=>s.mandate.reason==='requests'&&!s.occupied)
@@ -249,6 +250,53 @@ test('two makers work in separate folders at once, and neither takes the request
   await act({action:'extend',requests:10})
   state=await until(s=>s.mandate.phase!=='working'&&!s.occupied&&s.items.every(e=>e.votes.length))
   assert.ok(state.items.every(e=>e.votes.every(v=>v.verdict==='approve')))
+})
+
+test('two makers who finish with the same file name at the same time never replace each other',async t=>{
+  const {calls,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Lunch page'],['backend-developer',[],'Lunch service']])
+  let there=0
+  // A later round does not name the role again, so the folder tells whose it is.
+  behavior.make=async(call,{cwd})=>{
+    const service=/[\\/]T002-/.test(cwd)
+    // Neither one can know the files of the other while both are still writing.
+    if(calls.length<=2){there++;for(let i=0;i<300&&there<2;i++)await delay(5)}
+    const fixed=call.input.includes('These files belong to another task')||!existsSync(join(cwd,'README.md'))&&readdirSync(cwd).length>1
+    if(fixed)rmSync(join(cwd,'README.md'),{force:true})
+    return service?{'api/server.mjs':'export const total='+calls.length+'\n',[fixed?'api/README.md':'README.md']:'# Service'}:
+      {'index.html':'<h1 id="title">v'+calls.length+'</h1>',[fixed?'web/README.md':'README.md']:'# Page'}
+  }
+  assert.equal((await start()).statusCode,200)
+  const state=await rest(),paths=state.items.flatMap(e=>e.files)
+  // The one that was saved second goes back, once, and both deliveries stay complete.
+  assert.equal(paths.length,4)
+  assert.equal(new Set(paths).size,4)
+  const back=state.mandate.log.filter(e=>e.kind==='revise')
+  assert.deepEqual(back.map(e=>e.from),[['coordinator']])
+  const other=back[0].task==='T001'?'T002':'T001',sent=calls.findIndex(c=>c.input.includes('would replace them: readme.md ('+other+')'))
+  assert.ok(sent>0)
+  // Nobody was asked to review the version that had to go back: every review came after its correction.
+  const early=calls.slice(0,sent).filter(c=>!c.tools.includes('Write')&&c.input.includes('"'+back[0].task+'"'))
+  assert.deepEqual(early.map(c=>c.role),[])
+  assert.ok(calls.slice(sent).some(c=>!c.tools.includes('Write')&&c.input.includes('"'+back[0].task+'"')))
+  assert.ok(state.items.every(e=>e.votes.length&&e.votes.every(v=>v.verdict==='approve')))
+  // Everyone hears beforehand who else delivers code.
+  assert.ok(calls.filter(c=>c.role&&c.tools.includes('Write')).every(c=>c.input.includes('One file has one owner')))
+})
+
+test('a later maker hears which files exist, and is told in its own round when it still writes one',async t=>{
+  const {calls,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Lunch page'],['mobile-developer',[],'Lunch app']])
+  behavior.make=async(call,{cwd})=>{
+    const app=/[\\/]T002-/.test(cwd)
+    if(app)await delay(500)
+    const fixed=call.input.includes('already delivers this path')
+    if(fixed)rmSync(join(cwd,'index.html'))
+    return {[app&&fixed?'app/index.html':'index.html']:'<h1 id="title">v'+calls.length+'</h1>'}
+  }
+  await start()
+  const state=await rest(),app=state.items.find(e=>e.id==='T002')
+  // The maker keeps its own round for the correction, so it costs no revision and no extra review.
+  assert.deepEqual([app.files,app.workshop,state.mandate.log.filter(e=>e.kind==='revise').length],[['app/index.html'],2,0])
+  assert.ok(calls.some(c=>/[\\/]T002-/.test(c.cwd)&&c.input.includes('index.html: another task (T001) already delivers this path')))
 })
 
 test('a correction that breaks the page is told only about that',async t=>{

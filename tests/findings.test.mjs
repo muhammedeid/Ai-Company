@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {path} from '../scripts/common.mjs'
 import {deeds,finding,met,things} from '../apps/web/src/rooms/findings.mjs'
 import {unfinished} from '../apps/api/src/workshop.mjs'
+import {clashText} from '../apps/api/src/reviews.mjs'
 import {measuredRule,withheld} from '../apps/api/src/workshop-rules.mjs'
 
 const ar=text=>text,en=(_,text)=>text,plain=text=>text.replace(/[\u2066-\u2069]/g,'')
@@ -67,6 +68,10 @@ test('unknown words are shown as they came, and lines without a page explain the
   assert.equal(finding('index.html: a script uses type="module", so it does not run when the page is opened from disk.',ar),'لو فتحتها كملف من غير سيرفر: الكود ما بيشتغلش')
   assert.match(finding(unfinished,ar),/ما لحقش يكمّل/)
   assert.match(finding(measuredRule(['x']),ar),/اختبارات قبول فشلت/)
+  const same=clashText(['readme.md','api/run.js'],new Map([['readme.md','T001'],['api/run.js','T003']]))
+  assert.equal(plain(finding(same,ar)),'فيها ملفات بنفس اسم ملفات مهمة تانية، وكانت هتمسحها: readme.md (T001), api/run.js (T003)')
+  assert.match(plain(finding(same,en)),/^It has files with the same names[^]*readme\.md \(T001\), api\/run\.js \(T003\)$/)
+  assert.equal(plain(finding('api/run.js: another task (T003) already delivers this path. Use its file and remove this one.',ar)),'الملف ده بيسلّمه حد تاني: api/run.js (T003)')
   // A line is cut at 280 characters, so its end may be missing.
   assert.match(plain(finding('index.html (desktop): "Order" (button) cannot be pressed, because div.veil lies o',ar)),/^«Order» مش بيتضغط/)
 })

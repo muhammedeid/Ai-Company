@@ -790,7 +790,9 @@ test('automatic upload builds each code revision, returns a failed build and acc
 test('without automatic upload the owner approves each revision, and may accept without a build',async t=>{
   const {uploads,...tools}=hub()
   const {start,rest,until,act,behavior,connect,flow}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',[],'Lunch login permissions page'],['frontend-developer',[],'Lunch notes']],tools)
-  behavior.draft=(role)=>page(1)
+  // Three independent pages, so each one has a file of its own.
+  let part=0
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page-'+(++part)+'.html',content:'<p>Lunch</p>'}]})
   await connect('ask')
   await start({github:'ask',repo:'lunch'})
   let state=await rest()
@@ -860,6 +862,57 @@ test('one missed answer from GitHub repeats the upload, and a second one stops f
   assert.notEqual(state.mandate.state,'active')
   assert.equal(task('T002').status,'done')
   assert.notEqual(task('T003').status,'done')
+})
+
+test('a file that belongs to another developer is never replaced on GitHub',async t=>{
+  // The rule itself: the first one keeps the path, whatever its letter case, and a taken path never becomes a right.
+  const {owners,ownRule,clashText}=await import('../apps/api/src/reviews.mjs')
+  const tasks=[{id:'T001',owner:'frontend-developer',title:'Page',after:[]},{id:'T002',owner:'backend-developer',title:'Service',after:[]},{id:'T003',owner:'technical-writer',title:'Guide',after:[]}]
+  const file=(id,...names)=>({id,files:names.map(path=>({path}))})
+  const first=file('T001','index.html','README.md','fonts/cairo.css'),guide=file('T003','GUIDE.md')
+  assert.deepEqual([...owners(tasks[1],[first,guide],tasks)],[['index.html','T001'],['readme.md','T001']])
+  const service={...file('T002','readme.MD','api/server.mjs'),clash:['readme.md']}
+  assert.deepEqual([...owners(tasks[0],[first,service],tasks)],[['api/server.mjs','T002']])
+  assert.deepEqual([...owners(tasks[1],[first,service],tasks)],[['index.html','T001'],['readme.md','T001']])
+  // Two old deliveries that already share a path keep it. The Office does not know who was first.
+  assert.equal(owners(tasks[1],[first,file('T002','README.md')],tasks).has('readme.md'),false)
+  assert.equal(owners(tasks[2],[first,guide],tasks).size,0)
+  // A task that follows another one has read its files and may change them, but not those of the task before that one.
+  const app={id:'T004',owner:'mobile-developer',title:'App',after:['T002']},chain=[...tasks,app]
+  assert.deepEqual([...owners(app,[first,file('T002','api/server.mjs')],chain)],[['index.html','T001'],['readme.md','T001']])
+  // Two tasks that both follow the page have not read each other. The second newer page goes back.
+  const [b,c]=['T005','T006'].map(id=>({id,owner:'frontend-developer',title:id,after:['T001']})),both=[...tasks,b,c]
+  assert.equal(owners(b,[first],both).size,0)
+  assert.equal(owners(c,[first,file('T005','index.html')],both).get('index.html'),'T005')
+  // In a line of three, the last one replaces both earlier versions on purpose.
+  assert.equal(owners({...c,after:['T005']},[first,file('T005','index.html')],both).has('index.html'),false)
+  // Another company hears the rule, never the titles or paths of its colleagues.
+  assert.match(ownRule(tasks[1],[first],tasks,false),/One file has one owner/)
+  assert.doesNotMatch(ownRule(tasks[1],[first],tasks,false),/Page|readme/)
+  assert.match(ownRule(tasks[1],[first],tasks),/One file has one owner[^]*readme\.md \(T001\)/)
+  assert.equal(ownRule(tasks[1],[first],tasks.slice(1)),'')
+  assert.equal(ownRule(tasks[2],[first],tasks),'')
+  assert.match(clashText(['readme.md'],new Map([['readme.md','T001']])),/would replace them: readme\.md \(T001\)\./)
+
+  // An employee who never listens: two returns, then the owner. No version of it reaches GitHub.
+  const {uploads,...tools}=hub(),{start,rest,until,act,behavior,connect,calls}=await fixture(t,[['frontend-developer',[],'Lunch page'],['backend-developer',[],'Lunch service']],tools)
+  behavior.draft=role=>role==='backend-developer'?{summary:'Service',files:[{path:'web/page.html',content:'<p>service</p>'}]}:page(1)
+  let place='web/page.html'
+  behavior.fix=()=>({summary:'Service again',files:[{path:place,content:'<p>service '+calls.length+'</p>'}]})
+  await connect('auto')
+  await start({github:'auto',repo:'lunch-app'})
+  let state=await rest()
+  const ask=state.mandate.asks.find(a=>a.task==='T002'),item=state.items.find(e=>e.id==='T002')
+  assert.deepEqual([ask.kind,ask.detail,item.revisions,item.votes.map(v=>v.role)],['stuck','revisions',2,['coordinator']])
+  assert.ok(!calls.some(c=>c.kind==='review'&&c.input.includes('Lunch service')&&c.input.includes('<p>service')))
+  // Even the owner cannot let it through by accident. A change is the way out, and it works.
+  assert.equal((await act({action:'accept',task:'T002',folder:ask.folder})).statusCode,409)
+  assert.equal(uploads.length,1)
+  place='api/page.html'
+  assert.equal((await act({action:'revise',task:'T002',folder:ask.folder,note:'Use the folder api'})).statusCode,200)
+  state=await until(s=>s.mandate.state==='finished')
+  assert.deepEqual(state.items.map(e=>e.files),[['web/page.html'],['api/page.html']])
+  assert.equal(uploads.length,2)
 })
 
 test('a new revision of sensitive code needs a new upload approval',async t=>{

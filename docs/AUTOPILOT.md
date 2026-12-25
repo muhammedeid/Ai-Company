@@ -128,6 +128,14 @@ least two faults were found later. It gets that work again when these results ar
   takes it.
 - A failure stops only its own task. The other one finishes and is saved. The next steps start
   when both have ended.
+- One file has one owner. Every developer hears before the work which other tasks deliver code and
+  which paths exist. The names are compared again when a delivery is saved. The developer who comes
+  second gets the work back with the name of the other task, before any review or upload, and may
+  rename or drop the file, and move the rest of the program with it. This counts as a correction,
+  inside `maxRetries`. After that the owner of a mandate asks for a change. A task that directly
+  follows another one has read its files, so as text it may hand over a newer version of them. In a
+  workshop it uses the file as it is. Deliveries that shared a path before 2026-12-25 are not
+  changed: each one keeps its path until someone renames it.
 - The mandate screen lists everyone who is working. An ordinary run without a mandate still
   does one thing at a time.
 - One long task alone does not get faster. The gain depends on how many tasks are independent.

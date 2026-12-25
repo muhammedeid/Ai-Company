@@ -42,9 +42,9 @@ async function fixture(t,chain=false){
   mkdirSync(join(root,'office/board'))
   const tasks=['backend-developer','frontend-developer'].map((owner,i)=>({
     id:i?'T002':'T001',project:'monitor',owner,title:i?'Build client':'Define API',status:'todo',
-    after:i?['T001']:[],route:'claude-standard',modelId:'sonnet',acceptance:'Check fields',rationale:'Fixture'
+    after:i&&chain!=='apart'?['T001']:[],route:'claude-standard',modelId:'sonnet',acceptance:'Check fields',rationale:'Fixture'
   }))
-  if(chain)tasks.push({...tasks[1],id:'T003',title:'Verify client',owner:'qa-engineer',after:['T002']})
+  if(chain===true)tasks.push({...tasks[1],id:'T003',title:'Verify client',owner:'qa-engineer',after:['T002']})
   writeFileSync(join(root,'office/board/tasks.json'),JSON.stringify({version:1,projects:[{id:'monitor',brief:'Build status',repo:'https://github.com/owner/monitor'}],tasks}))
   const load=file=>import(pathToFileURL(join(root,file)).href)
   ;(await load('scripts/workflow.mjs')).initializeWorkspace()
@@ -80,8 +80,8 @@ async function fixture(t,chain=false){
     }
     assert.fail('Worker did not settle')
   }
-  const status=async()=>(await request()).json()
-  return {preview,review,run,accept,prompts,status,load}
+  const status=async()=>(await request()).json(),spare=()=>replies.splice(0)
+  return {spare,preview,review,run,accept,prompts,status,load}
 }
 
 test('an approved parent revision invalidates draft children until refreshed and reviewed',async t=>{
@@ -113,6 +113,27 @@ test('an approved parent revision invalidates draft children until refreshed and
   assert.equal(await accept(fresh),200)
 })
 
+
+test('without a mandate too, a file name of another developer costs no review and is corrected first',async t=>{
+  const {preview,review,run,accept,prompts,spare}=await fixture(t,'apart')
+  const files=rows=>({summary:'Files',files:Object.entries(rows).map(([path,content])=>({path,content}))}),approve={verdict:'approve',finding:'Reviewed file fields'}
+  const [,second]=await run(await preview({model:'planned',limit:2,drafts:true,reuse:false}),files({'README.md':'Service','server.js':'1'}),files({'readme.md':'Client','app.js':'2','tests/app.js':'3'}))
+  assert.match(prompts[1],/readme\.md \(T001\)/)
+  assert.deepEqual(second.votes.map(v=>[v.role,v.verdict]),[['coordinator','changes']])
+  assert.equal(await accept(second),409)
+  const wait=await review('T002')
+  assert.deepEqual([wait.queue.length,wait.blocked.filter(x=>x.id==='T002').map(x=>x.reason)],[0,['rework']])
+  const plan=await review('T002',true)
+  assert.deepEqual(plan.queue.map(x=>x.owner),['frontend-developer','code-reviewer','qa-engineer'])
+  // A file that is simply missing is no move, even when another folder has one with the same name.
+  await assert.rejects(run(plan,files({'client/readme.md':'Client','tests/app.js':'3'}),approve,approve),/file-count/)
+  spare()
+  // The whole program moves into its folder, also the files that nobody else has.
+  const [,moved]=await run(await review('T002',true),files({'client/readme.md':'Client','client/app.js':'2','client/tests/app.js':'3'}),approve,approve)
+  assert.match(prompts[2],/overrides any rule that preserves filenames/)
+  assert.deepEqual([moved.files,moved.votes.map(v=>v.role)],[['client/readme.md','client/app.js','client/tests/app.js'],['code-reviewer','qa-engineer']])
+  assert.equal(await accept(moved),200)
+})
 
 test('a requested change blocks grandchildren before any replacement is saved',async t=>{
   const {preview,review,run}=await fixture(t,true)
