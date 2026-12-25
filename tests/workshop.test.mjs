@@ -629,9 +629,9 @@ test('the working session has file tools only',()=>{
 
 // Runs as a program of its own in place of Claude Code, and keeps a diary of what it heard. One word says what it does.
 function standIn(){
-  const fs=process.getBuiltinModule('node:fs'),args=process.argv.slice(2),heard=[]
+  const fs=process.getBuiltinModule('node:fs'),args=process.argv.slice(2),heard=[],home=process.cwd()
   const note=row=>fs.appendFileSync(process.argv[1]+'.log',JSON.stringify({pid:process.pid,...row})+'\n')
-  if(args.includes('auth'))return console.log(JSON.stringify({loggedIn:true,authMethod:'claude.ai'}))
+  if(args.includes('auth'))return console.log(JSON.stringify(fs.existsSync(process.argv[1]+'.out')?{loggedIn:false}:{loggedIn:true,authMethod:'claude.ai'}))
   const say=row=>process.stdout.write(JSON.stringify(row)+'\n'),maker=args[args.indexOf('--tools')+1].includes('Write')
   note({start:args.includes('--no-session-persistence')})
   process.getBuiltinModule('node:readline').createInterface({input:process.stdin}).on('line',async line=>{
@@ -657,7 +657,7 @@ function standIn(){
     await new Promise(r=>setTimeout(r,30))
     process.stdout.write(bytes.subarray(half))
     if(text==='LEAVE')process.exit()
-  })
+  }).on('close',()=>setTimeout(()=>note({left:fs.existsSync(home)}),200))
 }
 const program='#!'+process.execPath+'\n('+standIn+')()\n',diary=file=>readFileSync(file+'.log','utf8').trim().split('\n').map(line=>JSON.parse(line))
 const alive=pid=>{try{process.kill(pid,0);return true}catch{return false}}
@@ -692,6 +692,17 @@ test('a session stays open for the next message, and a new one hears the whole t
   assert.deepEqual(fourth.heard,['whole once more'])
   await seat.close()
   assert.ok(!seat.open()&&!alive(fourth.pid))
+  // The owner signs out between two messages.
+  const guest=takeSeat(),{pid:before}=await say('whole',{seat:guest})
+  writeFileSync(file+'.out','')
+  await assert.rejects(say('whole',{seat:guest,next:'more'}),/Claude unavailable/)
+  assert.ok(!guest.open()&&!alive(before)&&!diary(file).some(r=>r.pid===before&&r.text==='more'))
+  rmSync(file+'.out')
+  // A session that never answers ends at its time limit, which is made short here.
+  const timer=globalThis.setTimeout
+  globalThis.setTimeout=(act,ms,...more)=>timer(act,ms===1500000?300:ms,...more)
+  try{await assert.rejects(say('WAIT'),/Claude unavailable/)}finally{globalThis.setTimeout=timer}
+  assert.ok(!alive(diary(file).findLast(r=>r.text==='WAIT').pid))
   // Stop ends a session that works and one that waits.
   for(const word of ['WAIT','one']){
     const stop=new AbortController(),place=takeSeat(),answer=say(word,{seat:place,signal:stop.signal})
@@ -728,7 +739,9 @@ test('the maker keeps one running program for both rounds, and it is gone before
   assert.match(readFileSync(join(root,state.items[0].folder,'index.html'),'utf8'),/second/)
   assert.equal(state.items[0].votes.length,3)
   // Every session left its folder before the Office removed it, and none keeps a record.
-  assert.ok(rows.filter(r=>'start' in r).every(r=>r.start)&&rows.every(r=>!alive(r.pid)))
+  const began=rows.filter(r=>'start' in r),left=rows.filter(r=>'left' in r)
+  assert.ok(began.every(r=>r.start)&&rows.every(r=>!alive(r.pid)))
+  assert.deepEqual(left.map(r=>r.left),began.map(()=>true))
   assert.deepEqual(readdirSync(join(root,'projects/studio/workshop')),[])
 })
 

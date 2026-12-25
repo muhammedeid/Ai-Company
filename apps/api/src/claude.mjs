@@ -187,7 +187,7 @@ function talk(file,args,{cwd,env,signal}){
   if(signal?.aborted)halt()
   else signal?.addEventListener('abort',halt,{once:true})
   return {
-    open:()=>!over,
+    open:()=>!over&&child.exitCode===null&&child.signalCode===null,
     send:(text,limit)=>new Promise((resolve,reject)=>{
       if(over||waiting)return reject(new CheckFailure('cli-error'))
       const timer=setTimeout(()=>stop('timeout'),limit)
@@ -201,6 +201,7 @@ function talk(file,args,{cwd,env,signal}){
       await Promise.race([gone,delay(2000,undefined,{ref:false})])
       stop()
       await gone
+      child.stdout?.destroy()
     }
   }
 }
@@ -225,11 +226,12 @@ export async function workClaude({modelId,prompt,next=prompt,consent,cwd,write=f
   if(!file||consent!==true||!aliases.includes(modelId)||typeof text!=='string'||!text.trim()||text.length>90000||
       text.includes('\0')||typeof cwd!=='string'||!isAbsolute(cwd))throw Error('Claude workshop unavailable')
   try{
-    if(known)recheck()
-    else await inWorkspace(async opts=>{
+    // The owner may sign out between two messages, so an open session is asked too.
+    await inWorkspace(async opts=>{
       if(await login(file,opts,execute??run)!=='signed-in')throw Error()
-      await place.close()
       recheck()
+      if(known)return
+      await place.close()
       place.line=(execute?oneByOne(execute):talk)(file,workshopArgs(modelId,write),{cwd,env:opts.env,signal})
     })
     const result=await place.line.send(text,write?1500000:600000)

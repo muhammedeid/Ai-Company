@@ -71,7 +71,7 @@ Every version of a delivery stays on this computer. While a delivery waits for t
 - Claude writes only inside the task folder. It runs no commands and has no internet access.
 - Before each request in the workshop the Office checks the installed program: a local stand-in asks it to read, write and search outside its folder, also in a second message. If it does, the workshop stops. The answer is remembered until the program changes. This check uses no request.
 - The Office uses an empty browser profile. Every address other than the delivered page is refused, and so are downloads. A page that is opened from disk cannot reach another program on this computer.
-- One session stays open for the rounds of a step, so the maker still knows the task, its files and its reasons. The tester's second look works the same way. Every message in it counts as one request of the approved limit. Stop ends the session, and it also ends with the step. Claude Code is told not to save it. After a failure the next round starts a new session with the whole task.
+- One session stays open for the rounds of a step, so the maker still knows the task, its files and its reasons. The tester's second look works the same way. Every message in it counts as one request of the approved limit. Stop ends the session, and it also ends with the step. Claude Code is told not to save it. When the first session of a new build ends early but left files, a new session gets the whole task and finishes them. After any other failure the step keeps its last complete version or stops.
 - Files reach a delivery only after the Office checks them.
 
 ## Limits

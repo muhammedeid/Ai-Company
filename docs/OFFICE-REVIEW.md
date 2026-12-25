@@ -258,7 +258,7 @@ Not verified:
 
 - Whether the Office gives a better result than one chat with a strong model in general. The owner picked its page in one blind comparison on 2026-12-25 (T066, numbers in [the roadmap](ROADMAP.md)). It needs a second project of a different kind.
 - Whether dividing the work between providers improves it. In that comparison nearly everything was done by Claude (T072).
-- The hosted Windows and Linux run after commit `7e2c941`. That commit passed on both (T074). T064 and T075 came later, so the open session has not run on Windows yet.
+- The hosted Windows and Linux run after commit `7e2c941`. That commit passed on both (run 51702802971). T064 and T075 came later, so the open session has not run on Windows yet.
 - The effect of T062, T063, T064, T065, T067, T068, T069, T072 and T073 on a live project. The request numbers of the short path come from stand-ins for the providers.
 - The last corrections of T062, T063, T065, T067, T068, T069 and T072. A separate reviewer read each part two or three times. What followed the last reading has tests, but nobody else has read it.
 

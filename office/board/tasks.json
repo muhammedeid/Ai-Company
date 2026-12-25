@@ -964,7 +964,8 @@
       "owner": "backend-developer",
       "title": "Let the maker continue its own workshop session in the next round",
       "after": [],
-      "status": "doing"
+      "status": "done",
+      "result": "Later rounds and the tester's second look go on in the open session, which ends with the step, on Stop and on failure. All 591 tests pass on Linux. The installed program passed its folder check with two messages. A separate reviewer's five points are fixed, not read again. Not verified: Windows, a live model."
     },
     {
       "id": "T065",
