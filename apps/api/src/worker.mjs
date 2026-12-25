@@ -22,7 +22,7 @@ import { board,validate,setTask,reviseTasks } from '../../../scripts/workflow.mj
 import { gatewayFor } from './chat.mjs'
 import {pagePreviews} from './page-preview.mjs'
 import {photograph,findBrowser} from './camera.mjs'
-import {proveWorkshop} from './claude.mjs'
+import {proveWorkshop,takeSeat} from './claude.mjs'
 import {keepVersion,useVersion,versionsOf} from './versions.mjs'
 import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage,standsAlone} from './workshop.mjs'
 import {isFont} from './fonts.mjs'
@@ -506,10 +506,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return true
   }
   // One request inside the folder. Turns and words are kept, because a session costs far more than a reply.
+  // The session stays open until the step ends. While it does, it hears `next` instead of the whole task again.
   function sitting(job,row,bench,recheck,slot){
-    const {state}=job,effort=slot.effort={requests:0,turns:0,output:0}
-    return async prompt=>{
-      ensure(safe(prompt),'unsafe')
+    const {state}=job,effort=slot.effort={requests:0,turns:0,output:0},seat=slot.seat=takeSeat()
+    return async(prompt,next=prompt)=>{
+      ensure(safe(prompt)&&safe(next),'unsafe')
       recheck()
       ensure(!isPaused(row.provider),'cooldown')
       // The installed program can change between two sessions. The answer is remembered until it does.
@@ -521,7 +522,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       effort.requests++
       keep(job)
       let reply
-      try{reply=await work({modelId:row.provider,prompt,consent:true,cwd:bench.folder,write:row.workshop==='write',signal:job.abort.signal,recheck},executeClaude)}
+      try{reply=await work({modelId:row.provider,prompt,next,seat,consent:true,cwd:bench.folder,write:row.workshop==='write',signal:job.abort.signal,recheck},executeClaude)}
       catch{recheck();ensure(false,'provider')}
       recheck()
       effort.turns+=reply.turns
@@ -536,10 +537,10 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return safe(plain)?plain:bare
   }
   const sayable=list=>(list??[]).map(text=>said(text,(/^\S{1,120} \((?:desktop|phone)\): /u.exec(text)?.[0]??'')+withheld))
-  async function make(job,row,bench,ask,first,slot,wishes,known){
+  async function make(job,row,bench,ask,first,slot,known){
     // The folder holds the work of the others as it is now, so the results belong to that.
     const ranWith=neighbours(job.state.items,row,board().tasks)
-    return {ranWith,...await craft({bench,first,ask,wishes,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
+    return {ranWith,...await craft({bench,first,ask,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
       step:step=>{slot.step=step;keep(job)},
       async shoot(files,pages){
         // A browser that fails to start must not lose finished work. The reviewers are told that nobody saw the page.
@@ -740,7 +741,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       try{return await requestText({artifactContext:true,provider:row.provider,harness:row.execution.id,consent:true,prompt,recheck:checkCurrent,executeClaude})}
       catch{checkCurrent();ensure(false,'provider')}
     }
-    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt,slot,wishes,entry.tried&&(entry.notes??[]))
+    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt,slot,entry.tried&&(entry.notes??[]))
     else raw=await(bench?ask:send)(prompt)
     checkCurrent()
     if(!row.fix){
@@ -771,7 +772,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(listed){
       // A check that a report changed stays in view until its reviewers have approved the change.
       const open=changes||pending.length?entry.removed??[]:[];
-      ({output,listed,ran,rewritten,removed}=await settle(job,slot,sources,[...open,...entry.checks??[]],{output,listed},more=>bench?ask(prompt+more):extra(job,slot,row.provider,prompt+more,checkCurrent,()=>send(prompt+more)),raw=>{checkCurrent();return read(raw,listed)}))
+      ({output,listed,ran,rewritten,removed}=await settle(job,slot,sources,[...open,...entry.checks??[]],{output,listed},more=>bench?ask(prompt+more,more):extra(job,slot,row.provider,prompt+more,checkCurrent,()=>send(prompt+more)),raw=>{checkCurrent();return read(raw,listed)}))
       checkCurrent()
     }
     if(output.files.length===1&&entry.files.length===1&&output.files[0].path==='deliverable.md'&&/\.md$/i.test(entry.files[0].path)&&!held(entry.files[0]))output.files[0].path=entry.files[0].path
@@ -813,7 +814,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     approve(id,state,next.id)
     keep(job)
     roomEvent(row.owner,'delivery','Revised files ready for fresh review. '+saved.folder+(output.summary.startsWith('Report only.')?'\n'+output.summary:''),row.owner)
-    }finally{slot.step=undefined;bench&&bench.close()}
+    }finally{slot.step=undefined;await slot.seat?.close();bench&&bench.close()}
   }
 
   function plan(id,options){
@@ -1271,7 +1272,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
           consent:true,recheck:current,transport,key,executeClaude})}
         catch{current();ensure(false,'provider')}
       }
-      if(item.workshop==='write')made=await make(job,item,bench,ask,header+prompt,slot,wishes)
+      if(item.workshop==='write')made=await make(job,item,bench,ask,header+prompt,slot)
       else raw=bench?await ask(header+prompt):await send(prompt)
       current()
       const read=(raw,before)=>{
@@ -1283,7 +1284,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         return {output,listed}
       }
       ({output,listed}=read(raw))
-      if(listed)({output,listed,ran,rewritten,removed}=await settle(job,slot,pages,[],{output,listed},more=>bench?ask(header+prompt+more):extra(job,slot,item.provider,header+prompt+more,current,()=>send(prompt+more)),raw=>{current();return read(raw,listed)}))
+      if(listed)({output,listed,ran,rewritten,removed}=await settle(job,slot,pages,[],{output,listed},more=>bench?ask(header+prompt+more,more):extra(job,slot,item.provider,header+prompt+more,current,()=>send(prompt+more)),raw=>{current();return read(raw,listed)}))
       if(document&&output.files.length===1&&output.files[0].path==='deliverable.md'){
         output.files[0].path=item.owner==='business-analyst'?'SRS.md':item.id+'-spec.md'
       }
@@ -1328,7 +1329,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       }
       if(!recoverable.includes(error.message)||job.cancelled)throw error
       state.issues.push({id:item.id,reason:error.message})
-    }finally{slot.step=undefined;bench?.close()}
+    }finally{slot.step=undefined;await slot.seat?.close();bench?.close()}
     await new Promise(resolve=>setImmediate(resolve))
   }
   // Reviewers of one delivery do not wait for each other. Everything else in a line is in order.

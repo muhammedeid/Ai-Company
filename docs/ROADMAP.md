@@ -119,7 +119,7 @@ By the rule above, phase 5 is next. What the run also showed:
 | What only hinders an automatic check is a note to the maker, not a defect for the owner (T073). The rules for makers, testers and reviewers changed on 2026-12-25. How the models follow them is not measured yet | The report of the shift handover page brings no question to the owner |
 | A short path for small work: one maker, the Office's own checks, one independent review (T067). Built on 2026-12-25: 5 requests with stand-ins, planning included, and 7 with a correction | A live one-page idea finishes in at most 8 requests, planning included, with the same checks |
 | A fair second measurement: the same small idea and about the same number of requests for the Office and for one strong session. The first run compared 21 requests with 1 | The owner chooses blindly again, and the numbers are recorded beside the choice |
-| The maker continues its own session in the next round, instead of reading everything again (T064, moved here from phase 2 because its evidence needs AI requests) | The second round is measurably shorter on the same work |
+| The maker continues its own session in the next round, instead of reading everything again (T064). Built on 2026-12-25 and tested with stand-ins and with the installed program against a local stand-in server. Not measured with a live model | The second round is measurably shorter on the same work |
 | Two ideas from two providers and a third that judges, only where the look decides and the owner allows it | The chosen idea beats the single one in a blind choice |
 | The orchestrator picks the path and says why. Built on 2026-12-25 for the short and the full path | The reason is on the plan before the owner approves it |
 

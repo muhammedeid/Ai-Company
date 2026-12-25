@@ -62,8 +62,10 @@ export function revisePrompt({owner,payload,parents,findings,pictures,memory='',
 }
 
 const list=pictures=>pictures.map(p=>'- pictures/'+p.name+': '+p.page+', '+p.view+', '+p.about).join('\n')
-export function again({problems,faults=[],failing=[],pictures,polish=[],fix=false}){
-  return ['Continue the delivery in this folder. You wrote it in an earlier session, so read the files first. The same rules apply: file tools only, no internet, no build step for pages, leave reference/ alone.',
+// `open` is the session that made the files. Any other one has to read them first.
+export function again({problems,faults=[],failing=[],pictures,polish=[],fix=false,open=false}){
+  return [(open?'Go on with your delivery in this folder. The files are as you left them, so read one again only where you need it.':'Continue the delivery in this folder. You wrote it in an earlier session, so read the files first.')+
+      ' The same rules apply: file tools only, no internet, no build step for pages, leave reference/ alone.',
     ...(problems.length?['The Office opened the result and found these problems. Fix every one:\n'+problems.map(p=>'- '+p).join('\n')]:[]),
     ...(faults.length?['The Office also used the page as a visitor does: it pressed the controls, filled the fields with normal and extreme values, moved with the keyboard and opened the file from disk. This went wrong. Solve the cause of each one, also where the same cause shows elsewhere. If one is intended, leave it and say why in your handoff:\n'+faults.map(f=>'- '+f).join('\n')]:[]),
     ...(failing.length?['The Office also ran the acceptance checks of the tester on this version, with the same steps as the build. These failed. Correct the page so that each one passes, and keep its ids. If a check contradicts a criterion or a later change of the owner, follow the owner, leave the check and say so in your handoff:\n'+failing.map(f=>'- '+f).join('\n')]:[]),

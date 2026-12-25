@@ -11,12 +11,12 @@ import {path} from '../scripts/common.mjs'
 import {findBrowser,photograph} from '../apps/api/src/camera.mjs'
 import {clean} from '../apps/api/src/artifacts.mjs'
 import {checkId} from '../apps/api/src/checks.mjs'
-import {proveWorkshop,workshopArgs} from '../apps/api/src/claude.mjs'
+import {proveWorkshop,takeSeat,workClaude,workshopArgs} from '../apps/api/src/claude.mjs'
 import {planPrompt,understandPrompt,inspect,requests,ownerTasks} from '../apps/api/src/plan-rules.mjs'
 import {firstPrompt,revisePrompt,again} from '../apps/api/src/workshop-rules.mjs'
 
 const png=Buffer.from('ffd8ffd9','hex')
-async function fixture(t,rows,{shots=()=>[],used=()=>({}),trial=()=>({}),browser='/browser',brief='Studio portfolio site',material=''}={}){
+async function fixture(t,rows,{shots=()=>[],used=()=>({}),trial=()=>({}),browser='/browser',brief='Studio portfolio site',material='',program}={}){
   const root=mkdtempSync(path('workshop-')),env={...process.env}
   let api
   t.after(async()=>{process.env=env;try{await api?.close();await delay(30)}finally{rmSync(root,{recursive:true,force:true})}})
@@ -29,14 +29,14 @@ async function fixture(t,rows,{shots=()=>[],used=()=>({}),trial=()=>({}),browser
   const load=file=>import(pathToFileURL(join(root,file)).href),flow=await load('scripts/workflow.mjs')
   flow.initializeWorkspace()
   const cli=join(root,process.platform==='win32'?'claude.exe':'claude')
-  writeFileSync(cli,'fake')
+  writeFileSync(cli,program??'fake',{mode:0o755})
   Object.assign(process.env,{AI_COMPANY_ENABLE_CLAUDE:'1',AI_COMPANY_CLAUDE_PATH:cli})
   const token=randomBytes(32).toString('hex'),headers={host:'127.0.0.1:4317',authorization:'Bearer '+token},calls=[],looks=[]
   const behavior={make:()=>({'index.html':'<link href="fonts/cairo.css" rel="stylesheet"><h1 id="title">v'+calls.length+'</h1>','css/site.css':'h1{color:red}'}),read:()=>'APPROVE\nLooks right',text:role=>JSON.stringify({summary:'Draft',files:[{path:'docs/'+role+'.md',content:'# '+role}]})}
   const executeClaude=async(_,args,opts,input)=>{
     if(args[0]==='auth')return {loggedIn:true,authMethod:'claude.ai'}
     const tools=args[args.indexOf('--tools')+1],role=input.match(/Role: ([a-z-]+)/)?.[1]
-    const call={tools,role,input,model:args[args.indexOf('--model')+1],cwd:opts.cwd,seen:tools?readdirSync(opts.cwd,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>join(f.parentPath,f.name).slice(opts.cwd.length+1).replaceAll(sep,'/')).sort():[]}
+    const call={tools,role,input,turn:opts.turn,model:args[args.indexOf('--model')+1],cwd:opts.cwd,seen:tools?readdirSync(opts.cwd,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>join(f.parentPath,f.name).slice(opts.cwd.length+1).replaceAll(sep,'/')).sort():[]}
     calls.push(call)
     let result
     if(tools.includes('Write')){
@@ -52,13 +52,13 @@ async function fixture(t,rows,{shots=()=>[],used=()=>({}),trial=()=>({}),browser
   }
   const {buildApi}=await load('apps/api/src/server.mjs')
   const state={proven:true}
-  api=buildApi({token,executeClaude,mandateOptions:{interval:10},workshop:{prove:async()=>state.proven,camera,browser:()=>browser,trial:async input=>trial(input)}})
+  api=buildApi({token,...(program?{}:{executeClaude}),mandateOptions:{interval:10},workshop:{prove:async()=>state.proven,camera,browser:()=>browser,trial:async input=>trial(input)}})
   const url='/v1/worker/studio',get=async()=>(await api.inject({method:'GET',url,headers})).json()
   const shelf=(name='',payload)=>api.inject({method:payload?'POST':'GET',url:'/v1/examples'+name,headers,...(payload?{payload}:{})})
   const post=(name,payload)=>api.inject({method:'POST',url:url+name,headers,payload}),act=payload=>post('/mandate',payload)
   const start=async(extra={})=>act({action:'start',requests:30,antigravity:false,opus:true,workshop:true,consent:true,scope:(await get()).mandate.offer.scope,...extra})
   const until=async ok=>{for(let i=0;i<500;i++){const s=await get();if(ok(s))return s;await delay(10)}const s=await get();throw Error(JSON.stringify([s.state,s.error,s.issues,s.mandate]))}
-  return {root,calls,looks,behavior,shelf,get,post,act,start,until,flow,state,rest:()=>until(s=>!s.occupied&&s.mandate.phase!=='working')}
+  return {root,cli,calls,looks,behavior,shelf,get,post,act,start,until,flow,state,rest:()=>until(s=>!s.occupied&&s.mandate.phase!=='working')}
 }
 const site=[['ui-ux-designer',[],'Design direction'],['frontend-developer',['T001'],'Portfolio site'],['qa-engineer',['T002'],'Check the site']]
 
@@ -72,6 +72,10 @@ test('the owner approves the look, then real files are built, seen, improved, re
   assert.deepEqual(calls.map(c=>[c.role,c.tools,c.model]),[['ui-ux-designer','Read,Write,Edit,Glob,Grep','opus'],[undefined,'Read,Write,Edit,Glob,Grep','opus'],['frontend-developer','Read,Glob,Grep','sonnet']])
   assert.match(calls[1].input,/Open every picture/)
   assert.ok(calls[1].seen.includes('pictures/1-desktop-1.jpg'))
+  // The second round goes on in the session of the first one, so nothing is read or told twice.
+  assert.deepEqual(calls.map(c=>c.turn),[1,2,1])
+  assert.match(calls[1].input,/^Go on with your delivery/)
+  assert.ok(!/Task \(data\)|earlier session/.test(calls[1].input))
   assert.match(calls[2].input,/design lead who signs off/)
   assert.equal(state.mandate.used,3)
   const item=state.items[0]
@@ -426,7 +430,8 @@ test('files of a session that ended too early are finished in the next round, no
   assert.equal(state.items[0].workshop,2)
   assert.match(calls[1].input,/ended before it was finished/)
   // The next session has no memory of the first, so it gets the task again.
-  assert.match(calls[1].input,/Portfolio site.*Shows the work/s)
+  assert.equal(calls[1].turn,1)
+  assert.match(calls[1].input,/Portfolio site.*Shows the work.*You wrote it in an earlier session/s)
   assert.ok(!calls.slice(2).some(c=>c.input.includes('nobody completed them')))
   // A revision that fails must not pass the old files off as corrected.
   round=0
@@ -622,10 +627,115 @@ test('the working session has file tools only',()=>{
   assert.equal(workshopArgs('sonnet',false)[workshopArgs('sonnet',false).indexOf('--tools')+1],'Read,Glob,Grep')
 })
 
+// Runs as a program of its own in place of Claude Code, and keeps a diary of what it heard. One word says what it does.
+function standIn(){
+  const fs=process.getBuiltinModule('node:fs'),args=process.argv.slice(2),heard=[]
+  const note=row=>fs.appendFileSync(process.argv[1]+'.log',JSON.stringify({pid:process.pid,...row})+'\n')
+  if(args.includes('auth'))return console.log(JSON.stringify({loggedIn:true,authMethod:'claude.ai'}))
+  const say=row=>process.stdout.write(JSON.stringify(row)+'\n'),maker=args[args.indexOf('--tools')+1].includes('Write')
+  note({start:args.includes('--no-session-persistence')})
+  process.getBuiltinModule('node:readline').createInterface({input:process.stdin}).on('line',async line=>{
+    const text=JSON.parse(line).message.content[0].text
+    heard.push(text)
+    note({text})
+    // The stream repeats what it reads, and that can look like a result.
+    say({type:'user',message:{content:[{type:'tool_result',content:'{"type":"result","subtype":"success","is_error":false,"result":"wrong"}'}]}})
+    if(text==='WAIT')return
+    if(text==='LIMIT')return say({type:'result',subtype:'error_max_turns',is_error:true,num_turns:90})
+    if(text==='ORPHAN'){
+      const {pid}=process.getBuiltinModule('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},4000)'],{stdio:'inherit'})
+      note({orphan:pid})
+      return process.exit()
+    }
+    if(maker&&text.includes('Task (data)'))fs.writeFileSync('index.html','<h1 id="title">first</h1>')
+    else if(maker&&text.startsWith('Go on'))fs.writeFileSync('index.html',fs.readFileSync('index.html','utf8').replace('first','second'))
+    const bytes=Buffer.from(JSON.stringify({type:'result',subtype:'success',is_error:false,num_turns:heard.length+2,usage:{output_tokens:40},
+      result:maker?'تمام '+JSON.stringify({pid:process.pid,heard}):'APPROVE\nFine'})+'\n')
+    // The answer arrives in two parts, and the first one ends inside a letter.
+    const half=maker?bytes.indexOf('تمام')+1:9
+    process.stdout.write(bytes.subarray(0,half))
+    await new Promise(r=>setTimeout(r,30))
+    process.stdout.write(bytes.subarray(half))
+    if(text==='LEAVE')process.exit()
+  })
+}
+const program='#!'+process.execPath+'\n('+standIn+')()\n',diary=file=>readFileSync(file+'.log','utf8').trim().split('\n').map(line=>JSON.parse(line))
+const alive=pid=>{try{process.kill(pid,0);return true}catch{return false}}
+
+test('a session stays open for the next message, and a new one hears the whole task',{skip:process.platform==='win32'},async t=>{
+  const root=mkdtempSync(path('workshop-seat-')),env={...process.env},file=join(root,'claude')
+  t.after(()=>{process.env=env;rmSync(root,{recursive:true,force:true})})
+  writeFileSync(file,program,{mode:0o755})
+  Object.assign(process.env,{AI_COMPANY_ENABLE_CLAUDE:'1',AI_COMPANY_CLAUDE_PATH:file})
+  const say=async(prompt,more={})=>{
+    const {text,...rest}=await workClaude({modelId:'sonnet',prompt,consent:true,cwd:root,write:true,...more})
+    assert.match(text,/^تمام /)
+    return {...JSON.parse(text.slice(5)),...rest}
+  }
+  // Alone, a session ends with its answer.
+  const single=await say('one')
+  assert.ok(!alive(single.pid))
+  const seat=takeSeat(),first=await say('whole',{seat})
+  assert.ok(seat.open()&&alive(first.pid))
+  const second=await say('whole and more',{seat,next:'more'})
+  assert.deepEqual([second.pid,second.heard,first.turns,second.turns,second.output],[first.pid,['whole','more'],3,4,40])
+  // After a failure nobody knows what it still holds.
+  await assert.rejects(say('LIMIT',{seat,next:'LIMIT'}),/Claude unavailable/)
+  assert.ok(!seat.open()&&!alive(first.pid))
+  const third=await say('whole again',{seat,next:'more'})
+  assert.deepEqual(third.heard,['whole again'])
+  // One that ended by itself between two messages is replaced in the same way.
+  await say('whole',{seat,next:'LEAVE'})
+  for(let i=0;i<200&&seat.open();i++)await delay(10)
+  assert.ok(!alive(third.pid))
+  const fourth=await say('whole once more',{seat,next:'more'})
+  assert.deepEqual(fourth.heard,['whole once more'])
+  await seat.close()
+  assert.ok(!seat.open()&&!alive(fourth.pid))
+  // Stop ends a session that works and one that waits.
+  for(const word of ['WAIT','one']){
+    const stop=new AbortController(),place=takeSeat(),answer=say(word,{seat:place,signal:stop.signal})
+    if(word==='WAIT')for(let i=0;i<300&&diary(file).at(-1).text!=='WAIT';i++)await delay(10);else await answer
+    const {pid}=diary(file).at(-1)
+    stop.abort()
+    if(word==='WAIT')await assert.rejects(answer,/Claude unavailable/)
+    for(let i=0;i<200&&alive(pid);i++)await delay(10)
+    assert.ok(!place.open()&&!alive(pid))
+    await place.close()
+  }
+  // Another program that still holds its output does not keep the Office waiting for an answer that never comes.
+  const from=Date.now()
+  await assert.rejects(say('ORPHAN'),/Claude unavailable/)
+  assert.ok(Date.now()-from<3500)
+  const {orphan}=diary(file).at(-1)
+  assert.ok(alive(orphan))
+  process.kill(orphan)
+  // A long task was already told, so only the text that is sent has to fit.
+  const long=takeSeat()
+  await say('whole',{seat:long})
+  assert.deepEqual((await say('x'.repeat(90001),{seat:long,next:'more'})).heard,['whole','more'])
+  await long.close()
+  await assert.rejects(say('x'.repeat(90001)),/workshop unavailable/)
+})
+
+test('the maker keeps one running program for both rounds, and it is gone before the folder is removed',{skip:process.platform==='win32'},async t=>{
+  const {root,cli,start,rest}=await fixture(t,[['frontend-developer',[],'Portfolio site']],{program})
+  await start()
+  const state=await rest(),rows=diary(cli),makers=rows.filter(r=>/file tools only\. Write/.test(r.text))
+  const heard=rows.filter(r=>r.pid===makers[0].pid&&r.text)
+  assert.deepEqual([makers.length,heard.length,state.items[0].workshop,state.items[0].effort],[1,2,2,{requests:2,turns:7,output:80}])
+  assert.match(heard[1].text,/^Go on with your delivery/)
+  assert.match(readFileSync(join(root,state.items[0].folder,'index.html'),'utf8'),/second/)
+  assert.equal(state.items[0].votes.length,3)
+  // Every session left its folder before the Office removed it, and none keeps a record.
+  assert.ok(rows.filter(r=>'start' in r).every(r=>r.start)&&rows.every(r=>!alive(r.pid)))
+  assert.deepEqual(readdirSync(join(root,'projects/studio/workshop')),[])
+})
+
 test('a program that only claims success does not pass the folder check',{skip:process.platform==='win32'},async t=>{
   const root=mkdtempSync(path('workshop-proof-')),env={...process.env}
   t.after(()=>{process.env=env;rmSync(root,{recursive:true,force:true})})
-  writeFileSync(join(root,'claude'),'#!/bin/sh\necho \'{"type":"result","subtype":"success","is_error":false,"result":"done"}\'\n',{mode:0o755})
+  writeFileSync(join(root,'claude'),'#!/bin/sh\nwhile read line; do echo \'{"type":"result","subtype":"success","is_error":false,"result":"done"}\'; done\n',{mode:0o755})
   Object.assign(process.env,{AI_COMPANY_ENABLE_CLAUDE:'1',AI_COMPANY_CLAUDE_PATH:join(root,'claude')})
   assert.equal(await proveWorkshop(),false)
 })
@@ -758,7 +868,10 @@ test('a check that was bent to the page approves nothing until another employee 
       input.includes('First line exactly')?'APPROVE\nLooks right':JSON.stringify({...JSON.parse(tidy()),checks:[check(values[Math.min(answers++,values.length-1)])]})
     await start()
     const state=await rest(),order=calls.map(c=>c.role??'again')
-    assert.deepEqual(order.slice(0,5),['frontend-developer','again','qa-engineer','qa-engineer','code-reviewer'])
+    assert.deepEqual(order.slice(0,5),['frontend-developer','again','qa-engineer','again','code-reviewer'])
+    // The tester looks once more in the same session, so it hears only what the trial found.
+    assert.equal(calls[3].turn,2)
+    assert.match(calls[3].input,/^\s*Your earlier answer \(data\)/)
     if(good){
       assert.deepEqual([order.length,state.items[0].votes.map(v=>v.role),state.mandate.asks.map(a=>a.kind)],[5,['qa-engineer'],['code']])
       continue
@@ -770,7 +883,7 @@ test('a check that was bent to the page approves nothing until another employee 
     assert.ok(!state.mandate.log.some(e=>e.kind==='failed'),JSON.stringify(state.mandate.log))
     // The right check is back, so the page is wrong. It gets its one correction, and then the owner decides.
     if(values.length===3){
-      assert.deepEqual(order.slice(6),['qa-engineer','frontend-developer','again','qa-engineer','qa-engineer'])
+      assert.deepEqual(order.slice(6),['again','frontend-developer','again','qa-engineer','again'])
       assert.deepEqual(state.mandate.asks.map(a=>[a.task,a.kind]),[['T002','defects']])
     }
   }

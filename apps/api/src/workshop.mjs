@@ -131,17 +131,18 @@ export const unfinished='The session that wrote these files ended before it was 
 // Pages that belong to a program with its own server, or that load modules of another task, are not opened from disk.
 const program=/(^|\/)package\.json$|\.(csproj|py|php|rb|go|java)$/i
 export const standsAlone=(files,shared)=>!files.some(f=>program.test(f.path))&&!shared.some(f=>program.test(f.path)||/\.m?js$/i.test(f.path))
-// Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request.
+// Works in bounded rounds: build, look at the pictures, improve. `ask` spends one request. Its first text is for a new
+// session and holds the whole task. Its second one is for the session that is still open and knows it.
 // A correction is finished when its findings are solved, so it gets no extra round to improve the rest.
 // `known` holds what was already found on the delivery that is being corrected.
-export async function craft({bench,first,ask,shoot,more,fix=false,known,wishes='',step=()=>{}}){
+export async function craft({bench,first,ask,shoot,more,fix=false,known,step=()=>{}}){
   // Files that were here before belong to an earlier delivery, so they never count as new work.
   const blank=!bench.collect().files.length,alike=text=>text.replace(/\d+/g,'0'),told=new Set((known??[]).map(alike))
-  let prompt=first,looked=false,best
+  let prompt=first,next,looked=false,best
   for(let round=1;;round++){
     step({round,act:'build'})
     let text,cut=false
-    try{text=await ask(prompt)}
+    try{text=await ask(prompt,next)}
     catch(error){
       // A later round that fails never loses a version that was already complete.
       if(best&&['provider','program','cooldown'].includes(error.message))break
@@ -168,8 +169,9 @@ export async function craft({bench,first,ask,shoot,more,fix=false,known,wishes='
     looked||=see
     for(const text of faults)told.add(alike(text))
     for(const text of failing)told.add(text)
-    // Every session starts without a memory. One that finishes the first build needs the whole task again.
-    prompt=(cut?first+'\n\n':'')+again({problems:[...problems,...view.findings],faults:fix?fresh:faults,failing,pictures:view.pictures,polish:view.polish,fix})+wishes
+    const seen={problems:[...problems,...view.findings],faults:fix?fresh:faults,failing,pictures:view.pictures,polish:view.polish,fix}
+    prompt=first+'\n\n'+again(seen)
+    next=again({...seen,open:true})
   }
   ensure(best,'files')
   return best

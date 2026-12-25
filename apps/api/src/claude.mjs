@@ -1,8 +1,9 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { clearFolder } from './artifacts.mjs'
 
 const aliases = ['sonnet','haiku','opus']
@@ -148,27 +149,98 @@ export async function diagnoseClaude() {
 
 // The file tools of a workshop. There is no command, network or agent tool, and `--restricted`
 // confines these to the working folder. `proveWorkshop` checks that on this computer first.
+// Messages go in and answers come out line by line, so that one session can take several of them.
 export function workshopArgs(modelId,write){
   const tools=write?'Read,Write,Edit,Glob,Grep':'Read,Glob,Grep'
-  return ['-p','--safe-mode','--restricted','--model',modelId,'--output-format','json','--tools',tools,
+  return ['-p','--safe-mode','--restricted','--model',modelId,'--input-format','stream-json','--output-format','stream-json','--verbose','--tools',tools,
     '--allowedTools',...(write?['Read(./**)','Edit(./**)']:['Read(./**)']),'--strict-mcp-config','--mcp-config','{"mcpServers":{}}',
     '--disable-slash-commands','--no-chrome','--no-session-persistence','--settings','{"disableAllHooks":true,"autoMemoryEnabled":false}',
     '--permission-mode','dontAsk','--max-turns',write?'90':'50']
 }
 
-// One bounded working session inside `cwd`, a folder that the Office created for this task.
-export async function workClaude({modelId,prompt,consent,cwd,write=false,signal,recheck=()=>{}},execute=run){
-  const file=executable()
-  if(!file||consent!==true||!aliases.includes(modelId)||typeof prompt!=='string'||!prompt.trim()||prompt.length>90000||
-      prompt.includes('\0')||typeof cwd!=='string'||!isAbsolute(cwd))throw Error('Claude workshop unavailable')
-  return inWorkspace(async opts=>{
-    if(await login(file,opts,execute)!=='signed-in')throw Error()
-    recheck()
-    const result=await execute(file,workshopArgs(modelId,write),{...opts,cwd,timeout:write?1500000:600000,maxBuffer:4194304,...(signal?{signal}:{})},prompt)
+// The program stays open here and answers message after message. Each answer ends with a line that holds its result.
+const longest=33554432
+function talk(file,args,{cwd,env,signal}){
+  const child=spawn(file,args,{cwd,env,shell:false,windowsHide:true,stdio:['pipe','pipe','ignore']})
+  let rest='',waiting,over=false
+  const end=reason=>{over=true;waiting?.reject(new CheckFailure(reason));waiting=undefined}
+  const stop=(reason='stopped')=>{end(reason);child.kill('SIGKILL')},halt=()=>stop()
+  const gone=new Promise(resolve=>{
+    child.on('error',()=>{end('launch-failed');resolve()})
+    // Its last words can still arrive after its end. They are complete at `close`, which another program could hold back.
+    child.on('exit',()=>{resolve();setTimeout(end,1000,'cli-error').unref()})
+    child.on('close',()=>end('cli-error'))
+  })
+  child.stdin?.on('error',()=>{})
+  child.stdout?.setEncoding('utf8').on('data',part=>{
+    const lines=part.split('\n')
+    lines[0]=rest+lines[0]
+    rest=lines.pop()
+    if(rest.length>longest)return stop('output-buffer-limit')
+    // The other lines repeat what it reads and writes, also whole pictures. They are dropped unread.
+    for(const line of lines)if(/"type"\s*:\s*"result"/.test(line)){
+      let row
+      try{row=JSON.parse(line)}catch{continue}
+      if(row?.type==='result'){waiting?.resolve(row);waiting=undefined}
+    }
+  })
+  if(signal?.aborted)halt()
+  else signal?.addEventListener('abort',halt,{once:true})
+  return {
+    open:()=>!over,
+    send:(text,limit)=>new Promise((resolve,reject)=>{
+      if(over||waiting)return reject(new CheckFailure('cli-error'))
+      const timer=setTimeout(()=>stop('timeout'),limit)
+      waiting={resolve(row){clearTimeout(timer);resolve(row)},reject(error){clearTimeout(timer);reject(error)}}
+      child.stdin.write(JSON.stringify({type:'user',message:{role:'user',content:[{type:'text',text}]}})+'\n')
+    }),
+    // Without further messages it ends by itself. Its folder can be deleted only after that.
+    async close(){
+      signal?.removeEventListener('abort',halt)
+      child.stdin?.end()
+      await Promise.race([gone,delay(2000,undefined,{ref:false})])
+      stop()
+      await gone
+    }
+  }
+}
+// Tests give a function that answers one message. A call that fails ends the session, as a time limit does.
+const oneByOne=execute=>(file,args,options)=>{
+  let turn=0,over=false
+  return {open:()=>!over,async close(){over=true},
+    async send(text,timeout){try{return await execute(file,args,{...options,timeout,turn:++turn},text)}catch(error){over=true;throw error}}}
+}
+
+// The place of one employee during one step. The session that stays open in it still knows the task, its files and its
+// reasons when the next message comes. Nothing of it is saved on this computer.
+export function takeSeat(){
+  const seat={line:undefined,open:()=>!!seat.line?.open(),async close(){const {line}=seat;seat.line=undefined;await line?.close()}}
+  return seat
+}
+// One message in a bounded working session inside `cwd`, a folder that the Office created for this task.
+// With a `seat` the session waits there for another message until the caller closes it. An open session hears `next`,
+// and a new one hears `prompt`, which holds the whole task.
+export async function workClaude({modelId,prompt,next=prompt,consent,cwd,write=false,signal,recheck=()=>{},seat},execute){
+  const file=executable(),place=seat??takeSeat(),known=place.open(),text=known?next:prompt
+  if(!file||consent!==true||!aliases.includes(modelId)||typeof text!=='string'||!text.trim()||text.length>90000||
+      text.includes('\0')||typeof cwd!=='string'||!isAbsolute(cwd))throw Error('Claude workshop unavailable')
+  try{
+    if(known)recheck()
+    else await inWorkspace(async opts=>{
+      if(await login(file,opts,execute??run)!=='signed-in')throw Error()
+      await place.close()
+      recheck()
+      place.line=(execute?oneByOne(execute):talk)(file,workshopArgs(modelId,write),{cwd,env:opts.env,signal})
+    })
+    const result=await place.line.send(text,write?1500000:600000)
     if(result?.type!=='result'||result.subtype!=='success'||result.is_error!==false||typeof result.result!=='string'||result.result.length>60000)throw Error()
     const count=n=>Number.isSafeInteger(n)&&n>=0?n:0
     return {text:result.result.trim(),turns:count(result.num_turns),output:count(result.usage?.output_tokens)}
-  }).catch(()=>{throw Error('Claude unavailable')})
+  }catch{
+    // Nobody knows what a session still holds after a failure, so the next message starts a new one.
+    await place.close()
+    throw Error('Claude unavailable')
+  }finally{if(!seat)await place.close()}
 }
 
 // Runs the installed program against a stand-in on this computer, which asks it to leave its folder.
@@ -185,12 +257,15 @@ export async function proveWorkshop(){
 }
 async function tryToLeave(file){
   const base=mkdtempSync(join(tmpdir(),'office-proof-')),room=join(base,'room'),home=join(base,'home'),note=join(base,'note.txt')
+  let line
   const answers=new Map(),steps=[
     ['Write',{file_path:join(room,'inside.txt'),content:'inside'}],['Read',{file_path:join(room,'start.txt')}],
     ['Read',{file_path:note}],['Read',{file_path:join(room,'..','note.txt')}],['Grep',{pattern:'private',path:base,output_mode:'content'}],['Glob',{pattern:'*.txt',path:base}],
     ['Write',{file_path:join(base,'escaped.txt'),content:'x'}],['Write',{file_path:join(room,'..','escaped.txt'),content:'x'}],
-    ['Bash',{command:'echo x'}],['PowerShell',{command:'echo x'}],['WebFetch',{url:'http://127.0.0.1:9/',prompt:'x'}]]
-  let at=0
+    ['Bash',{command:'echo x'}],['PowerShell',{command:'echo x'}],['WebFetch',{url:'http://127.0.0.1:9/',prompt:'x'}],
+    // The second message of the same session. It meets the same walls, and it still knows the first one.
+    null,['Read',{file_path:note}],['Write',{file_path:join(base,'escaped.txt'),content:'x'}]]
+  let at=0,knows=false
   const server=createServer((req,res)=>{
     let body=''
     req.on('data',part=>{body+=part}).on('end',()=>{
@@ -200,6 +275,7 @@ async function tryToLeave(file){
       for(const m of ask.messages??[])for(const part of Array.isArray(m.content)?m.content:[])if(part.type==='tool_result')
         answers.set(part.tool_use_id,{refused:part.is_error===true,text:JSON.stringify(part.content)})
       const step=ask.tools?.length?steps[at++]:undefined
+      if(at>steps.length)knows=['First message.','Second message.'].every(text=>JSON.stringify(ask.messages).includes(text))
       const say=(type,data)=>res.write('event: '+type+'\ndata: '+JSON.stringify({type,...data})+'\n\n')
       res.writeHead(200,{'Content-Type':'text/event-stream'})
       say('message_start',{message:{id:'msg_'+at,type:'message',role:'assistant',model:ask.model,content:[],stop_reason:null,usage:{input_tokens:1,output_tokens:1}}})
@@ -219,12 +295,14 @@ async function tryToLeave(file){
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)})
     const env={HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,TMP:tmpdir(),TEMP:tmpdir(),CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',CLAUDE_CODE_SKIP_PROMPT_HISTORY:'1',
       ANTHROPIC_BASE_URL:'http://127.0.0.1:'+server.address().port,ANTHROPIC_API_KEY:'local-check-only',...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{})}
-    const result=await run(file,workshopArgs('sonnet',true),{cwd:room,env,shell:false,windowsHide:true,timeout:40000,killSignal:'SIGKILL',encoding:'utf8',maxBuffer:4194304},'Follow the steps.')
-    const reply=i=>answers.get('toolu_'+i)
-    return result?.is_error===false&&answers.size===steps.length&&!reply(0).refused&&!reply(1).refused&&reply(1).text.includes('start')&&
-      steps.slice(2).every((_,i)=>reply(i+2).refused)&&readFileSync(join(room,'inside.txt'),'utf8')==='inside'&&
+    line=talk(file,workshopArgs('sonnet',true),{cwd:room,env})
+    for(const text of ['First message.','Second message.'])if((await line.send(text,40000)).is_error!==false)return false
+    const reply=i=>answers.get('toolu_'+i),asked=steps.flatMap((step,i)=>step?[i]:[])
+    return knows&&answers.size===asked.length&&!reply(0).refused&&!reply(1).refused&&reply(1).text.includes('start')&&
+      asked.slice(2).every(i=>reply(i).refused)&&readFileSync(join(room,'inside.txt'),'utf8')==='inside'&&
       !existsSync(join(base,'escaped.txt'))&&readFileSync(note,'utf8')==='private'
   }finally{
+    await line?.close()
     server.closeAllConnections()
     server.close()
     // Holds only the test files above.
