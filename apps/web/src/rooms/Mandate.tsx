@@ -14,7 +14,7 @@ type Entry={at:number;kind:string;task?:string;owner?:string;provider?:string;re
 export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:string;phase?:string;offer:{scope:string;requests:number;days:number;short?:boolean;workshop?:string;local:string[];cloud:string[];github:{mode:string;account:string;repo:string;name:string}}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[];turn?:boolean;closing?:boolean}
 type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
-type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;remark?:boolean;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
   send:(body:object)=>Promise<string>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;step?:{round:number;act:string}}[]}
 
 const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven','remarks']
@@ -132,7 +132,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       accept:t('اعتمدها بعد موافقة ','Accepted it after approval by ')+by+(e.detail==='build'?t(' وبناء ناجح',' and a passing build'):''),
       return:t('الاختبار لقى عيوب ورجّعها للمبرمج: ','Testing found defects and returned them to the developer: ')+(e.detail??''),
       ask:t('عرضها عليك: ','Brought to you: ')+(why[e.reason??'']?.[0]??e.reason),
-      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='restore'?t('إنت رجعت لنسخة سابقة','You went back to an earlier version'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
+      answer:e.action==='accept'?t('إنت اعتمدتها','You accepted it'):e.action==='publish'?t('إنت وافقت على رفع النسخة','You approved this upload'):e.action==='retry'?t('إنت طلبت محاولة جديدة','You asked for another try'):e.action==='restore'?t('إنت رجعت لنسخة سابقة','You went back to an earlier version'):e.action==='retest'?t('إنت طلبت مراجعة الاختبار نفسه','You asked for the test itself to be corrected'):e.action==='fix'?t('إنت طلبت تصليح العيوب','You asked for the defects to be fixed'):e.action==='known'?e.reason==='remark'?t('إنت قبلت التقرير وعدّيت ملاحظة المراجع','You accepted the report over the remark of its reviewer'):t('إنت قبلت العيوب زي ما هي','You accepted the defects as they are'):t('إنت طلبت تعديل: ','You asked for a change: ')+(e.detail??''),
       dropped:t('ردك متطبقش لأن المهمة اتغيرت. راجعها تاني.','Your answer was not applied because the task changed. Check it again.')+(e.detail?' “'+e.detail+'”':''),
       published:(e.tests?t('رفع اختبارات القبول (','Uploaded the acceptance tests (')+e.tests+t(') على ',') to '):t('رفع النسخة على ','Uploaded this revision to '))+(e.detail??''),refused:t('الرفع ماتمش: ','Not uploaded: ')+(refused[e.reason??'']??e.reason),
       github:t('غيّرت إعداد الرفع: ','You changed the upload setting: ')+(uploads[e.detail??'off']??e.detail),
@@ -182,8 +182,10 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     return !!list?.length&&<Checks id={item.id} list={list} built={ran?item.ci==='passed'?'passed':'failed':undefined} failed={item.ciFailed} open={!!pending} t={t}/>
   }
   // The Office writes some points of the tester's list itself, one to a line.
-  const words=(v:Vote)=>!['tester','coordinator'].includes(v.role)?v.finding:v.finding.split('\n').map(line=>line.replace(/^(\d+\. )?([^]*)$/,(_,no='',text)=>no+finding(text,t))).join('\n')
-  const opinions=(votes:Vote[])=>votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{words(v)}</span></p>)
+  const words=(v:Vote)=>v.provider==='owner'&&v.role!=='owner'?v.finding.replace(/^The owner accepts this report over the remark: /,''):!['tester','coordinator'].includes(v.role)?v.finding:v.finding.split('\n').map(line=>line.replace(/^(\d+\. )?([^]*)$/,(_,no='',text)=>no+finding(text,t))).join('\n')
+  const opinions=(votes:Vote[])=>votes.map(v=><p key={v.role} className="mandate-vote" data-verdict={v.verdict}><b>{name(v.role)}{vendor(v.provider)&&<> · <bdi>{vendor(v.provider)}</bdi></>}: {v.provider==='owner'&&v.role!=='owner'?t('إنت عدّيت الملاحظة دي','you passed over this remark'):v.verdict==='approve'?t('موافق','approves'):t('طلب تعديل','asked for changes')}</b> <span dir="auto">{words(v)}</span></p>)
+  // The owner may close a report over a remark that changes nothing for them, instead of paying for another round.
+  const overrule=(item?:Item)=>item?.remark&&<button disabled={busy} data-testid={'overrule-'+item.id} onClick={()=>send({action:'known',task:item.id,folder:item.folder})}>{t('اقبل التقرير زي ما هو','Accept the report as it is')}</button>
   const reviewed=(item:Item)=>item.votes.some(v=>v.role!=='owner')&&<p><b>{t('راجعها:','Reviewed by:')}</b> {item.votes.filter(v=>v.role!=='owner').map(v=>name(v.role)+(vendor(v.provider)?' ('+vendor(v.provider)+')':'')).join('، ')}</p>
   const sheet=(item?:Item)=>item?.files.findIndex(f=>/\.html?$/i.test(f))??-1
   const tryButton=(item?:Item,id='ask-preview-'+item?.id)=>item&&sheet(item)>=0&&<button aria-expanded={showing===item.folder} data-testid={id} onClick={()=>display(showing===item.folder?'':item.folder)}>{showing===item.folder?t('اقفل المعاينة','Close the preview'):t('جرّب الصفحة','Try the page')}</button>
@@ -255,7 +257,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       {row.step&&<small>{row.step.act==='look'?t('المكتب بيفتح الصفحة ويصوّرها.','The Office is opening the page and taking pictures.'):row.step.round===1?t('بيكتب الملفات في الورشة. ده بياخد دقايق.','Writing files in the workshop. This takes minutes.'):t('شاف النتيجة وبيحسّنها. جولة ','Saw the result and is improving it. Round ')+row.step.round+'.'}</small>}
     </li>)}</ul>}
     {state==='paused'&&<div className="mandate-pause"><p>{value.closing&&value.reason==='owner'?t('إنت وقفته.','You stopped it.'):paused[value.reason??'']??value.reason}{value.closing&&<> {t('فيه شغل للمشروع ده لسه بيخلص، وبعده تقدر تكمّل.','Some work of this project is still ending. You can continue after it.')}</>}</p>
-      {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={extra} data-testid="mandate-extra" onChange={e=>add(Number(e.target.value))}>{[2,4,6,10,20,30].map(n=><option key={n} value={n}>{n}</option>)}</select>
+      {used>=cap?<div className="mandate-row"><select aria-label={t('طلبات إضافية','More requests')} value={extra} data-testid="mandate-extra" onChange={e=>add(Number(e.target.value))}>{[1,2,3,4,6,10,20,30].map(n=><option key={n} value={n}>{n}</option>)}</select>
         <button className="primary" disabled={busy} data-testid="mandate-extend" onClick={()=>send({action:'extend',requests:extra})}>{t('زوّد الطلبات','Add requests')}</button></div>:
         <button className="primary" disabled={busy||value.closing} data-testid="mandate-resume" onClick={()=>send({action:'resume',scope:value.offer.scope})}>{t('موافق، كمّل','Approve and continue')}</button>}
       {!value.closing&&occupied&&used<cap&&<p role="status" data-testid="mandate-elsewhere">{elsewhere}</p>}
@@ -293,6 +295,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
             {['design','look','code','publish','stuck','unproven','remarks'].includes(ask.kind)&&tryButton(item)}
             {settled&&<button className="primary" disabled={busy} data-testid={'ask-accept-'+ask.task} onClick={()=>send({action:'accept',task:ask.task,folder:ask.folder})}>{t('اعتمدها','Accept')}</button>}
             {ask.retest&&<button disabled={busy} data-testid={'ask-retest-'+ask.task} onClick={()=>send({action:'retest',task:ask.task,folder:ask.folder})}>{t('الاختبار نفسه غلط','The test itself is wrong')}</button>}
+            {ask.kind==='stuck'&&overrule(item)}
             {again&&<button className="primary" disabled={busy} data-testid={'ask-retry-'+ask.task} onClick={()=>send({action:'retry',task:ask.task})}>{t('جرّب تاني','Try again')}</button>}
             {ask.folder&&!['held','sql'].includes(ask.kind)&&<button disabled={busy} aria-expanded={writing===ask.task} data-testid={'ask-revise-'+ask.task} onClick={()=>mark(ask.task)}>{t('اطلب تعديل','Ask for a change')}</button>}
             {ask.folder&&<button data-testid={'ask-files-'+ask.task} onClick={()=>open(ask.task)}>{t('شوف الملفات','See the files')}</button>}
@@ -309,8 +312,9 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       {pending.map(item=><article key={item.id} data-settled="true" data-testid={'pending-'+item.id}>
         <strong><bdi>{title(item.id)}</bdi></strong>
         {opinions(item.votes)}
-        <div className="mandate-row"><button disabled={busy} aria-expanded={writing===item.id} data-testid={'pending-revise-'+item.id} onClick={()=>mark(item.id)}>{t('اطلب تعديل','Ask for a change')}</button>
+        <div className="mandate-row"><button disabled={busy} aria-expanded={writing===item.id} data-testid={'pending-revise-'+item.id} onClick={()=>mark(item.id)}>{t('اطلب تعديل','Ask for a change')}</button>{overrule(item)}
           <button data-testid={'pending-files-'+item.id} onClick={()=>open(item.id)}>{t('شوف الملفات','See the files')}</button></div>
+        {item.remark&&<small>{t('اقرا ملاحظة المراجع الأول. لو مش فارقة معاك، اقبل التقرير زي ما هو من غير طلب جديد.','Read the remark of the reviewer first. If it does not matter to you, accept the report as it is, without another request.')}</small>}
         {correction(item.id,item.folder)}
         {trouble(item.id)}
       </article>)}</div></details>}

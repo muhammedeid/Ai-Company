@@ -119,7 +119,8 @@ test('the record keeps how long the team worked, without the time that it waited
 test('requests and working time belong to the whole project, also after a stop and in a later mandate',async t=>{
   const {root,start,until,act,behavior,calls}=await fixture(t,plain.slice(0,1))
   const file=join(root,'office/memory/private/mandate-lunch.json'),record=()=>JSON.parse(readFileSync(file,'utf8'))
-  behavior.draft=()=>delay(120).then(()=>doc('late'))
+  // The stop has to come before the reply, also on a busy computer.
+  behavior.draft=()=>delay(600).then(()=>doc('late'))
   await start()
   await until(()=>calls.length===1)
   await delay(60)

@@ -902,6 +902,69 @@ test('a check that was bent to the page approves nothing until another employee 
   }
 })
 
+// The tester changed a check that the page did not pass, so a reviewer reads the report and asks for one more change. Then the requests are used up.
+async function remarkedOn(t,defects=[]){
+  const checks=[{task:'T001',page:'index.html',about:'Start',steps:[{do:'shows',id:'state',text:'Ready'}]},{task:'T001',page:'index.html',about:'Start',steps:[{do:'shows',id:'title',text:'v'}]}]
+  const o=await shorter(t,little,'Game page',{trial:({checks})=>Object.fromEntries(checks.map(c=>[checkId(c),c.steps[0].id==='state'?{step:1,sees:'hidden'}:{}]))})
+  let answers=0
+  o.behavior.make=()=>({'index.html':'<h1 id="title">v'+o.calls.length+'</h1><p id="state" hidden>Ready</p>'})
+  o.behavior.read=({role})=>role==='code-reviewer'?answers<3?'CHANGES\nLine 3 says 5 checks, and it was 7':'APPROVE\nFine':JSON.stringify({...JSON.parse(tidy(defects)),checks:[checks[Math.min(answers++,1)]]})
+  await o.start({requests:5})
+  const state=await o.until(s=>s.mandate.state==='paused'&&!s.occupied)
+  assert.deepEqual(o.calls.map(c=>c.role??'again'),['frontend-developer','again','qa-engineer','again','code-reviewer'])
+  assert.match(o.calls[4].input,/only because of these changed or removed checks/)
+  assert.deepEqual([state.mandate.reason,state.items.map(i=>!!i.remark),state.items[0].votes],['requests',[false,!defects.length],[]])
+  o.calls.length=0
+  return {...o,state,known:()=>o.act({action:'known',task:'T002',folder:state.items[1].folder})}
+}
+
+test('the owner accepts a report over the remark of its reviewer, and the project ends without another request',async t=>{
+  const {calls,act,known,until,state}=await remarkedOn(t)
+  assert.equal((await known()).statusCode,200)
+  let next=await until(s=>s.mandate.asks.length)
+  assert.deepEqual([next.mandate.asks.map(a=>[a.task,a.kind]),next.items[0].votes.map(v=>[v.role,v.provider,v.verdict])],[[['T001','code']],[['qa-engineer','sonnet','approve']]])
+  // The record says who decided and keeps the words of the reviewer.
+  assert.deepEqual(next.items[1].votes.map(v=>[v.role,v.provider,v.finding]),[['code-reviewer','owner','The owner accepts this report over the remark: Line 3 says 5 checks, and it was 7']])
+  await act({action:'accept',task:'T001',folder:state.items[0].folder})
+  next=await until(s=>s.mandate.state==='finished')
+  assert.deepEqual([calls.length,next.mandate.used],[0,5])
+})
+
+test('a remark never hides the defects of the same report, and a team that the owner stopped stays stopped',async t=>{
+  const o=await remarkedOn(t,['The total is wrong'])
+  assert.equal((await o.known()).statusCode,409)
+  assert.deepEqual((await o.get()).items[0].votes,[])
+  const p=await remarkedOn(t),file=join(p.root,'office/memory/private/mandate-studio.json')
+  writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file,'utf8')),reason:'owner'}))
+  assert.equal((await p.known()).statusCode,200)
+  await delay(80)
+  const state=await p.get()
+  assert.deepEqual([state.mandate.state,state.items[0].votes.length,p.calls.length],['paused',1,0])
+})
+
+test('after an acceptance the next step that costs a request stops the team again at its limit',async t=>{
+  const {calls,behavior,start,until,act}=await fixture(t,[['ui-ux-designer',[],'Design direction'],['business-analyst',[],'Scope'],['technical-writer',['T001'],'Guide']])
+  behavior.read=()=>'APPROVE\nLooks right'
+  await start({requests:4})
+  let state=await until(s=>s.mandate.state==='paused'&&!s.occupied)
+  assert.equal(state.mandate.reason,'requests')
+  const before=calls.length
+  assert.equal((await act({action:'accept',task:'T001',folder:state.items.find(i=>i.id==='T001').folder})).statusCode,200)
+  state=await until(s=>s.mandate.log.filter(e=>e.kind==='pause').length===2)
+  assert.deepEqual([state.mandate.state,state.mandate.reason,state.mandate.used,calls.length],['paused','requests',4,before])
+})
+
+test('a request of the owner about the report is never passed over, and the remark of its reviewer reaches the tester after the page changed',async t=>{
+  const {calls,act,known,until,state}=await remarkedOn(t)
+  await act({action:'revise',task:'T001',folder:state.items[0].folder,note:'Keep the best score'})
+  await act({action:'revise',task:'T002',folder:state.items[1].folder,note:'Name the browser'})
+  assert.equal((await known()).statusCode,409)
+  await act({action:'extend',requests:3})
+  const next=await until(s=>!s.occupied&&s.mandate.phase==='owner')
+  assert.deepEqual([calls.map(c=>c.role),next.mandate.used,next.mandate.asks.map(a=>a.kind)],[['frontend-developer','qa-engineer','code-reviewer'],8,['code']])
+  for(const words of [/Line 3 says 5 checks/,/Name the browser/,/check first whether it still holds/])assert.match(calls[1].input,words)
+})
+
 test('the owner settles the defects of the version on the screen only, and can send the report back',async t=>{
   const {calls,behavior,start,rest,act}=await shorter(t)
   let left=['The total is wrong']

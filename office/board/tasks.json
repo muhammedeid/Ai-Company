@@ -1081,6 +1081,15 @@
       "after": [],
       "status": "done",
       "result": "A canvas game is started, steered and photographed on both screens, and errors during the play reach its maker. The short path offers 5 requests. 597 tests pass on Linux. A rehearsal with stand-ins took 5 requests in total. A separate reviewer's 5 points are fixed. No live model has used it yet."
+    },
+    {
+      "id": "T078",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Let the owner accept a report over a reviewer's remark, and keep that remark when the page changes",
+      "after": [],
+      "status": "done",
+      "result": "The owner accepts a report without defects over a reviewer's remark at no request, that remark reaches the tester after a page change, and reviewers hold a report only for changed checks or faults. 601/601 on Linux, separate reviewer approved, tested with stand-ins"
     }
   ]
 }

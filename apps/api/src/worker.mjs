@@ -8,7 +8,7 @@ import {githubSettings} from './github.mjs'
 import {readRecords,recall,memoryPrompt,noted,outputGuard} from './memory.mjs'
 import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
-import { contract, developer, reviewers, projectScope, reviewState, materials, risky, reviewPrompt, askedOf, wished, verdict, tested, defectRule, soleRule, owners, ownRule, clashText } from './reviews.mjs'
+import { contract, developer, reviewers, projectScope, reviewState, materials, risky, reviewPrompt, askedOf, wished, verdict, remarked, tested, defectRule, soleRule, owners, ownRule, clashText } from './reviews.mjs'
 import {checkable,checkList,checkRule,checksKey,dropped,fits,pageRule,recorded} from './acceptance.mjs'
 import {checkId,failed,inWords,sentence,tryChecks} from './checks.mjs'
 import {registerMandates} from './mandate.mjs'
@@ -28,7 +28,7 @@ import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage,stand
 import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
-import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld} from './workshop-rules.mjs'
+import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld,changedOnly} from './workshop-rules.mjs'
 import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles,visible } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -156,7 +156,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(cover)return items.filter(e=>cover.includes(e.id)).map(e=>usedRule({...open(e),source:e.id})).join('')+ranRule(onPages(items,entry?.checks),'tester')
     const lost=reader!=='report'?[]:(entry.removed??[]).filter(c=>!resultsOf(items,c.task)?.[checkId(c)]).map(c=>said(inWords(c),c.page))
     return (entry.notes?.includes(unfinished)?cutShort:'')+usedRule(open(entry))+
-      ranRule(reader==='report'?onPages(items,entry.checks):score(developer(task)?listOf(id,items,task):[],()=>resultsOf(items,entry.id)),reader,entry.rewritten,lost)
+      ranRule(reader==='report'?onPages(items,entry.checks):score(developer(task)?listOf(id,items,task):[],()=>resultsOf(items,entry.id)),reader,entry.rewritten,lost)+
+      (reader==='report'&&entry.sole&&!entry.extraReview&&(entry.rewritten?.length||entry.removed?.length)?changedOnly:'')
   }
   function selected(task,role,records=readRecords(task.project)){
     return recall(records,task,role,sensitive)
@@ -266,8 +267,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const ciRan=ciUpload&&proof.checks===ciUpload?ciUpload:undefined
       const ciFailed=ciRan&&ci==='failed'?proof.failure?.checks:undefined
       const ciCheck=!!ci&&!stale&&task.status==='waiting'&&repo==='https://github.com/'+proof.repo&&task.reason==='Review '+item.folder&&!gate(id,item,repo)
+      const remark=task?.status==='waiting'&&task.reason==='Review '+item.folder&&!stale&&remarked(item,review)&&mandates.fits({tasks,projects},id,data.items)
       const versions=task?.status==='waiting'&&task.reason==='Review '+item.folder?choices(id,task,item,inputs,reviewScope,data.items):[]
-      return {...entry,...(versions.length?{versions:versions.map(({folder,files,at,pictures,provider,votes,ready})=>({folder,files:files.map(f=>f.path),at,pictures,provider,votes,ready}))}:{}),stale,ci,ciCode,ciCheck,ciLink,ciUpload,ciRan,ciFailed,tests:ciUpload?tests:undefined,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],optional:who(true).filter(role=>!usual.includes(role)),votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
+      return {...entry,...(versions.length?{versions:versions.map(({folder,files,at,pictures,provider,votes,ready})=>({folder,files:files.map(f=>f.path),at,pictures,provider,votes,ready}))}:{}),stale,...(remark?{remark}:{}),ci,ciCode,ciCheck,ciLink,ciUpload,ciRan,ciFailed,tests:ciUpload?tests:undefined,ciRevision:ciLink?proof.sha.slice(0,12):undefined,ciRepair:ciCheck&&ciCode==='frontend-compile'&&proof.action==='rework'&&item.owner==='frontend-developer',sql:stale?undefined:gate(id,item,repo),files:files.map(f=>f.path),required:review?.required??[],optional:who(true).filter(role=>!usual.includes(role)),votes:stale?[]:review?.votes??[],changes:stale||ci==='failed'||!!review?.changes}
     })}
     return {...report,mandate:mandates.view(id,report)}
   }
@@ -641,12 +643,19 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       page.votes=clean?[...others,{role:'qa-engineer',provider:report.provider,verdict:'approve',finding:report.settled||report.summary}]:others
     }
   }
-  // The owner accepts the page with the defects that the report lists. A report about another version of the page settles nothing.
+  // The owner accepts the page with the defects that the report lists, or the report over the remark of its reviewer.
+  // A report about another version of the page settles nothing.
   function settleReport(id,task){
     const data=board(),record=load(id),report=record.items.find(e=>e.id===task)
     if(!mandates.fits(data,id,record.items))return
     check(!dependencies(data.tasks,record.items).stale(data.tasks.find(t=>t.id===task)),409)
-    report.settled='The report lists '+report.defects.length+' defects, and the owner accepts them as they are.'
+    const own=reviewState(data.tasks.find(t=>t.id===task),report,tag,{...projectScope(data,id),short:true})
+    if(own.changes){
+      check(remarked(report,own),409)
+      report.signature=own.signature
+      report.votes=own.votes.map(v=>v.verdict==='changes'?{...v,verdict:'approve',provider:'owner',finding:'The owner accepts this report over the remark: '+v.finding}:v)
+    }
+    report.settled=report.defects.length?'The report lists '+report.defects.length+' defects, and the owner accepts them as they are.':'The report lists no defects, and the owner accepts it over the remark of its reviewer.'
     approve(id,record,task)
     persist(id,record)
   }
@@ -684,9 +693,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     // The corrected report of small work may need no reviewer any more.
     if(!row.fix&&entry.sole&&!required.includes(row.owner))return
     if(!row.fix)ensure(pending.includes(row.owner),'changed')
-    const findings=row.refresh?[{role:"coordinator",finding:"Prerequisite files changed or were unversioned. Reconcile every file with the current prerequisites and summarize the compatibility checks."},
-      // Defects and owner instructions still apply when the inputs changed too.
-      ...votes.filter(v=>["tester","owner","coordinator"].includes(v.role))]:[...votes]
+    const findings=row.refresh?[{role:"coordinator",finding:"Prerequisite files changed or were unversioned. Reconcile every file with the current prerequisites and summarize the compatibility checks. A finding of a reviewer is about the earlier files, so check first whether it still holds."},
+      // Defects, owner instructions and what a reviewer asked for still apply when the inputs changed too.
+      ...votes.filter(v=>["tester","owner","coordinator"].includes(v.role)||v.verdict==='changes')]:[...votes]
     if(row.ciFix)findings.push({role:"ci",finding:ctx.task.ci.failure.finding})
     if(row.approach)findings.push({role:'coordinator',finding:'An earlier revision was rejected. Do not repeat it. Take a different approach and state in the summary how each finding is met.'})
     const testing=!!job.mandate&&tested(ctx.task,board().tasks.filter(t=>t.project===id)).length>0

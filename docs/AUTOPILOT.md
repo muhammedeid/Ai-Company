@@ -249,7 +249,11 @@ A single page used to cost up to 18 requests after the plan, and 10 of them were
 
 - A changed page loses the approval and needs a new report. If an approval is lost, a review is asked for again.
 - A check that the tester changed or left out, and that the page does not pass, goes to a code reviewer first. Until that
-  one agrees, the report approves nothing.
+  one agrees, the report approves nothing. The reviewer asks for changes only about those checks, a fault that
+  the report leaves out, or a listed defect that the files do not support. Other points are named beside the approval.
+- You can accept a report without defects over the remark of its reviewer while the team is stopped. This costs no request, and the
+  record keeps the remark and your decision. A request that you wrote yourself is never passed over.
+- What a reviewer asked for still reaches the tester when the page changed in the meantime.
 - The report and each new version of it come from another model than the page. The maker's own model writes it only when
   the owner allows no other, or when the other one cannot work now, has just spoiled this step or has a poor record.
 - A page that was made without the workshop gets the usual reviewers, and so does a delivery with an extra review.
@@ -259,7 +263,9 @@ A single page used to cost up to 18 requests after the plan, and 10 of them were
   owner's answer stay on the screen. Any other page gets the usual reviews until a new mandate starts.
 - The usual case is 3 requests after the plan. A third round, a tester's second look at a failed check, a changed check
   and a correction each add one or two. The mandate form proposes a limit of 10, and nothing passes the limit.
-- These numbers are measured with stand-ins for the providers. A live project has not used this path yet.
+- Measured on one live project, the racing game of 2026-12-25: 10 requests with planning and one correction, about 39
+  minutes of work, of which 25 were the first version. Two of the requests were reviews of the report that changed
+  nothing in the page, which led to the rules above. They are tested with stand-ins only.
 
 ## Acceptance checks
 

@@ -107,6 +107,9 @@ export const ranRule=({passed,failing,unknown=0},reader='page',rewritten=[],lost
   (unknown?' '+count(unknown)+' more gave no result, so judge that from the files.':''))+
   (rewritten?.length?'\nThe tester changed or removed these checks, and the page does not pass them (data): '+JSON.stringify(rewritten)+'. Request changes when a criterion still asks for the earlier result, because the page is then wrong. A later change of the owner comes first.':'')+
   (lost.length?'\nThe tester changed or removed these checks, and nobody knows whether the page passes them (data): '+JSON.stringify(lost)+'. Judge from the files. Request changes when a criterion asks for one of them and the report does not cover it.':'')
+// The report of small work gets a reviewer only because of the changed checks. Any other remark cost two more requests.
+export const changedOnly='\nYou read this report only because of these changed or removed checks. Request changes only when one of them hides a result that a criterion or a change of the owner still asks for, when the report leaves out a real fault of the page, or when the files do not support a defect that it lists. '+
+  'Approve in every other case, also when a sentence or a number in the report is not exact, or when a criterion that works still lacks a check, and name that point after your approval. This rule comes before the other rules about missing checks.'
 // Stands for a line whose words may not go into a prompt.
 export const withheld='something is wrong here. Its words look like a credential, so they are not repeated'
 // Only the Office writes a line that starts like this. Whole lines, so that a long list never ends in the middle of a fact.

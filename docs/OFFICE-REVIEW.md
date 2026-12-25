@@ -258,11 +258,13 @@ Not verified:
 
 - Whether the Office gives a better result than one chat with a strong model in general. The owner picked its page in one blind comparison on 2026-12-25 (T066, numbers in [the roadmap](ROADMAP.md)). It needs a second project of a different kind.
 - Whether dividing the work between providers improves it. In that comparison nearly everything was done by Claude (T072).
-- The hosted Windows and Linux run after commit `7e2c941`. That commit passed on both (run 51702802971). T064 and T075 came later, so the open session has not run on Windows yet.
-- The effect of T062, T063, T064, T065, T067, T068, T069, T072, T073 and T077 on a live project. The request numbers of the short path come from stand-ins for the providers.
+- The hosted Windows and Linux run after commit `7e2c941`. That commit passed on both (run 51702802971). T064 and T075 came later, so the hosted run does not cover them. The live game ran them on the owner's Windows computer.
+- The effect of T062, T063, T065, T068, T069, T072, T073 and T078 on a live project. T064, T067 and T077 ran in one live project, a racing game, and one is no measurement.
 - The last corrections of T062, T063, T065, T067, T068, T069 and T072. A separate reviewer read each part two or three times. What followed the last reading has tests, but nobody else has read it.
 
 Found before the first game, on 2026-12-25: the Office pressed every button of a canvas game, reported no fault and kept only pictures of its menu, so its maker would have improved a page without seeing the play. It now starts a game, steers it and photographs it (T077). The short path also offers a limit of 5 requests.
+
+Found in the first live game, on 2026-12-25. The game needed 10 requests with planning and one correction, and about 39 minutes of work. The first version alone took 25 minutes. Its maker saw the pictures of the play and corrected counters that covered each other on the phone, and the tester found that a new best score was lost on a refresh. Three faults were in the Office, not in the game (T078): a reviewer sent the tester's report back for one inexact number, the remark of a reviewer was lost when the game changed in the meantime, and the owner had no way to accept the report over such a remark once the requests were used up.
 
 ### Next
 

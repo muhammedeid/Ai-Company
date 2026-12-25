@@ -130,6 +130,10 @@ function usualReviewers(task,scope,entry){
   return all
 }
 
+// The owner can take a report of small work as it is, over the remark of its reviewer. Not over a request of their own, and not
+// while the report lists defects, because those go back to the developer or come to the owner by name.
+export const remarked=(entry,{changes,votes})=>!!entry?.sole&&entry.defects?.length===0&&changes&&votes.every(v=>v.verdict!=='changes'||v.role==='code-reviewer')
+
 export function projectScope(data,id){
   return {tasks:data.tasks.filter(t=>t.project===id),brief:data.projects.find(p=>p.id===id)?.brief??''}
 }

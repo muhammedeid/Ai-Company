@@ -422,6 +422,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const t=board().tasks.find(t=>t.id===task&&t.project===id)
     check(t,409)
     const touched=[task]
+    let over=false
     if(action==='accept')host.accept(id,task,folder,'Owner')
     // The build on record belongs to the version that was replaced. An old upload or approval never covers this return.
     else if(action==='restore')host.restore(id,task,folder,version,()=>save(id,data=>{
@@ -459,7 +460,9 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       }
     }else if(['fix','known'].includes(action)){
       const record=host.record(id),report=record.items.find(e=>e.id===task)
-      check(report?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder&&report.defects?.length,409)
+      check(report?.folder===folder&&t.status==='waiting'&&t.reason==='Review '+folder,409)
+      over=action==='known'&&!!host.status(id).items.find(e=>e.id===task)?.remark
+      check(report.defects?.length||over,409)
       if(action==='known'){
         host.settle(id,task)
         save(id,data=>{(data.known??={})[folder]=true})
@@ -485,7 +488,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       data.answers=(data.answers??[]).filter(a=>a.task!==task)
       for(const field of ['tries','spoiled'])data[field]=Object.fromEntries(Object.entries(data[field]??{}).filter(([key])=>!touched.includes(key.split('|')[1])))
       for(const x of touched)if(data.asked)delete data.asked[x]
-      data.log.push({at:now(),kind:'answer',task,action,...(text?{detail:text}:{})})
+      data.log.push({at:now(),kind:'answer',task,action,...(over?{reason:'remark'}:{}),...(text?{detail:text}:{})})
     })
   }
 
@@ -770,7 +773,11 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(text.length<=bounds.wish)
     const answer={action,task:body.task,folder:body.folder??'',note:text,...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{})}
     if(host.using(id))save(id,data=>{data.answers=[...(data.answers??[]).filter(a=>a.task!==answer.task),answer]})
-    else apply(id,answer)
+    else{
+      apply(id,answer)
+      // The requests are used up, but what follows an acceptance may be free. A step that costs one stops the team again.
+      if(record.state==='paused'&&record.reason==='requests'&&['known','accept'].includes(action)&&record.expires>now()&&record.scope===scopeOf(id))return go(id)
+    }
     if(finished)go(id)
     else later(id)
   }
