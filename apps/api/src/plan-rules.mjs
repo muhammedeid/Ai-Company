@@ -184,8 +184,9 @@ export function cause(task,brief){
   // The same split as the gate: sign-in words count in the task itself, and the idea is read by the general rule.
   const held=(text,from)=>from==='task'&&guarded.test(text)||risky({title:text,acceptance:'',topics:task.topics},'')
   for(const [from,text] of [['task',subject(task)],['idea',brief]]){
-    const words=text.split(/[\s,،.:;؛()"«»]+/).filter(Boolean)
-    for(let size=1;size<=3;size++)for(let i=0;i+size<=words.length;i++){
+    // Words on two sides of a comma or a full stop are no phrase. The longest phrase is "sign the user in".
+    const words=text.replace(/[,،.:;؛()"«»]+/g,' · ').split(/\s+/).filter(Boolean)
+    for(let size=1;size<=4;size++)for(let i=0;i+size<=words.length;i++){
       const word=words.slice(i,i+size).join(' ')
       if(held(word,from))return {word,from}
     }

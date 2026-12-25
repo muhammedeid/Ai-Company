@@ -55,9 +55,11 @@ browser when they open its preview.
 - A reviewer lists real faults as `DEFECT:` lines. An approval with such a line sends the work
   back while corrections are left. After that the owner sees the open remarks.
 - The task is not in a category reserved for the owner. The same words count in code, documents and
-  reports, so a guide to sign-in or a test of the salaries page waits like the code does. A test or
-  review report does not wait for naming an author, an admin screen or an expiry date, or for the
-  words role and session in its acceptance, because a report on any page can use them.
+  reports, so a guide to sign-in or a test of the salaries page waits like the code does. The list holds
+  more than one form of a word, in Arabic and English, such as signing in, admins, a password or a new
+  account. A change that is "logged in the list" is ordinary work. A test or review report does not wait
+  for naming an author, an admin screen or an expiry date, or for the words role and session in its
+  acceptance, because a report on any page can use them.
 - Tests that cover the work report no open defect.
 - Revisions stay within the existing limit. A repeated failure changes the
   approach once, then goes to the owner.

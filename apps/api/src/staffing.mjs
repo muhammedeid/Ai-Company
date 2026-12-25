@@ -1,7 +1,7 @@
 import {existsSync,readdirSync} from 'node:fs'
 import {json,path} from '../../../scripts/common.mjs'
 import {classify,without} from './routing.mjs'
-import {guarded} from './mandate.mjs'
+import {guarded,plain} from './mandate.mjs'
 
 // Who makes each task under a mandate. The planner may choose with a reason. These are the defaults and the limits it cannot cross.
 export const makers=['opus','sonnet','google']
@@ -25,7 +25,7 @@ const later=/^(Not in this version|برا النسخة دي): /u
 export function closed({task,parents=[],brief='',material=false,also=[]}){
   if(material||['critical','sensitive'].includes(classify(task))||parents.some(p=>p.owner==='security-engineer'))return true
   return [brief,...also.filter(text=>typeof text==='string'&&!later.test(text)),...[task,...parents].map(t=>t.title+' '+(t.acceptance??''))]
-    .some(text=>[guarded,hidden].some(rule=>rule.test(without(text,task.topics))))
+    .map(text=>without(text,task.topics)).some(text=>guarded.test(plain(text))||hidden.test(text))
 }
 // Finished files say "login" or "role" in ordinary code, so only a plain mark of private content counts there.
 export const marked=text=>/\b(confidential|internal[- ]only|personally identifiable|pii|customer data)\b|(?:^|[^\p{L}])(?:و|ب|ل)?(?:ال|لل)?(?:سري(?:ة|ه)?|بيانات العملاء|داخلي فقط)(?!\p{L})/iu.test(text.normalize('NFKC'))

@@ -29,13 +29,42 @@ const agreed=title=>/\b(contract|openapi)\b|(?:^|\s)عقد(?=\s|$)/i.test(title)
   !/\b(choose|choice|select\w*|pick|compare|comparison|evaluate|stack|framework|technology|vendor)\b|اختيار|اختار|اختر|مقارنة|تقني|إطار/i.test(title)
 
 // Work that signs people in, limits what they may do, or holds personal or money records.
-export const guarded=/\b(auth\w*|log ?in|log-in|sign[- ]?(in|up|on)|register|registration|sessions?|access control|roles?|admin(istrator)?|user accounts?|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])(?:و|ب|ل)?(?:ال|لل)?(?:تسجيل (?:ال)?دخول|لوج ?ين|صلاحي(?:ة|ه|ات)|حسابات المستخدمين|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?!\p{L})/iu
+// The list never looks at the words around one, because the plan screen tests short phrases with it.
+export const guarded=/\b(auth\w*|log[- ]?ins?|log(?:s|ged|ging)[- ]in|sign[- ]?(?:in|up|on)s?|sign(?:s|ed|ing)[- ](?:in|up)|(?:log(?:s|ged|ging)?|sign(?:s|ed|ing)?)(?:[- ]into| (?:(?:the|an?|each|every|new) )?(?:users?|members?|customers?|visitors?|guests?|staff|students?|employees?|patients?|them|him|her|you|people) (?:in|up)| back in)|register|registration|sessions?|access control|roles?|admin(?:s|istrators?)?|user accounts?|new accounts?|(?:creat(?:e|es|ed|ing)|mak(?:e|es|ing)) (?:(?:an?|the|your|their|his|her|my|our) )?(?:(?:own|free|new|customer|member|guest|staff) )?accounts?|set(?:s|ting)? up (?:an?|the|your|their) accounts?|open(?:s|ing)? (?:an?|your|their) accounts?|accounts? (?:is|are) created|account creation|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])[وف]?[بلك]?(?:ال|لل)?(?:تسجيل (?:ال)?دخول|(?:[هح]?[يتنأا])?سج\u0651?ل(?:وا|ون|ي|ت)? (?:(?:ال)?(?:موظف|مستخدم|عميل|عضو|زبون|طالب|مدير|ممرض)\p{L}* )?(?:ال)?دخول|مسج\u0651?ل(?:ين|ة|ه)? (?:ال)?دخول|لوج [إا]ن|لوج ?ين|[أا]دمن(?:ز|ين|ات)?|كلم(?:ة|ه|ات) (?:ال)?(?:سر|مرور)|باس ?وو?رد|(?:[إا]نشاء|[هح]?[يتنأا]نش[ئي]) (?:ال)?حساب(?:ات|ا)?|[هح]?[يتنأا]?(?:عمل|فتح)(?:وا)? حساب(?:ات|ا)? (?:قبل ما|بال[إا]يميل|بالموبايل|برقم|(?:ل|لل|ال|لكل |كل )?(?:موظف|مستخدم|عميل|عملا|عضو|[أا]عضاء|زبون|زباين|طالب|طلب[ةه]|مدير|ممرض|دكتور|شخص)\p{L}*)|حساب(?:ات)? (?:جديد(?:ة|ه)?|(?:ال)?مستخدم(?:ين)?)|صلاحي(?:ة|ه|ات)|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?:ها?|هم|كم?|ي|نا)?(?!\p{L})/iu
+
+// The same letters in an ordinary sentence. "Logged in the list" writes something down, and "logged in" signs somebody in.
+// `spot` is a place, a colour or a language after "in". The first line takes out points in time and accounts. `store` is a place where things are written.
+const person='(?:users?|members?|customers?|visitors?|guests?|staff|students?|employees?|people|who|he|she|they)'
+const spot=String.raw`(?! (?:the (?:first|last|next|same|whole|past|previous)|this|that|each|every|one) (?:\w+ )?(?:time|hour|day|week|month|year|morning|evening|night)s?\b)(?! \w+ (?:\w+ )?accounts?\b)(?! (?:the|an?|each|every) ${person}\b)`+
+  String.raw`(?= (?:the|an?|its?|their|his|her|our|your|each|every|this|that|these|those|both|one|red|green|blue|black|white|gr[ae]y|orange|yellow|bold|front|brackets|hours|minutes|detail|full|English|Arabic|JSON|CSV|UTC|Excel|history|real time|order(?! to))\b)`
+const store=String.raw`(?= (?:(?:the|an?|its|each|every|this|that|one) )?(?:\w+ )?(?:list|table|file|log|console|database|sheet|spreadsheet|row|column|history|folder|record)s?\b)`
+const moment='after|before|once|when|while|until|without|if'
+const ordinary=new RegExp([
+  // Right after a person, or before the name of the product, it is a sign-in.
+  String.raw`(?<!\b(?:${moment}|me|stay|stays|stayed|${person}|(?:the|an?|each|every|no) (?:user|member|customer|visitor) is|who (?:is|are|was|were)) )\b(?:logged|signed) in(?! (?:the|this|our|your|its) (?:app|site|website|portal|platform|system|browser)\b)`+spot,
+  String.raw`(?<!\b(?:${moment}) )\blogged in`+store,
+  String.raw`(?<!\b(?:${moment}|${person}) )\blog(?:s|ging) in`+store,
+  String.raw`\b(?:changes?|errors?|visits?|times?|hours?|amounts?|calls?|events?|steps?|actions?|temperatures?|readings?|values?|orders?|messages?)(?: (?:is|are|was|were|gets?|must be))? logged in\b`,
+  String.raw`\b(?:add|with|error|the) logging in`+spot,
+  String.raw`\b(?:the|these|those|all|its|their|our|your|error|change|warning|minus|plus|show|view|filter|search|read|reading|open|clear|export|download) (?:logs|signs) in(?:to)?\b`,
+  String.raw`\b(?:road|street|traffic|stop|shop|neon|safety|price|vital) signs (?:in|up)\b`,
+  String.raw`\b(?:logged|logging|(?:the|an?|its) log) into`+store,
+  String.raw`\b(?:log|sign)(?:s|ged|ed|ging|ing)? (?:(?:the|an?|each|every|new) )?${person} in`+store,
+  String.raw`\b(?:server|access|system) logs in(?= (?:the|JSON|CSV|full|detail|order(?! to))\b(?! ${person}\b))`,
+  String.raw`\b(?:logs|logging) in(?= order\b(?! to))`,
+  // A paper is signed in a town, and a name is signed in a box.
+  String.raw`\b(?:contracts?|forms?|documents?|receipts?|papers?) (?:is|are|was|were|must be) signed in\b|\bsigns in(?= the box\b)`,
+  // Goods come in too.
+  String.raw`(?<!\p{L})[وف]?(?:[هح]?[يتنأا])?سج\u0651?ل(?:وا|ي)? دخول(?= (?:وخروج )?(?:ال)?(?:بضاع|بضائع|منتج|صنف|[أا]صناف|شحن|كرت|كراتين|عربي|مخزون|خام))`
+].join('|'),'giu')
+// The text without its ordinary sentences. A dot stands in their place and keeps the words around it apart.
+export const plain=text=>text.replace(ordinary,'·')
 
 // A report on any page may name an author, the admin screen or an expiry date, whose Arabic word also means permission.
-const everyday=/\bauthor(?:s|ed)?\b|\badmin(?:istrator)?(?=[ -](?:screen|page|panel|dashboard)s?\b)|(?:(?:تاريخ|تواريخ)(?: انتهاء)? (?:ال)?|(?:انتهاء|منتهي[ةه]?) ال)صلاحي[ةه]/giu
+const everyday=/\bauthor(?:s|ed)?\b|\badmin(?:s|istrators?)?(?=[ -](?:screen|page|panel|dashboard)s?\b)|(?:شاش|صفح|لوح)[ةه] (?:(?:ال)?تحكم )?(?:ال)?[أا]دمن(?!\p{L})|(?:(?:تاريخ|تواريخ)(?: انتهاء)? (?:ال)?|(?:انتهاء|منتهي[ةه]?) ال)صلاحي[ةه]/giu
 // The words of a task that can hold it back. Code, guides and reports follow one list, because each of them tells how the work is done.
 export function subject({owner,title,acceptance,topics}){
-  const [name,terms]=[title,acceptance??''].map(text=>without(text,topics))
+  const [name,terms]=[title,acceptance??''].map(text=>plain(without(text,topics)))
   if(!['qa-engineer','code-reviewer'].includes(owner))return name+' '+terms
   // The acceptance of a report may also say role and session, as in the role of a button. The dot keeps the words around it apart.
   return (name+' '+terms.replace(/\b(?:roles?|sessions?)\b/giu,'·')).replace(everyday,'·')

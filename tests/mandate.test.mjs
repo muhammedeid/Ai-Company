@@ -419,6 +419,29 @@ test('a guide or a test report about protected work waits for the owner like its
   assert.match(task('T001').result,/^Owner accepted /)
 })
 
+// The same sentence for the code, its guide and its test.
+const answers=(title,acceptance='Works on a phone')=>['frontend-developer','technical-writer','qa-engineer'].map(owner=>reserved({id:'T001',owner,title,acceptance,after:[]},'Lunch')||'free').join(' ')
+const waits='sensitive sensitive sensitive',goes='free free free'
+
+test('every form of a protected word holds the work, in Arabic and in English',()=>{
+  for(const title of [
+    'Guide to signing in','Logging in with a phone','The nurse signs in with a code','The page shows who is logged in','Only logged-in users can add a note','Stay signed in','Users log into the page with a code','Signing into the app','Guide to signing up','Users sign up with a phone','Users signed up this week','Sign in','Log-in page','The list of failed logins','Number of sign-ins a day',
+    'After logging in the user sees the list','Users who logged in this week','Users who logged in the last 7 days','The user is logged in his account',
+    'Guide to signing in the app','The app logs in the user automatically','The server signs in the customer with a code','When a customer signs in the menu shows the points','A user who is logged in the site sees the prices','Sign the user in with a code','Sign back in with your phone','Keep me logged in this browser','Stay logged in the app','The nurse logged in the app sees her shifts',
+    'تسجيل الدخول بالموبايل','المستخدم بيسجل دخوله بكود','سجّل الدخول','سجل دخولك بالموبايل','سجلوا الدخول','يسجل الموظف دخوله','لو سجلت دخول','لوج ان بالموبايل','بعد ما يسجل دخول المستخدم يشوف طلباته','يسجل دخول الموقع برقمه','اللي مسجلين دخول بس يشوفوا القايمة',
+    'Guide for admins','Only administrators can delete a note','دليل الأدمن','الأدمن بس يقدر يمسح ملاحظة',
+    'دليل تغيير كلمة السر','تغيير كلمة المرور','يدخل برقمه وبكلمة السر','نسي كلمة سره','تغيير الباسورد','باس وورد جديد','Guide to changing the password',
+    'دليل إنشاء حساب','انشاء حسابات الموظفين','المستخدم ينشئ حسابًا','عمل حساب جديد','فتح حساب لكل عضو','يعمل حساب للموظف','دليل عمل حساب العميل','Create your own account','Create a customer account','Set up your account','An account is created for you','يعمل حساب بالإيميل','Make an account for each member','حساب المستخدم','Guide to creating an account','Create a new account','A user account'
+  ])assert.equal(answers(title),waits,title)
+  // These hold no such word, or use one of them to write something down.
+  for(const title of [
+    'Every change is logged in the list','Errors are logged in the console','Each visit is logged in its row','All visits are logged in one table','Changes are logged into a file','The hours are logged in the time sheet','Every change is logged in history','Temperatures are logged in real time','Reading logs in order of date','Visits are logged in Google Sheets','Show logs in the sidebar','Vital signs in the chart','What the user logged in the list stays there','Road signs in the picture have alt text','The logs in the page','The contract is signed in Cairo','The form is signed in the office','The contract is signed on Monday',
+    'حساب الإجمالي','يعمل حساب الشاشات الصغيرة','يعمل حساب مصاريف الشحن','فتح حساب الطاولة','يسجل دخول أصناف جديدة','كلمة البحث','السر في الوصفة','كل تغيير بيتسجل في القايمة','أمين المخزن يسجل دخول البضاعة','إنشاء قايمة جديدة'
+  ])assert.equal(answers(title),goes,title)
+  // A report may still name the screen of the admins.
+  for(const title of ['Test the admins page','اختبار شاشة الأدمن'])assert.equal(answers(title),'sensitive sensitive free',title)
+})
+
 test('a second provider reviews Claude work when the owner allowed it, but never risky work',async t=>{
   const {root,start,until,act,rest}=await fixture(t,[['technical-writer',[],'Lunch guide'],['technical-writer',[],'Describe payments'],['business-analyst',[],'Lunch rules']])
   const exe=join(root,process.platform==='win32'?'agy.exe':'agy')

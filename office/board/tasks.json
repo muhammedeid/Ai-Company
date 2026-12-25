@@ -1063,6 +1063,15 @@
       "after": [],
       "status": "done",
       "result": "Measured: after a browser closed, the Office stood still for 5.4 s in 4 of 8 runs and blamed a healthy page. Now 0 of 10, no folder left. A step that the second provider spoiled goes to Claude, not to the owner. Separate reviewer read it twice. Not verified on Windows."
+    },
+    {
+      "id": "T076",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Hold every form of the sign-in, admin, password and account words, and free the everyday sentences that only look like them",
+      "after": [],
+      "status": "waiting",
+      "reason": "The missing forms are in. The owner decides whether the everyday sentences that only look protected may be freed for code"
     }
   ]
 }

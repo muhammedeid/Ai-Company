@@ -371,6 +371,16 @@ test('the owner sees which word holds a task back',async t=>{
   assert.deepEqual(ownerTasks([task('qa-engineer','Test the screen')],'Patients book a visit'),[])
 })
 
+test('the plan names the word that holds the task, not a sentence that only looks like it',async()=>{
+  const {cause}=await import('../apps/api/src/plan-rules.mjs')
+  const word=(title,acceptance='Works on a phone',owner='frontend-developer')=>cause({...task(owner,title),acceptance},'Outage of the orders service').word
+  for(const [title,expected] of [['Guide to signing in','signing in'],['Only administrators can delete a note','administrators'],['دليل تغيير كلمة السر','كلمة السر'],['دليل إنشاء حساب','إنشاء حساب'],['Guide to creating an account','creating an account'],
+    ['Every change is logged in the list of user accounts','user accounts'],['الموظف يسجل دخوله','يسجل دخوله']])
+    for(const owner of ['frontend-developer','technical-writer','qa-engineer'])assert.equal(word(title,undefined,owner),expected,owner+': '+title)
+  // A comma or a full stop ends a phrase.
+  assert.equal(word('Each row has a sign. In the footer, the bank details'),'bank details')
+})
+
 test('the owner says once that a word only names what the product shows',async t=>{
   const row=(owner,title,maker,after=[])=>({...task(owner,title,after),maker})
   const rows=[row('frontend-developer','On-call page with the last deploy','sonnet'),row('qa-engineer','Test the page and its rollback list','google',[0])]
