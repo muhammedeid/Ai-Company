@@ -42,6 +42,35 @@ test('a session that breaks off is counted, and its half result is never shown a
   window.close()
 })
 
+test('one session may get as many requests as the Office, and a break keeps its last whole version',async t=>{
+  const start=()=>{const {folder,notes}=pair(t),asked=[];return {folder,notes,asked,
+    file:()=>readFileSync(join(folder,'solo','index.html'),'utf8'),names:()=>filesOf(join(folder,'solo')).map(f=>f.path),
+    run:(most,act)=>solo(folder,async input=>{asked.push(input);const n=asked.length;return {turns:1,output:10,...act(n,html=>writeFileSync(join(input.cwd,'index.html'),html),input)}},24,most,async(files,out)=>{
+      assert.ok(files.every(f=>!f.path.startsWith('chat-pictures/')))
+      writeFileSync(join(out,'1-phone-1.jpg'),'x')
+      return [{name:'1-phone-1.jpg',page:'index.html',view:'phone',about:'at the start'}]})}}
+  // It stops by itself when it would change nothing.
+  let one=start()
+  await one.run(10,(n,write,{cwd})=>{if(n===2)assert.equal(readFileSync(join(cwd,'chat-pictures','1-phone-1.jpg'),'utf8'),'x');if(n<3)write('<h1>'+n+'</h1>');return n<3?{}:{text:'DONE'}})
+  assert.deepEqual([one.asked.length,one.file(),one.names()],[3,'<h1>2</h1>',['index.html']])
+  assert.deepEqual([one.notes().solo.requests,one.notes().solo.turns,one.notes().solo.ended],[3,3,'done'])
+  assert.match(one.asked[1].prompt,/chat-pictures\/1-phone-1\.jpg: index\.html, phone, at the start[^]*answer only DONE/)
+  assert.doesNotMatch(one.asked[1].prompt,/Office|fault|visitor/)
+  // Never more than was approved.
+  one=start()
+  await one.run(2,(n,write)=>{write('<h1>'+n+'</h1>')})
+  assert.deepEqual([one.asked.length,one.file(),one.notes().solo.ended],[2,'<h1>2</h1>','limit'])
+  one=start()
+  await one.run(4,(n,write)=>{write('<h1>'+n+'</h1>');if(n===3)throw Error('timeout')})
+  assert.deepEqual([one.file(),one.names(),one.notes().solo.requests,one.notes().solo.broke],['<h1>2</h1>',['index.html'],3,undefined])
+  assert.match(one.notes().solo.ended,/timeout/)
+  // A run that is killed has already counted its request and shows no half result.
+  one=start()
+  await one.run(2,(n,write)=>{write('<h1>'+n+'</h1>');assert.deepEqual([one.notes().solo.requests,one.notes().solo.broke],[n,'stopped from outside'])})
+  assert.equal(one.notes().solo.broke,undefined)
+  await assert.rejects(start().run(11,()=>{}),/1 to 10/)
+})
+
 test('the window names nobody before the choice, keeps its order and keeps the first choice',async t=>{
   const {folder,notes}=pair(t)
   // One maker used a folder and the other did not. The address may not show that.

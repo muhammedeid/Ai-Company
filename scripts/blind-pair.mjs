@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process'
 import {randomInt} from 'node:crypto'
 import {createServer} from 'node:http'
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
+import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 import {json,requireThat} from './common.mjs'
@@ -12,7 +12,9 @@ import {finding} from '../apps/web/src/rooms/findings.mjs'
 
 // Compares the Office with one session of the strongest model on the same idea. The owner chooses before anything says
 // which is which. One folder on this computer holds it all: idea.md, office/, solo/ and notes.json.
-//   node scripts/blind-pair.mjs solo FOLDER --yes [--minutes=24]      one Claude session builds idea.md. Sends one request.
+//   node scripts/blind-pair.mjs solo FOLDER --yes [--requests=1] [--minutes=24]
+//                                                                     one Claude session builds idea.md, and with more requests
+//                                                                     looks at pictures of its page and improves it, in one chat
 //   node scripts/blind-pair.mjs office FOLDER PROJECT --planning=N --planning-minutes=M
 //                                                                     copies that project's finished code and its numbers
 //   node scripts/blind-pair.mjs try FOLDER                            uses both like a visitor and keeps the faults. No request.
@@ -26,18 +28,53 @@ export function filesOf(folder,parts=[]){
     row.isFile()?[{path:[...parts,row.name].join('/'),content:readFileSync(join(folder,...parts,row.name),text.test(row.name)?'utf8':undefined)}]:[])
 }
 
-export async function solo(folder,work,limit=24){
+// What a person says in a chat after the first answer: here is how it looks, go on. It names no fault that the Office found.
+export const onward=pictures=>'These pictures show your page as it is now:\n'+pictures.map(p=>'- chat-pictures/'+p.name+': '+p.page+', '+p.view+', '+p.about).join('\n')+
+  '\n\nOpen them. Read the request at the start of this conversation again and judge your page against it, as the person who asked for it would: what is wrong, missing, weak or unfinished, in how it works and in how it looks, on a computer and on a phone? Then improve the files in the current folder. Leave chat-pictures/ alone. When you would change nothing any more, change no file and answer only DONE.'
+
+export async function solo(folder,work,limit=24,most=1,look,ready=()=>{}){
   const place=join(folder,'solo'),{requests=0,minutes=0}=notesOf(folder).solo??{},from=Date.now()
   requireThat(!existsSync(place),'solo/ is already there. One session has run for this pair.')
   const idea=readFileSync(join(folder,'idea.md'),'utf8').trim()
   requireThat(idea,'idea.md is empty.')
+  requireThat(Number.isInteger(most)&&most>=1&&most<=10,'One session takes 1 to 10 requests.')
   mkdirSync(place)
+  const signal=AbortSignal.timeout(limit*60000),shown=join(place,'chat-pictures'),whole=join(folder,'solo-whole')
+  let sent=0,turns=0,output=0
+  const say=async prompt=>{
+    // Counted before it leaves, so a run that is killed is counted too, and its half result is not shown.
+    ready()
+    sent++
+    keep({turns,output,broke:'stopped from outside'})
+    const r=await work({modelId:'opus',consent:true,write:true,cwd:place,signal,prompt});turns+=r.turns??0;output+=r.output??0;return r
+  }
+  const state=()=>JSON.stringify(filesOf(place).filter(f=>!f.path.startsWith('chat-pictures/')).map(f=>[f.path,String(f.content)]).sort())
   // A session that broke off is paid for too, so it stays in the numbers of the next one.
-  const keep=more=>note(folder,{solo:{requests:requests+1,minutes:Math.round((minutes+(Date.now()-from)/60000)*10)/10,...more}}).solo
+  const keep=more=>note(folder,{solo:{requests:requests+sent,minutes:Math.round((minutes+(Date.now()-from)/60000)*10)/10,...more}}).solo
   try{
-    const {turns,output}=await work({modelId:'opus',consent:true,write:true,cwd:place,signal:AbortSignal.timeout(limit*60000),
-      prompt:idea+'\n\nBuild the complete result as files in the current folder. It must open directly from index.html in a browser, with no build step.'})
-    return keep({turns,output})
+    await say(idea+'\n\nBuild the complete result as files in the current folder. It must open directly from index.html in a browser, with no build step.')
+    let ended='limit'
+    while(sent<most){
+      const before=state()
+      // A later message that breaks off leaves half a change behind, so the last whole version is kept beside it.
+      rmSync(whole,{recursive:true,force:true})
+      cpSync(place,whole,{recursive:true})
+      try{
+        rmSync(shown,{recursive:true,force:true})
+        mkdirSync(shown)
+        const answer=await say(onward(await look(filesOf(whole),shown)))
+        rmSync(shown,{recursive:true,force:true})
+        if(state()===before||/^DONE\b/.test(answer.text??'')){ended='done';break}
+      }catch(error){
+        // The folder itself stays, because on Windows the ended session can still hold it for a moment.
+        for(const name of readdirSync(place))rmSync(join(place,name),{recursive:true,force:true,maxRetries:5,retryDelay:200})
+        cpSync(whole,place,{recursive:true})
+        ended='broke off later: '+error.message
+        break
+      }
+    }
+    rmSync(whole,{recursive:true,force:true})
+    return keep({turns,output,...(most>1?{ended}:{})})
   }catch(error){
     keep({broke:error.message})
     throw Error('The session broke off ('+error.message+'). It counts as a request. Move solo/ away before another one is approved.')
@@ -152,11 +189,20 @@ async function main(){
   requireThat(where&&existsSync(join(resolve(where),'idea.md')),'Name a folder that holds idea.md.')
   const folder=resolve(where)
   if(act==='solo'){
-    requireThat('yes' in flags,'This sends one request to Claude. Add --yes after the owner approved it.')
-    const {enableClaude,proveWorkshop,workClaude}=await import('../apps/api/src/claude.mjs')
+    const most=Number(flags.requests??1)
+    requireThat('yes' in flags,'This sends up to '+most+' request(s) to Claude. Add --yes after the owner approved it.')
+    const {enableClaude,proveWorkshop,takeSeat,workClaude}=await import('../apps/api/src/claude.mjs')
     enableClaude()
     requireThat(await proveWorkshop(),'Claude Code on this computer did not pass the check that it stays inside its folder.')
-    console.log(await solo(folder,workClaude,Number(flags.minutes??24)))
+    const {photograph}=await import('../apps/api/src/camera.mjs'),{pagesOf}=await import('../apps/api/src/workshop.mjs'),seat=takeSeat(),from=Date.now()
+    let sent=0
+    // One chat stays open for all messages. A new one would not know the first message.
+    const work=async input=>{
+      console.log('Request '+(++sent)+' of at most '+most+' ('+Math.round((Date.now()-from)/60000)+' min)')
+      return workClaude({...input,seat})
+    }
+    const look=async(files,out)=>(await photograph({files,pages:pagesOf(files),out,use:true})).pictures
+    try{console.log(await solo(folder,work,Number(flags.minutes??24+8*(most-1)),most,look,()=>requireThat(!sent||seat.open(),'The chat has closed')))}finally{await seat.close()}
   }else if(act==='office'){
     const {readOutput}=await import('../apps/api/src/artifacts.mjs'),{made,numbers}=office(folder,project,{planning:Number(flags.planning),minutes:Number(flags['planning-minutes'])})
     for(const item of made)for(const [i,{path}] of item.files.entries()){
