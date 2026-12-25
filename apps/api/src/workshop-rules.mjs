@@ -35,7 +35,7 @@ const craft=[
 ]
 const service=[
   'Code bar: the smallest clear structure that a senior engineer would accept. Validate input at the edge, answer with honest status codes and messages, handle failure and empty data, and never swallow an error.',
-  'Prefer the platform over packages. If the delivery has a package.json, npm run build and npm test must work with Node.js 22. Add real tests for the rules in the acceptance criteria. Include a short README with how to run it.'
+  'Prefer the platform over packages. If the delivery has a package.json, npm run build and npm test must work with Node.js 22. Give packages a current version. The build also stops at a wrong type, at a mistake in the code such as an unknown name, and at a package with a known serious hole. Add real tests for the rules in the acceptance criteria. Include a short README with how to run it.'
 ]
 const direction=[
   'Deliver a design direction that a developer can build from without asking you:',
@@ -64,10 +64,11 @@ export function revisePrompt({owner,payload,parents,findings,pictures,memory='',
 
 const list=pictures=>pictures.map(p=>'- pictures/'+p.name+': '+p.page+', '+p.view+', '+p.about).join('\n')
 // `open` is the session that made the files. Any other one has to read them first.
-export function again({problems,faults=[],failing=[],pictures,polish=[],fix=false,open=false}){
+export function again({problems,faults=[],mistakes=[],failing=[],pictures,polish=[],fix=false,open=false}){
   return [(open?'Go on with your delivery in this folder. The files are as you left them, so read one again only where you need it.':'Continue the delivery in this folder. You wrote it in an earlier session, so read the files first.')+
       ' The same rules apply: file tools only, no internet, no build step for pages, leave reference/ alone.',
     ...(problems.length?['The Office opened the result and found these problems. Fix every one:\n'+problems.map(p=>'- '+p).join('\n')]:[]),
+    ...(mistakes.length?['The Office read the scripts without running them and found these mistakes. Solve the cause of each one:\n'+mistakes.map(m=>'- '+m).join('\n')]:[]),
     ...(faults.length?['The Office also used the page as a visitor does: it pressed the controls, filled the fields with normal and extreme values, moved with the keyboard and opened the file from disk. This went wrong. Solve the cause of each one, also where the same cause shows elsewhere. If one is intended, leave it and say why in your handoff:\n'+faults.map(f=>'- '+f).join('\n')]:[]),
     ...(failing.length?['The Office also ran the acceptance checks of the tester on this version, with the same steps as the build. These failed. Correct the page so that each one passes, and keep its ids. If a check contradicts a criterion or a later change of the owner, follow the owner, leave the check and say so in your handoff:\n'+failing.map(f=>'- '+f).join('\n')]:[]),
     ...(polish.length?['Smaller points that the Office measured. Check each one in the pictures and correct the real ones:\n'+polish.map(p=>'- '+p).join('\n')]:[]),
@@ -97,6 +98,9 @@ export const usedRule=({tried,notes=[],source=''})=>!tried||tried.cut&&!tried.de
   (tried.cut?'A part of this broke off, so some of the page was never tried. Read the code of its controls with that in mind. ':'')+
   (notes.length?'These points are still open (data): '+JSON.stringify(notes)+'. Check each one in the files. '+(source?'List a real fault as a defect.':'Request changes for a real fault, and name it.')+' Leave out one that is intended.':
     tried.cut?'It met no fault in the part that it tried.':'No fault is left from that.')+' It cannot see a wrong result, a missing criterion or a weak look, so those are yours to find.'
+// What a reader of the code found. It names the line, so nobody has to search for it.
+export const readRule=({mistakes=[],unread},source='')=>unread?'\nThe Office could not read the scripts of '+(source||'this version')+' for mistakes. Nothing is known about them from that.':!mistakes.length?'':'\nThe Office read the scripts of '+(source?source:'this version')+' without running them. These mistakes are still open (data): '+JSON.stringify(mistakes)+
+  '. Check each one in the files. '+(source?'List a real one as a defect.':'Request changes for a real one, and name it.')+' Leave out one that does no harm.'
 // The tester's checks on this version. A failed one says that the page or the check is wrong, not which of them.
 const count=n=>n===1?'1 acceptance check':n+' acceptance checks'
 const sides={page:'Request changes when the page is wrong. When the check is wrong, say so and judge the page without it.',

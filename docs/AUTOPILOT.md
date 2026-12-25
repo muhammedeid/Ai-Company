@@ -221,6 +221,7 @@ can change both while it is valid. Nothing is uploaded before that.
   and .NET projects, checks that Python and plain JavaScript parse, and opens HTML pages in
   Chrome at 390px and 1280px. A pass does not prove behaviour that has no check. The check
   trusts a package's own build script to compile its TypeScript, JSX, Vue and Sass files.
+- It also looks for [mistakes, wrong types and unsafe packages](DELIVERY-CI.md#what-the-standard-check-looks-for).
 - The check fails when a delivered code file is not reached by any of these. A delivery with
   other code, such as SQL or shell scripts, is not uploaded automatically and waits for the owner.
 - The Office asks for the approval again right before it changes anything on GitHub. A stop

@@ -1018,7 +1018,7 @@
       "owner": "devops-engineer",
       "title": "Run lint, type check and a package security check in the build of a delivery",
       "after": [],
-      "status": "todo"
+      "status": "doing"
     },
     {
       "id": "T071",

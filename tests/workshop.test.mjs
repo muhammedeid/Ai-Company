@@ -303,6 +303,28 @@ test('a later maker hears which files exist, and is told in its own round when i
   assert.ok(calls.some(c=>/[\\/]T002-/.test(c.cwd)&&c.input.includes('index.html: another task (T001) already delivers this path')))
 })
 
+test('a mistake in a script reaches its maker with the line before any review, and once',async t=>{
+  const {calls,behavior,start,rest}=await fixture(t,[['backend-developer',[],'Lunch rules']])
+  const code=(name='score')=>({'src/rules.js':'export const add=score=>\n  '+name+'+1\n'})
+  behavior.make=({input})=>code(input.includes('found these mistakes')?'score':'scroe')
+  await start()
+  let state=await rest()
+  const made=calls.filter(c=>c.tools.includes('Write')),review=calls.findIndex(c=>!c.tools.includes('Write'))
+  assert.equal(made.length,2)
+  assert.match(made[1].input,/src\/rules\.js line 2: Cannot find name 'scroe'/)
+  assert.equal(calls.indexOf(made[1])<review||review<0,true)
+  assert.deepEqual([state.items[0].workshop,state.items[0].mistakes],[2,[]])
+})
+
+test('a mistake that its maker leaves is told to the reviewer, not repeated to the maker',async t=>{
+  const {calls,behavior,start,rest}=await fixture(t,[['backend-developer',[],'Lunch rules']])
+  behavior.make=()=>({'src/rules.js':'export const add=()=>'+calls.length+'+scroe\n'})
+  await start()
+  const [entry]=(await rest()).items,review=calls.find(c=>c.tools==='Read,Glob,Grep')
+  assert.equal(entry.workshop,2)
+  assert.match(review.input,/without running them\. These mistakes are still open \(data\): \["src\/rules\.js line 1: Cannot find name 'scroe'/)
+})
+
 test('a correction that breaks the page is told only about that',async t=>{
   let broken=false
   const {calls,behavior,start,rest}=await fixture(t,[['frontend-developer',[],'Portfolio site']],{shots:()=>broken?(broken=false,['index.html (phone): script error']):[]})
@@ -471,6 +493,11 @@ test('a fault that the visitor met is told once, and a small correction does not
   assert.equal((await run([[dead],[dead,broken(3)],[dead]])).asked.length,3)
   assert.equal((await run([[dead],[broken(3)],[dead],[]])).asked.length,3)
   assert.equal((await run([[]])).asked.length,1)
+  // Mistakes in the scripts follow the same rule: once, and in a correction only what is new since the last reading.
+  const slip=n=>'app.js line '+n+": Cannot find name 'scroe'.",read=async()=>[slip(7)]
+  ;({asked,made}=await run([],{read}))
+  assert.deepEqual([asked.length,/found these mistakes[^]*app\.js line 7/.test(asked[1]),made.mistakes],[2,true,[slip(7)]])
+  assert.deepEqual([(await run([],{read,fix:true})).asked.length,(await run([],{read,fix:true,left:[slip(3)]})).asked.length,(await run([],{read,fix:true,left:[]})).asked.length],[1,1,2])
   // A correction hears only about faults that were not on the page before it.
   assert.equal((await run([[dead]],{fix:true})).asked.length,1)
   assert.deepEqual((await run([[dead]],{fix:true})).made.findings,[dead])

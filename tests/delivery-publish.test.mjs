@@ -151,7 +151,7 @@ test('acceptance checks use the page like a person and compare whole numbers',{s
     assert.ok(Date.now()-started<25000,'A spare time limit kept the check running')
     // A page that is not there is a failed check, and a broken list never counts as a pass.
     writeFileSync(join(root,'ci/acceptance.json'),JSON.stringify([{...checks[0],page:'web/none.html'}]))
-    assert.deepEqual(diagnose(spawnSync(process.execPath,[path('scripts/delivery-gate/verify.mjs'),root],{encoding:'utf8',timeout:60000}).stderr).checks,[1])
+    assert.deepEqual(diagnose(spawnSync(process.execPath,[path('scripts/delivery-gate/verify.mjs'),root],{encoding:'utf8',timeout:60000}).stdout).checks,[1])
     writeFileSync(join(root,'ci/acceptance.json'),'{broken')
     assert.equal(spawnSync(process.execPath,[path('scripts/delivery-gate/verify.mjs'),root],{encoding:'utf8',timeout:60000}).status,1)
   }finally{rmSync(root,{recursive:true,force:true})}

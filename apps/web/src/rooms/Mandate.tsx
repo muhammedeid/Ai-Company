@@ -104,7 +104,9 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
   // Names for what the build check found. Other codes keep their technical name.
   const builds:Record<string,string>={acceptance:t('الصفحة مش بتعمل المطلوب في اختبار القبول','the page does not do what an acceptance test expects'),'page-overflow':t('الصفحة بتتحرك بالعرض على الموبايل أو الكمبيوتر','the page scrolls sideways on a phone or computer'),
     'page-error':t('الصفحة بتطلع خطأ وهي بتفتح أو وهي شغالة','the page throws an error while it opens or works'),'page-empty':t('الصفحة بتفتح فاضية','the page opens empty'),
-    'page-missing':t('في ملف الصفحة محتاجاه ومش موجود','the page needs a file that is missing'),'page-syntax':t('في ملف JavaScript مكسور','a JavaScript file is broken'),
+    'page-missing':t('في ملف الصفحة محتاجاه ومش موجود','the page needs a file that is missing'),'page-syntax':t('في ملف سكريبت مكسور','a script file is broken'),
+    'code-types':t('الكود مش بيتبني أو نوع قيمة غلط','the code does not compile or a value has the wrong type'),'code-lint':t('في غلطة في الكود بتكسره وهو شغال','a mistake in the code breaks it when it runs'),
+    'package-risk':t('مكتبة مستخدمة فيها ثغرة أمان معروفة','a package in use has a known security hole'),'package-missing':t('مكتبة مطلوبة مش بتتسطّب','a package that the code asks for cannot be installed'),
     'not-covered':t('في ملف كود مفيش فحص بيوصله','no check reaches one of the code files')}
   const unreadable=t('الرد جه بشكل مش مفهوم','the reply could not be read')
   const uploads:Record<string,string>={auto:t('تلقائي بعد المراجعة','Automatic, after review'),ask:t('اسألني قبل كل رفع','Ask me before each upload'),off:t('من غير رفع ولا بناء','No upload and no build')}

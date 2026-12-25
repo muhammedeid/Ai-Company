@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {basename,dirname,extname,join,relative,resolve,sep} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {act} from './steps.mjs'
+import {installPackages,audit,inspectPackage,inspectPython,inspectSource,buildDotnet,buildPackage} from './quality.mjs'
 
 const root=resolve(process.argv[2]??'.')
 const skip=new Set(['node_modules','bin','obj','dist','build','ci','.git','.github'])
@@ -20,7 +21,7 @@ const walk=(dir,out=[])=>{
 const files=walk(root),of=pattern=>files.filter(f=>pattern.test(f))
 const inside=(file,dirs)=>dirs.some(d=>file.startsWith(d+sep))
 let checked=0,failed=0
-function fail(code,...detail){failed++;console.error('OFFICE_CHECK '+code,...detail)}
+function fail(code,...detail){failed++;console.log('OFFICE_CHECK '+code,...detail)}
 function run(cwd,command,...args){
   checked++
   console.log('> '+[command,...args].join(' ')+' ('+(relative(root,cwd)||'.')+')')
@@ -28,16 +29,22 @@ function run(cwd,command,...args){
   if(!ok)failed++
   return ok
 }
+// The checks of the code itself name a place first and print the words of the tool after it.
+const step={root,fail,start:(cwd,what)=>{checked++;console.log('> '+what+' ('+(relative(root,cwd)||'.')+')')}}
 
 // Every delivered code file must be reached by a check. A pass must never mean "nobody looked".
 const covered=new Set()
 const cover=list=>{for(const f of list)covered.add(f)}
 const under=(dir,pattern)=>of(pattern).filter(f=>f.startsWith(dir+sep))
+// This comes first, because the line with the mistake says more than the test that it breaks.
+await inspectSource(step,files)
 const compiled=new Set(),packages=of(/[\\/]package\.json$/).map(dirname),built=[]
 for(const dir of packages){
   const {scripts={}}=JSON.parse(readFileSync(join(dir,'package.json'),'utf8'))
-  if(!run(dir,'npm',existsSync(join(dir,'package-lock.json'))?'ci':'install','--ignore-scripts','--no-audit','--no-fund'))continue
-  if(scripts.build&&run(dir,'npm','run','build')){
+  if(!installPackages(step,dir))continue
+  audit(step,dir)
+  inspectPackage(step,dir,scripts,under(dir,/\.(vue|svelte)$/i).length>0)
+  if(scripts.build&&buildPackage(step,dir)){
     compiled.add(dir)
     cover(under(dir,/\.([cm]?[jt]sx?|vue|svelte|s[ac]ss|less)$/i))
     const out=['dist','build'].map(n=>join(dir,n)).find(d=>existsSync(join(d,'index.html')))
@@ -48,10 +55,11 @@ for(const dir of packages){
 
 const solutions=of(/\.slnx?$/i),projects=of(/\.csproj$/i)
 const listed=solutions.map(f=>readFileSync(f,'utf8')).join('\n')
-for(const file of [...solutions,...projects.filter(f=>!listed.split(/["\\/]/).includes(basename(f)))])run(dirname(file),'dotnet','build',basename(file))
+for(const file of [...solutions,...projects.filter(f=>!listed.split(/["\\/]/).includes(basename(f)))])buildDotnet(step,file)
 for(const file of projects)cover(under(dirname(file),/\.(cs|cshtml|razor)$/i))
 for(const file of projects)if(/Microsoft\.NET\.Test\.Sdk/i.test(readFileSync(file,'utf8')))run(dirname(file),'dotnet','test',basename(file))
 for(const file of of(/\.py$/))covered.add(file)&&run(dirname(file),'python3','-m','py_compile',basename(file))
+if(of(/\.py$/).length)inspectPython(step,of(/\.py$/),of(/[\\/]requirements[\w-]*\.txt$/i))
 
 const pages=of(/\.html?$/i).filter(f=>!covered.has(f)).map(f=>[root,f]).concat(built.map(d=>[d,join(d,'index.html')]))
 cover(pages.map(p=>p[1]))

@@ -10,6 +10,7 @@ import {dependencies} from './dependencies.mjs'
 import {gate,fingerprint} from './sql-evidence.mjs'
 import { contract, developer, reviewers, projectScope, reviewState, materials, risky, reviewPrompt, askedOf, wished, verdict, remarked, tested, defectRule, soleRule, owners, ownRule, clashText } from './reviews.mjs'
 import {checkable,checkList,checkRule,checksKey,dropped,fits,pageRule,recorded} from './acceptance.mjs'
+import {readCode} from './code-check.mjs'
 import {checkId,failed,inWords,sentence,tryChecks} from './checks.mjs'
 import {registerMandates} from './mandate.mjs'
 import {apartFrom,choose,corrector,judge,closed,records as results,marked} from './staffing.mjs'
@@ -28,7 +29,7 @@ import {unfinished,makers,openBench,craft,savePictures,readPictures,isPage,stand
 import {isFont} from './fonts.mjs'
 import {readMaterial} from './material.mjs'
 import {chosenExamples,exampleOf,examplePictures,keepExample,settled} from './examples.mjs'
-import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld,changedOnly} from './workshop-rules.mjs'
+import {cutShort,firstPrompt,revisePrompt,refer,seeFiles,sourceRule,exampleRule,usedRule,ranRule,secondLook,measured,measuredRule,withheld,changedOnly,readRule} from './workshop-rules.mjs'
 import { safeName,clean,directory,ensure,parseFiles,projectId,readOutput,saveFiles,visible } from './artifacts.mjs'
 
 function ciState(task,item,repo){
@@ -153,9 +154,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
   // What the Office itself saw of a delivery. Everyone who judges or tests it starts from these facts.
   function facts(id,items,task,entry,reader){
     const open=e=>({tried:e.tried,notes:e.notes?.filter(text=>text!==unfinished)}),cover=reader==='tester'&&tested(task,board().tasks.filter(t=>t.project===id))
-    if(cover)return items.filter(e=>cover.includes(e.id)).map(e=>usedRule({...open(e),source:e.id})).join('')+ranRule(onPages(items,entry?.checks),'tester')
+    if(cover)return items.filter(e=>cover.includes(e.id)).map(e=>usedRule({...open(e),source:e.id})+readRule(e,e.id)).join('')+ranRule(onPages(items,entry?.checks),'tester')
     const lost=reader!=='report'?[]:(entry.removed??[]).filter(c=>!resultsOf(items,c.task)?.[checkId(c)]).map(c=>said(inWords(c),c.page))
-    return (entry.notes?.includes(unfinished)?cutShort:'')+usedRule(open(entry))+
+    return (entry.notes?.includes(unfinished)?cutShort:'')+usedRule(open(entry))+readRule(entry)+
       ranRule(reader==='report'?onPages(items,entry.checks):score(developer(task)?listOf(id,items,task):[],()=>resultsOf(items,entry.id)),reader,entry.rewritten,lost)+
       (reader==='report'&&entry.sole&&!entry.extraReview&&(entry.rewritten?.length||entry.removed?.length)?changedOnly:'')
   }
@@ -539,11 +540,19 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return safe(plain)?plain:bare
   }
   const sayable=list=>(list??[]).map(text=>said(text,(/^\S{1,120} \((?:desktop|phone)\): /u.exec(text)?.[0]??'')+withheld))
-  async function make(job,row,bench,ask,first,slot,known){
+  async function make(job,row,bench,ask,first,slot,known,left){
+    let unread=false
     // The folder holds the work of the others as it is now, so the results belong to that.
     const ranWith=neighbours(job.state.items,row,board().tasks)
-    return {ranWith,...await craft({bench,first,ask,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
-      step:step=>{slot.step=step;keep(job)},
+    const made=await craft({bench,first,ask,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
+      step:step=>{slot.step=step;keep(job)},left,
+      // Without an answer nothing is known, and the build reads the same files again.
+      async read(files){
+        unread=false
+        const found=await readCode(files,bench.shared()).catch(()=>{unread=true;return []})
+        ensure(!job.cancelled,'stopped')
+        return found.map(text=>said(text,text.split(': ')[0]+': '+withheld))
+      },
       async shoot(files,pages){
         // A browser that fails to start must not lose finished work. The reviewers are told that nobody saw the page.
         for(let i=0;i<2&&!job.cancelled;i++)try{
@@ -554,7 +563,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         }catch{/* Try once more. */}
         ensure(!job.cancelled,'stopped')
         return {pictures:[],findings:[]}
-      }})}
+      }})
+    return {ranWith,unread,...made}
   }
 
   // Runs a tester's checks on the pages as they are now. Deliveries of one project are published side by side, and where
@@ -750,7 +760,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       try{return await requestText({artifactContext:true,provider:row.provider,harness:row.execution.id,consent:true,prompt,recheck:checkCurrent,executeClaude})}
       catch{checkCurrent();ensure(false,'provider')}
     }
-    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt,slot,entry.tried&&(entry.notes??[]))
+    if(row.workshop==='write')made=await make(job,row,bench,ask,prompt,slot,entry.tried&&(entry.notes??[]),entry.mistakes)
     else raw=await(bench?ask:send)(prompt)
     checkCurrent()
     if(!row.fix){
@@ -810,7 +820,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     if(row.extend)next.extended=true
     next.earlier=keepVersion(entry)
     Object.assign(next,saved,{inputVersion:dependencies(board().tasks,state.items).version(ctx.task),revisions:row.refresh&&job.mandate?0:(entry.revisions??0)+(row.extend?0:1),summary:output.summary,summaryDetail:output.summaryDetail,defects:output.defects,checks:testing?listed:entry.checks,tests:undefined,provider:row.provider,sole:sole||undefined,settled:undefined,at:Date.now(),votes:[],signature:'',
-      ran:made?.ran,ranWith:made?.ranWith,rewritten,removed,...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,effort:slot.effort}:{})})
+      ran:made?.ran,ranWith:made?.ranWith,rewritten,removed,...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,mistakes:made.mistakes,unread:made.unread||undefined,tried:made.tried,effort:slot.effort}:{})})
     guardPaths(id,state,ctx.task,next,scopeFor(board(),id))
     remember(state,ran)
     reviseTasks(data=>{
@@ -1308,7 +1318,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         current()
         const saved=saveFiles(id,item.id,output.files)
         receipt={...saved,policy:item.policy,inputVersion:dependencies(data.tasks,state.items).version(ctx.task),id:item.id,provider:item.provider,tier:item.tier,owner:item.owner,summary,summaryDetail:output.summaryDetail,...(output.defects?{defects:output.defects}:{}),...(listed?{checks:listed,rewritten,removed}:{}),...(sole?{sole}:{}),at:Date.now(),
-          ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,tried:made.tried,ran:made.ran,ranWith:made.ranWith,effort:slot.effort}:{})}
+          ...(made?{workshop:made.rounds,pictures:savePictures(id,saved.folder,bench,made.pictures),notes:made.findings,mistakes:made.mistakes,unread:made.unread||undefined,tried:made.tried,ran:made.ran,ranWith:made.ranWith,effort:slot.effort}:{})}
         guardPaths(id,state,ctx.task,receipt,scopeFor(data,id))
         remember(state,ran)
         data.tasks.find(t=>t.id===item.id).reason='Review '+saved.folder

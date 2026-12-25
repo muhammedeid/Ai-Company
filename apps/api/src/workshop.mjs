@@ -135,9 +135,10 @@ export const standsAlone=(files,shared)=>!files.some(f=>program.test(f.path))&&!
 // session and holds the whole task. Its second one is for the session that is still open and knows it.
 // A correction is finished when its findings are solved, so it gets no extra round to improve the rest.
 // `known` holds what was already found on the delivery that is being corrected.
-export async function craft({bench,first,ask,shoot,more,fix=false,known,step=()=>{}}){
+// `read` looks for mistakes in the scripts without running them, and `left` holds what the earlier delivery kept of them.
+export async function craft({bench,first,ask,shoot,read=async()=>[],more,fix=false,known,left,step=()=>{}}){
   // Files that were here before belong to an earlier delivery, so they never count as new work.
-  const blank=!bench.collect().files.length,alike=text=>text.replace(/\d+/g,'0'),told=new Set((known??[]).map(alike))
+  const blank=!bench.collect().files.length,alike=text=>text.replace(/\d+/g,'0'),told=new Set([...(known??[]),...(left??[])].map(alike))
   let prompt=first,next,looked=false,best
   for(let round=1;;round++){
     step({round,act:'build'})
@@ -158,18 +159,19 @@ export async function craft({bench,first,ask,shoot,more,fix=false,known,step=()=
       step({round,act:'look'})
       view=await shoot([...bench.shared(),...files,...added],pages)
     }
+    const mistakes=problems.length?[]:await read(files)
     view={...view,findings:[...(cut?[unfinished]:[]),...clash,...view.findings]}
     // The maker hears about a fault of this kind once. It may have a reason, and a reviewer reads what is left.
     // A small correction of a page that nobody tried before is not the moment to repair the rest of it.
     // A check of the tester that fails is told again while its answer still changes.
-    const {faults=[],failing=[]}=view,fresh=fix&&!known?[]:faults.filter(text=>!told.has(alike(text))),news=[...fresh,...failing.filter(text=>!told.has(text))]
-    if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:[...view.findings,...faults],tried:view.tried,ran:view.ran,rounds:round}
+    const {faults=[],failing=[]}=view,fresh=fix&&!known?[]:faults.filter(text=>!told.has(alike(text))),slips=fix&&!left?[]:mistakes.filter(text=>!told.has(alike(text))),news=[...fresh,...slips,...failing.filter(text=>!told.has(text))]
+    if(!problems.length)best={...handoff(text,()=>false),files:[...files,...added],pictures:view.pictures,findings:[...view.findings,...faults],tried:view.tried,ran:view.ran,mistakes,rounds:round}
     const see=view.pictures.length>0&&!looked&&!fix
     if(round>=rounds||!more()||!problems.length&&!view.findings.length&&!news.length&&!see)break
     looked||=see
-    for(const text of faults)told.add(alike(text))
+    for(const text of [...faults,...mistakes])told.add(alike(text))
     for(const text of failing)told.add(text)
-    const seen={problems:[...problems,...view.findings],faults:fix?fresh:faults,failing,pictures:view.pictures,polish:view.polish,fix}
+    const seen={problems:[...problems,...view.findings],faults:fix?fresh:faults,mistakes:fix?slips:mistakes,failing,pictures:view.pictures,polish:view.polish,fix}
     prompt=first+'\n\n'+again(seen)
     next=again({...seen,open:true})
   }

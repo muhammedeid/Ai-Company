@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import {json,requireThat as check} from './common.mjs'
 import {board,reviseTasks} from './workflow.mjs'
 import {github,failedLog} from './project-ci.mjs'
-import {diagnose} from './ci-diagnostics.mjs'
+import {diagnose,diagnosticLesson,explainPlaces} from './ci-diagnostics.mjs'
 import {dependencies} from '../apps/api/src/dependencies.mjs'
 import {directory,projectId,readOutput} from '../apps/api/src/artifacts.mjs'
 import {checksFile,explain} from '../apps/api/src/acceptance.mjs'
@@ -37,6 +37,8 @@ export function snapshot(data,id,task,repo){
   check(!slug.split('/').some(part=>['.','..'].includes(part)),'Invalid repository')
   return {t,manifest,slug,files,entry}
 }
+
+const reader=(id,entry)=>name=>readOutput(id,entry,entry.files.findIndex(f=>f.path===name))
 
 export function track(id,task){
   return reviseTasks(data=>{
@@ -96,9 +98,10 @@ export function inspect({manifest,slug,files},runId,get,logs){
 }
 
 // The Office's own check names faults in the delivered files, so they belong to the developer who wrote them.
-const authored=['acceptance','page-overflow','page-error','page-empty','page-missing','page-syntax','not-covered']
+const written=['page-syntax','code-types','code-lint','package-risk','package-missing'],authored=[...written,'acceptance','page-overflow','page-error','page-empty','page-missing','not-covered']
 const developers=['frontend-developer','backend-developer','mobile-developer']
-export function recordResult(data,t,next,entry){
+// `open` reads one file of the delivery.
+export function recordResult(data,t,next,entry,open=()=>''){
   const old=t.ci
   check(old?.repo===next.repo,'Track the delivery before synchronization')
   if(old.run===next.run&&old.attempt===next.attempt){
@@ -110,8 +113,17 @@ export function recordResult(data,t,next,entry){
   const f=next.failure
   if(f){
     if(f.checks?.length&&entry?.tests)f.finding=(f.code==='acceptance'?'':f.finding+' ')+explain(entry.tests,f.checks)
-    if(authored.includes(f.code)&&developers.includes(t.owner))f.owner=t.owner
-    const canRevise=f.owner===t.owner&&['backend-compile','frontend-compile','mobile-build','sql-schema',...authored].includes(f.code)
+    let mine=authored.includes(f.code)
+    if(f.places){
+      const {own,text}=explainPlaces(f.places,name=>!!entry?.files.some(x=>x.path===name),open)
+      delete f.places
+      // Another delivery of the same repository can hold the fault. Its maker is not this one.
+      if(!own&&written.includes(f.code)){mine=false;f.owner='devops-engineer';f.finding+=' The fault is in a file of another delivery.'}
+      // All of them go back together, so one correction can close them all.
+      else f.finding=[f.finding,text(f.code),...written.filter(code=>code!==f.code&&text(code)).flatMap(code=>[diagnosticLesson(code).finding,text(code)])].filter(Boolean).join(' ').slice(0,2400)
+    }
+    if(mine&&developers.includes(t.owner))f.owner=t.owner
+    const canRevise=f.owner===t.owner&&['backend-compile','frontend-compile','mobile-build','sql-schema',...(mine?authored:[])].includes(f.code)
     if(canRevise)next.action='rework'
     else{
       next.action='investigate'
@@ -179,7 +191,7 @@ export function syncCI(id,task,run,get=url=>github('GET',url),logs=failedLog){
   return reviseTasks(data=>{
     const current=snapshot(data,id,task)
     check(JSON.stringify(current)===JSON.stringify(input),'Delivery changed during analysis')
-    return recordResult(data,current.t,result,current.entry)
+    return recordResult(data,current.t,result,current.entry,reader(id,current.entry))
   },hooks)
 }
 
@@ -190,6 +202,6 @@ export async function checkTracked(id,task,folder,read){
   return reviseTasks(data=>{
     const current=snapshot(data,id,task)
     check(JSON.stringify(current)===JSON.stringify(input),'Delivery changed during check')
-    return recordResult(data,current.t,result,current.entry)
+    return recordResult(data,current.t,result,current.entry,reader(id,current.entry))
   },hooks)
 }

@@ -885,7 +885,7 @@ test('automatic upload builds each code revision, returns a failed build and acc
   assert.equal(end.mandate.state,'finished',JSON.stringify(end.mandate))
   assert.equal(uploads.length,2)
   assert.equal(uploads[0].slug,'example/team-lunch')
-  assert.deepEqual(Object.keys(uploads[0].files).sort(),['.github/workflows/delivery-check.yml','ci/acceptance.json','ci/steps.mjs','ci/verify.mjs','web/page.html'])
+  assert.deepEqual(Object.keys(uploads[0].files).sort(),['.github/workflows/delivery-check.yml','ci/acceptance.json','ci/quality.mjs','ci/source.mjs','ci/steps.mjs','ci/verify.mjs','web/page.html'])
   assert.match(uploads[1].files['web/page.html'],/Lunch 2/)
   assert.match(calls.find(c=>c.kind==='fix'&&c.role==='frontend-developer').input,/Scrolls sideways/)
   assert.equal(flow.board().projects[0].repo,'https://github.com/example/team-lunch')

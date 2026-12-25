@@ -10,6 +10,31 @@ so the manual steps below are not needed. That upload can also hold acceptance c
 in ci/acceptance.json. Their fingerprint is part of the manifest, so an earlier pass
 without them, or with other checks, does not count. Use project:ci for migration 002.
 
+## What the standard check looks for
+
+Beside building, testing and opening pages, `scripts/delivery-gate/quality.mjs` looks for three faults.
+The tools for Python and the reader have fixed versions. Only real mistakes stop a build, never style, because a correction
+costs a request. So from the project's ESLint only a fixed list of rules counts, and other lint programs are not run.
+
+| Project | Mistakes in the code | Types | Packages with known holes |
+| --- | --- | --- | --- |
+| JavaScript and pages | The reader in `source.mjs`: unknown names, writing to a constant, a key given twice | None | `npm audit` |
+| Node.js with TypeScript | The same reader, and the project's own ESLint when `lint` runs only that | `tsc` with the project's `tsconfig.json` | `npm audit` |
+| .NET | Six compiler warnings that name a real slip, such as a call that nobody waits for | The compiler | `dotnet list package --vulnerable` |
+| Python | `ruff`, only its rules for code that breaks | `mypy` | `pip-audit` |
+
+- Only high and critical holes stop a build. `pip-audit` gives no weight, so there each hole counts that a newer version closes.
+  Packages that only build a Node.js project do not count.
+- A checker of types or packages that cannot run, for example because its server does not answer, stops the build and goes to DevOps.
+  Vue and Svelte files are the exception: without `vue-tsc` in the project only their own build judges them.
+- A package or version that does not exist goes back to the maker.
+- All faults of one build go back to the maker together, with file and line. The Office accepts a path only when the delivery
+  holds that file, a package only when the delivery asks for it, and a rule only by its number or from a fixed list. No other
+  word of the log reaches a prompt. A fault in a file of another delivery is investigated, not returned to this maker.
+- The Office runs the same reader on its own computer after every workshop round, so a mistake in JavaScript or TypeScript
+  reaches its maker with the line before any review. When that reading fails, the reviewers are told that nothing is known from it. Types and packages need the internet, so only the build finds them.
+- PHP, Go and Flutter are not covered. The Office does not accept their source files in a delivery yet.
+
 ## Prepare one reviewed delivery
 
 Use an active project linked to a private GitHub repository owned by the
