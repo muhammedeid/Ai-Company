@@ -132,7 +132,8 @@ export async function photograph({files,pages,out,browser=findBrowser(),signal,u
         }
         await shot(String(i+1),count===1?'the whole page':'scrolled '+Math.round(100*i/(count-1))+'%')
       }
-      await tab.close()
+      // Closing is only tidying up. It never costs the pictures that were taken.
+      await tab.close().catch(()=>{})
     }
   }
   try{

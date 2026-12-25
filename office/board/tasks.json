@@ -1044,6 +1044,15 @@
       "after": [],
       "status": "done",
       "result": "Testers no longer list what only hinders an automatic check, the report names the unchecked criterion, and makers count the ids of a list. Prompt rules only, with tests of the text and a separate review. Not verified: how the models follow them in a live run."
+    },
+    {
+      "id": "T074",
+      "project": "company",
+      "owner": "backend-developer",
+      "title": "Close the browser after a page trial without holding up the Office",
+      "after": [],
+      "status": "done",
+      "result": "Measured: after a browser closed, the Office stood still for 5.4 s in 4 of 8 runs and blamed a healthy page. Now 0 of 10, no folder left. A step that the second provider spoiled goes to Claude, not to the owner. 588/588 tests, separate reviewer read it twice. Not verified on Windows."
     }
   ]
 }

@@ -1,6 +1,8 @@
 import { lstatSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { randomUUID, createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { root } from '../../../scripts/common.mjs'
 import { credentials } from './credentials.mjs'
 
@@ -101,6 +103,12 @@ export function directory(parts,create=false){
     ensure(st.isDirectory()&&!st.isSymbolicLink()&&realpathSync(current)===current,'path')
   }
   return current
+}
+// Deletes a temporary folder of the Office. A program that is still closing may hold a file for a moment, so it is tried
+// again. Everybody else works on between the tries, while the retry of `rmSync` stops the whole Office. What cannot be
+// deleted stays, and nothing fails because of it.
+export async function clearFolder(folder,remove=rm){
+  for(const wait of [100,200,400,800,1600,0])try{return await remove(folder,{recursive:true,force:true})}catch{if(wait)await delay(wait)}
 }
 const hash=content=>createHash('sha256').update(content).digest('hex')
 

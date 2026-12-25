@@ -427,8 +427,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       if(bench&&options.externalReview){blocked.push({id:t.id,reason:'provider',provider:'antigravity',tier:'sensitive'});continue}
       // The owner may have switched the workshop off for this mandate.
       if(bench==='write'&&options.mandate?.workshop===false&&roles.includes(t.owner)){blocked.push({id:t.id,reason:'workshop',provider:entry.provider,tier:'sensitive'});continue}
-      const {google,opus}=options.mandate??{}
-      const strong=!!opus&&usable('opus',ctx.info),fast=google&&usable(google,ctx.info)?google:''
+      const {google,opus,repeat}=options.mandate??{}
+      // A step that the second provider spoiled is repeated by Claude alone.
+      const strong=!!opus&&usable('opus',ctx.info),fast=google&&!repeat&&usable(google,ctx.info)?google:''
       const again=!!options.mandate&&(entry.revisions??0)>0
       // One answer for the correction and the review. A folder or a project's own material stays with Claude too.
       const kept=!fast||closed({task:t,parents,brief:ctx.brief,material,also:[...agreed(ctx).flat(),...outcome(parents,record.items),...votes.map(v=>v.finding),...askedOf(t,tasks,record.items).map(x=>x.text),...roles.flatMap(role=>noted(selected(t,role,records)))]})||
@@ -436,7 +437,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       const usual=options.mandate?corrector({author:entry.provider,strong,google:fast,shut,again}):
         bench==='write'&&ctx.info.providers.includes(entry.provider)?entry.provider:'sonnet'
       // The one report of small work is also corrected by another model than the page, when another one is allowed.
-      const own=!!options.mandate&&scope.short&&usual===madeBy(t,tasks,record.items),maker=own?apartFrom({author:usual,strong,google:fast,shut:kept}):usual
+      const own=!!options.mandate&&scope.short&&usual===madeBy(t,tasks,record.items),maker=own?apartFrom({author:usual,strong,google:fast,shut:kept,records:scores}):usual
       const reviewer=options.externalReview?agyProvider():'sonnet'
       if(options.externalReview){
         const hold=!reviewer||!ctx.info.providers.includes(reviewer)?'provider':
@@ -455,7 +456,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       for(const role of roles){
         if(queue.length>=options.claudeLimit){blocked.push({id:t.id,reason:'budget',provider:'sonnet',tier:'sensitive'});break}
         const fix=role===t.owner
-        queue.push({id:t.id,owner:role,extend,memory:selected(t,role,records),provider:provider(role),...(!fix&&chosen?.why&&provider(role)===chosen.provider?{why:chosen.why}:{}),...(fix&&maker!==usual?{why:'other'}:fix&&again&&maker!==entry.provider?{why:'failed'}:{}),...(bench&&claude(provider(role))?{workshop:fix?bench:'read',...sourced}:{}),...(options.mandate?{strict:true}:{}),...(approach&&fix?{approach}:{}),tier:'sensitive',review:true,fix,ciFix:mend&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
+        queue.push({id:t.id,owner:role,extend,memory:selected(t,role,records),provider:provider(role),...(!fix&&chosen?.why&&provider(role)===chosen.provider?{why:chosen.why}:{}),...(fix&&maker!==usual?{why:'other'}:fix&&(again||repeat)&&maker!==entry.provider?{why:'failed'}:{}),...(bench&&claude(provider(role))?{workshop:fix?bench:'read',...sourced}:{}),...(options.mandate?{strict:true}:{}),...(approach&&fix?{approach}:{}),tier:'sensitive',review:true,fix,ciFix:mend&&fix,refresh:stale&&fix,recheck:!!follow&&!fix,
           title:t.title,after:parents.map(p=>p.id),payload:JSON.stringify({acceptance:ctx.acceptance,extend,files:entry.files.map(f=>f.path),optionalFile:fix&&contract(t)?'docs/openapi.yaml':undefined}),
           fingerprint:tag([{...t,reason:undefined},parents,ctx.staff.get(role),ctx.brief,ctx.acceptance,...agreed(ctx)])})
       }
@@ -541,9 +542,9 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return {ranWith,...await craft({bench,first,ask,wishes,fix:!!row.fix,known,more:()=>!job.cancelled&&another(job,slot),
       step:step=>{slot.step=step;keep(job)},
       async shoot(files,pages){
-        const out=bench.album()
         // A browser that fails to start must not lose finished work. The reviewers are told that nobody saw the page.
         for(let i=0;i<2&&!job.cancelled;i++)try{
+          const out=await bench.album()
           const checks=listOf(job.id,job.state.items,board().tasks.find(t=>t.id===row.id))
           const seen=await camera({files,pages,out,signal:job.abort.signal,use:true,disk:standsAlone(files,bench.shared()),checks})
           return {...seen,failing:score(checks,()=>seen.ran).failing,findings:sayable(seen.findings),faults:sayable(seen.faults),polish:(seen.polish??[]).map(text=>said(text,'')).filter(Boolean),pictures:seen.pictures.map(p=>({...p,about:said(p.about,'after using it')}))}
@@ -906,10 +907,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         const hold=google||helper?barrier(id,record.items,parents.map(p=>p.id)):''
         const also=[...agreed(state).flat(),...askedOf(t,tasks,record.items).map(x=>x.text),...noted(memory),...outcome(parents,record.items),...state.room.events.filter(e=>['ask','reply','manual','review','start'].includes(e.kind)).slice(-4).map(e=>e.text)]
         const strong=!!opus&&usable('opus',state.info),fast=bench!=='write'&&google&&usable(google,state.info)?google:'',shut=closed({task,parents,brief:state.brief,material,also})||hold==='private'
+        const back=!!target&&!claude(target.provider),records=results()
         const pick=choose({task,strong,google:fast,helper:bench||author?'':helper,shut,long:hold==='long',
-          failed:target&&target.reason!=='provider'?target.attempts+1:0,back:!!target&&!claude(target.provider),records:results()})
+          failed:target&&target.reason!=='provider'?target.attempts+1:0,back,records})
         // The one review of small work never comes from the model that made the page, when another one is allowed.
-        const other=author===pick.provider?apartFrom({author,strong,google:fast,shut:shut||hold==='long'}):pick.provider
+        const other=author===pick.provider?apartFrom({author,strong,google:back?'':fast,shut:shut||hold==='long',records}):pick.provider
         if(author&&other!==pick.provider)Object.assign(pick,{provider:other,why:'other'})
         decision={tier:classify(task),provider:pick.provider,hold:used>=options.claudeLimit&&claude(pick.provider)?'budget':'',
           policy:{rule:'staff',why:pick.why,...(claude(pick.provider)?{call:used+1,limit:options.claudeLimit}:{})}}
@@ -1358,6 +1360,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       }catch(error){
         const reason=errors.includes(error.message)?error.message:'storage'
         job.shown.get(item).over=true
+        ;(job.missed??=[]).push({id:slot.id||item.id,provider:item.provider,reason})
         if(!job.fault)job.fault={id:slot.id,actor:slot.actor,reason}
         else if(!job.cancelled)state.issues.push({id:slot.id||item.id,reason})
         throw error

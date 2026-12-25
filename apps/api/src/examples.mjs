@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os'
 import {randomBytes} from 'node:crypto'
 import {join} from 'node:path'
 import {json,path} from '../../../scripts/common.mjs'
-import {clean,directory,ensure,largestFile,projectId,safeName} from './artifacts.mjs'
+import {clean,clearFolder,directory,ensure,largestFile,projectId,safeName} from './artifacts.mjs'
 import {readFont,wantedFonts} from './fonts.mjs'
 import {pagesOf} from './workshop.mjs'
 import {photograph} from './camera.mjs'
@@ -130,6 +130,6 @@ export function registerExamples(app,{check,sensitive,camera=photograph}){
       keepExample({name,note,pictures,sensitive})
       return reply.code(201).send(list())
     }catch(error){refuse(error)}
-    finally{busy=false;rmSync(out,{recursive:true,force:true,maxRetries:5,retryDelay:100})}
+    finally{busy=false;await clearFolder(out)}
   })
 }

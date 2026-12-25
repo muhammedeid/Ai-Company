@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
+import { clearFolder } from './artifacts.mjs'
 
 const aliases = ['sonnet','haiku','opus']
 
@@ -226,7 +227,8 @@ async function tryToLeave(file){
   }finally{
     server.closeAllConnections()
     server.close()
-    try{rmSync(base,{recursive:true,force:true,maxRetries:5,retryDelay:100})}catch{/* Holds only the test files above. */}
+    // Holds only the test files above.
+    await clearFolder(base)
   }
 }
 

@@ -195,8 +195,8 @@ test('the plan gives a hard part to Opus, and Sonnet builds the rest',async t=>{
   await start()
   const state=await rest()
   assert.deepEqual(state.mandate.log.filter(e=>e.kind==='draft').map(e=>[e.task,e.provider,e.reason]),[['T001','opus','plan'],['T002','sonnet','private']])
-  assert.deepEqual(state.items.map(e=>e.votes.find(v=>v.role==='code-reviewer').provider),['sonnet','opus'])
-  assert.ok(calls.length)
+  // Both run together, so either one may be ready first.
+  assert.deepEqual(state.items.map(e=>[e.id,e.votes.find(v=>v.role==='code-reviewer').provider]).sort(),[['T001','sonnet'],['T002','opus']])
 })
 
 for(const material of ['','# CV\n\nPrivate facts'])test('Google writes the guide from workshop files as text'+(material?', but never for a project with source material':''),async t=>{
@@ -832,22 +832,48 @@ test('the maker of a small page never approves it while the owner allows another
   assert.equal(state.mandate.log.findLast(e=>e.kind==='revise').reason,'other')
 })
 
-test('without Opus the second provider writes and corrects the one report of a Sonnet page',async t=>{
+// Opus is not allowed, so the only other model for the report belongs to a second provider.
+async function second(t,reply){
   const o=await shorter(t,[['frontend-developer',[],'Shift page','sonnet'],['qa-engineer',['T001'],'Test the page','sonnet']])
   const exe=join(o.root,process.platform==='win32'?'agy.exe':'agy'),seen=[]
   writeFileSync(exe,'mock')
   Object.assign(process.env,{AI_COMPANY_AGY_PATH:exe,AI_COMPANY_AGY_MODEL:'Test Model',AI_COMPANY_ENABLE_AGY:'1'})
   delete process.env.AI_COMPANY_AGY_HOLD
-  t.mock.method(child,'execFile',(file,args,opts,cb)=>({stdin:{on(){},end(input){
+  t.mock.method(child,'execFile',(file,args,opts,cb)=>({stdin:{on(){},async end(input){
     if(args[0]==='login')return cb(null,'')
     seen.push(JSON.parse(input).message.content)
+    const response=await reply(seen.length)
     cb(null,[{event:'init',init:{permission_mode:'strict'}},{event:'step_update',step_update:{step_type:'agent_response'}},
-      {event:'result',result:{status:'SUCCESS',num_turns:1,response:tidy(seen.length<2?['The total is wrong']:[])}}].map(r=>JSON.stringify(r)).join('\n'))
+      {event:'result',result:{status:'SUCCESS',num_turns:1,response}}].map(r=>JSON.stringify(r)).join('\n'))
   }}}))
   syncBuiltinESMExports()
   t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  o.behavior.read=()=>tidy()
   await o.start({opus:false,antigravity:true})
+  return {...o,seen}
+}
+for(const [bad,name] of [[1,'first report'],[2,'corrected report']])test('Claude takes over when the second provider spoils the '+name+' of a small page',async t=>{
+  const {seen,rest,calls}=await second(t,n=>n===bad?'Sorry, I cannot do that.':tidy(['The total is wrong'])),state=await rest()
+  assert.equal(seen.length,bad)
+  assert.deepEqual([calls.at(-1).role,calls.at(-1).model],['qa-engineer','sonnet'])
+  assert.deepEqual([state.mandate.used,state.items[0].votes.map(v=>[v.role,v.provider]),state.mandate.asks.map(a=>a.kind)],[bad===1?4:6,[['qa-engineer','sonnet']],['code']])
+  const last=state.mandate.log.findLast(e=>e.task==='T002'&&['retry','revise'].includes(e.kind))
+  assert.deepEqual([last.kind,last.provider,last.reason],bad===1?['retry','sonnet','plan']:['revise','sonnet','failed'])
+})
+test('a stop by the owner does not take the report of a small page away from the second provider',async t=>{
+  let free
+  const o=await second(t,n=>n===2?new Promise(resolve=>{free=resolve}):tidy(n<2?['The total is wrong']:[]))
+  await o.until(()=>o.seen.length===2)
+  assert.equal((await o.act({action:'stop'})).statusCode,200)
+  free(tidy())
+  const held=await o.until(s=>!s.occupied&&!s.mandate.closing)
+  assert.equal((await o.act({action:'resume',scope:held.mandate.offer.scope})).statusCode,200)
   const state=await o.rest()
+  assert.equal(o.seen.length,3)
+  assert.deepEqual([state.items[0].votes.map(v=>v.provider),state.mandate.asks.map(a=>a.kind)],[['agy:Test Model'],['code']])
+})
+test('without Opus the second provider writes and corrects the one report of a Sonnet page',async t=>{
+  const {seen,...o}=await second(t,n=>tidy(n<2?['The total is wrong']:[])),state=await o.rest()
   assert.deepEqual(o.calls.map(c=>[c.role??'again',c.model]),[['frontend-developer','sonnet'],['again','sonnet'],['frontend-developer','sonnet']])
   // Both reports read the whole page and know that nobody else will.
   assert.equal(seen.length,2)

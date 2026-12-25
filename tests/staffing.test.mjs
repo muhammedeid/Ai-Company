@@ -83,6 +83,10 @@ test('the one report of small work comes from another model than the page, when 
   // Private work and a missing second provider leave one model.
   assert.equal(apartFrom({author:'sonnet',strong:false,google,shut:true}),'sonnet')
   assert.equal(apartFrom({author:'sonnet',strong:false}),'sonnet')
+  // Nobody checks this report again, so poor earlier work or reviews count.
+  for(const row of [{tasks:4,first:1},{reviews:9,caught:0,missed:3}])
+    assert.equal(apartFrom({author:'sonnet',strong:false,google,records:{google:row}}),'sonnet',JSON.stringify(row))
+  assert.equal(apartFrom({author:'sonnet',strong:false,google,records:{google:{tasks:4,first:3,reviews:9,caught:3,missed:1}}}),google)
 })
 
 test('a plan names a maker and a direction, and the reviewer adds a second idea',()=>{

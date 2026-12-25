@@ -1,7 +1,7 @@
 import {copyFileSync,existsSync,lstatSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {join} from 'node:path'
-import {clean,directory,ensure,handoff,largestFile,projectId,safeName} from './artifacts.mjs'
+import {clean,clearFolder,directory,ensure,handoff,largestFile,projectId,safeName} from './artifacts.mjs'
 import {isFont,readFont,wantedFonts} from './fonts.mjs'
 import {again} from './workshop-rules.mjs'
 
@@ -44,7 +44,7 @@ export function openBench(id,task,sensitive,material='',examples=[],others=()=>n
   ensure(projectId(id)&&/^T\d+$/.test(task),'path')
   const parent=directory(['projects',id,'workshop'],true)
   // Anything else here was left behind by an Office that stopped.
-  for(const name of readdirSync(parent))if(!inUse.has(name))rmSync(join(parent,name),{recursive:true,force:true,maxRetries:5,retryDelay:100})
+  for(const name of readdirSync(parent))if(!inUse.has(name))void clearFolder(join(parent,name))
   const base=['projects',id,'workshop',task+'-'+randomUUID()],folder=directory(base,true)
   const taken=new Map(),shared=[]
   const put=(prefix,files)=>{
@@ -83,8 +83,10 @@ export function openBench(id,task,sensitive,material='',examples=[],others=()=>n
     },
     shared:()=>shared,
     // An empty folder for the next pictures, so that none of the last round stays beside them.
-    album(){
-      rmSync(join(folder,'pictures'),{recursive:true,force:true,maxRetries:5,retryDelay:100})
+    async album(){
+      const place=join(folder,'pictures')
+      await clearFolder(place)
+      ensure(!existsSync(place),'pictures')
       return directory([...base,'pictures'],true)
     },
     collect(){
@@ -118,8 +120,9 @@ export function openBench(id,task,sensitive,material='',examples=[],others=()=>n
       return {files:files.sort((a,b)=>a.path.localeCompare(b.path)),problems,clash}
     },
     close(){
-      inUse.delete(base.at(-1))
-      rmSync(folder,{recursive:true,force:true,maxRetries:8,retryDelay:150})
+      const free=()=>inUse.delete(base.at(-1))
+      // A file that another program still holds is tried again beside the other work.
+      try{rmSync(folder,{recursive:true,force:true});free()}catch{void clearFolder(folder).then(free)}
     }
   }
 }

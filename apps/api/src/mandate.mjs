@@ -17,6 +17,8 @@ const file=id=>'office/memory/private/mandate-'+id+'.json'
 const hooks={before(){},after(){}}
 const order=['return','accept','publish','revise','review','retry','draft','build']
 const recoverable=['provider','files','format','unchecked','file-count','summary','readonly','content','duplicate','invalid-output']
+// What the answer of a provider can be the reason for. A stop, a changed board or a full disk says nothing about it.
+const spoils=[...recoverable,'unchanged','unsafe','path','limit']
 const locked=error=>error instanceof LockedError||/^Another writer holds/.test(error?.message??'')
 const coder=task=>['frontend-developer','backend-developer','mobile-developer'].includes(task.owner)
 // A developer's delivery is code even when it arrives as Markdown.
@@ -424,7 +426,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     }
     save(id,data=>{
       data.answers=(data.answers??[]).filter(a=>a.task!==task)
-      data.tries=Object.fromEntries(Object.entries(data.tries??{}).filter(([key])=>!touched.includes(key.split('|')[1])))
+      for(const field of ['tries','spoiled'])data[field]=Object.fromEntries(Object.entries(data[field]??{}).filter(([key])=>!touched.includes(key.split('|')[1])))
       for(const x of touched)if(data.asked)delete data.asked[x]
       data.log.push({at:now(),kind:'answer',task,action,...(text?{detail:text}:{})})
     })
@@ -485,7 +487,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const target=work.tasks.find(t=>t.id===move.task)
     const helper=target&&!coder(target)&&!reserved(target,work.brief)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
     return ['revise','review'].includes(move.action)?
-      {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),google:antigravity?google:'',opus:record.opus===true}}:
+      {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),...(record.spoiled?.[move.key]?{repeat:true}:{}),google:antigravity?google:'',opus:record.opus===true}}:
       {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
         antigravity:antigravity||!!helper,opus:record.opus,...(move.action==='retry'?{recover:move.task}:{}),mandate:{only:move.task,open:plan.usable,helper,google:antigravity?google:'',opus:record.opus===true,workshop:record.workshop===true}}
   }
@@ -601,7 +603,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
           ...(first.approach?{detail:'approach'}:{}),
           ...(judges.length?{by:judges.map(q=>({role:q.owner,provider:q.provider}))}:{})})
       }
-      host.launch(id,lines.flatMap(line=>line.queue),{mandate:true,began:now(),lines:lines.map(line=>line.queue),left:()=>{const {limit,used}=load(id);return limit-used},spend(){
+      host.launch(id,lines.flatMap(line=>line.queue),{mandate:true,began:now(),lines:lines.map(line=>line.queue),steps:Object.fromEntries(lines.map(line=>[line.task,line.move.key])),left:()=>{const {limit,used}=load(id);return limit-used},spend(){
         // Every request checks the approval again. One run can hold several requests.
         save(id,data=>{
           if(!live.has(id)||data.state!=='active'||data.expires<=now()||data.used>=data.limit||scopeOf(id)!==data.scope)throw Error('stopped')
@@ -628,7 +630,12 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         const failed=state.state==='failed'
         for(const issue of failed?[{id:state.current,reason:state.error},...job.lines?.length>1?state.issues:[]]:state.issues)
           note(id,{kind:'failed',...(issue.id?{task:issue.id}:{}),reason:issue.reason})
-        save(id,data=>{data.streak=failed||state.issues.length?(data.streak??0)+1:0})
+        // The second provider does not get a step again that it spoiled.
+        const spoiled=(job.missed??[]).filter(m=>m.provider.startsWith('agy:')&&spoils.includes(m.reason)&&job.steps?.[m.id])
+        save(id,data=>{
+          data.streak=failed||state.issues.length?(data.streak??0)+1:0
+          for(const {id:task,provider} of spoiled)(data.spoiled??={})[job.steps[task]]=provider
+        })
         if(load(id).streak>=3)pause(id,'failures')
       }
     }}finally{for(const other of new Set([...live,id]))later(other)}

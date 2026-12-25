@@ -1,9 +1,10 @@
 import {spawn} from 'node:child_process'
-import {existsSync,mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
+import {clearFolder} from './artifacts.mjs'
 import {atStart} from './page-preview.mjs'
 import {serveFiles} from './serve-files.mjs'
 
@@ -49,9 +50,10 @@ function connect(child){
     })}
 }
 
-// A page that is stuck in its own script never answers.
-const within=(answer,ms)=>new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>reject(Error('frozen')),ms)
+// A page that is stuck in its own script never answers. When the Office or the computer stood still, the first timer is
+// late and the answer still waits to be read. The short second one starts after that, so a healthy page is not blamed.
+export const within=(answer,ms)=>new Promise((resolve,reject)=>{
+  let timer=setTimeout(()=>{timer=setTimeout(()=>reject(Error('frozen')),300)},ms)
   answer.then(value=>{clearTimeout(timer);resolve(value)},error=>{clearTimeout(timer);reject(error)})
 })
 
@@ -146,9 +148,12 @@ export async function openSite({files,browser=findBrowser(),signal,limit=100000}
     ended=true
     clearTimeout(timer)
     signal?.removeEventListener('abort',stop)
+    // Chrome that closes by itself takes its helpers along. A killed one leaves them writing into its folder for a while.
+    void send('Browser.close').catch(()=>{})
+    await Promise.race([gone,delay(1500,undefined,{ref:false})])
     stop()
     await gone
     site.close()
-    for(const place of [profile,folder])if(place)try{rmSync(place,{recursive:true,force:true,maxRetries:8,retryDelay:150})}catch{/* The system clears its temporary folder later. */}
+    for(const place of [profile,folder])if(place)await clearFolder(place)
   }}
 }

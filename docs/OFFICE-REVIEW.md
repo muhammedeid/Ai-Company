@@ -239,7 +239,7 @@ During the guided session the owner asked twice what a waiting task needed. The 
 - A separate code review found six defects. All are fixed and covered by tests or a screen check.
 - Verified later, on 2026-12-23: a live project finished under a mandate with live providers and one passing GitHub Actions build. A live build failure under a mandate has not happened yet, so its return to the developer is tested only with a stand-in.
 
-### From a mandate to finished products: T034 to T073
+### From a mandate to finished products: T034 to T074
 
 The board holds the evidence of each task.
 
@@ -252,7 +252,7 @@ The board holds the evidence of each task.
 | Who does what | The orchestrator chooses the maker by job, difficulty and a real record. Independent tasks run together. A defect that a reviewer names returns the work. Local models can join. Two developers never replace the same file. | T036, T052, T053, T054, T069 |
 | Small work | One page takes a short path: one maker, the Office's own free trial, and one independent tester instead of a review for every step. The plan says which path it takes and why, and the owner can ask for every review. | T067 |
 | The owner's word | A change that the owner asks for ranks above older criteria, can be written at any time, and survives failed builds, pauses and stops. Earlier versions can come back. The decision card says what was tried and what is still open. | T046, T055, T056, T058, T059, T065 |
-| Recovery and speed | The board and the delivery record repair themselves after a stop. Files of a cut session are kept. Rooms open faster. | T047, T050, T051, T060 |
+| Recovery and speed | The board and the delivery record repair themselves after a stop. Files of a cut session are kept. Rooms open faster. A browser that closes no longer stops the Office for five seconds, which had blamed a healthy page of another task. | T047, T050, T051, T060, T074 |
 
 Not verified:
 

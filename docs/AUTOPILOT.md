@@ -241,8 +241,8 @@ A single page used to cost up to 18 requests after the plan, and 10 of them were
 - A changed page loses the approval and needs a new report. If an approval is lost, a review is asked for again.
 - A check that the tester changed or left out, and that the page does not pass, goes to a code reviewer first. Until that
   one agrees, the report approves nothing.
-- The report and each new version of it come from another model than the page. Only when the owner allows one model, or
-  the other one cannot work now, does the maker's own model write it.
+- The report and each new version of it come from another model than the page. The maker's own model writes it only when
+  the owner allows no other, or when the other one cannot work now, has just spoiled this step or has a poor record.
 - A page that was made without the workshop gets the usual reviewers, and so does a delivery with an extra review.
 - The owner's local model does not write this one report.
 - A later request of the owner about guarded work, such as a sign-in, brings the full reviews back.

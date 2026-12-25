@@ -70,9 +70,10 @@ export function judge({author,strong,google='',shut=false,records={}}){
 }
 
 // The one report of small work comes from another model than the page: from Claude when it has one, else from Google.
-export function apartFrom({author,strong,google='',shut=false}){
+// Nobody checks this report again, so a provider whose earlier work or reviews were poor does not write it.
+export function apartFrom({author,strong,google='',shut=false,records={}}){
   const own=judge({author,strong}).provider
-  return own===author?judge({author,strong,google,shut}).provider:own
+  return own!==author||weak(records.google)?own:judge({author,strong,google,shut,records}).provider
 }
 
 const recent=30*86400000
