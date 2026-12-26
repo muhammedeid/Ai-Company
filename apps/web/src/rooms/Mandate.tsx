@@ -34,6 +34,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
   const [repo,rename]=useState(value.repo||hub.name)
   const [writing,write]=useState('')
   const [note,say]=useState('')
+  const [hold,keep]=useState(false)
   const [showing,display]=useState('')
   // A refusal is explained beside the button that was pressed, and the words that the owner wrote stay there.
   const [refusal,refuse]=useState<{at:string;code:string}>()
@@ -58,7 +59,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     access:[t('قرار أمان أو صلاحيات','A security or access decision'),t('مين يدخل وعلى إيه قرارك إنت.','Who can reach what is your decision.')],
     database:[t('قرار قاعدة بيانات','A database decision'),t('تغيير البيانات صعب يرجع. راجع خطوات الرجوع.','Data changes are hard to undo. Check the recovery steps.')],
     operations:[t('قرار تشغيل أو نشر','An operations decision'),t('ده مجالك، فرأيك أهم من رأي الموديل.','This is your field, so your view counts more than a model’s.')],
-    sensitive:[t('مهمة فيها أمان أو دفع أو بيانات','It touches security, payments or data'),t('الأنواع دي مبتتعتمدش من غيرك.','These are never accepted without you.')],
+    sensitive:[t('شغل فيه أمان أو دفع أو بيانات، أو إنت طلبت يستناك','It touches security, payments or data, or you asked for it to wait'),t('الأنواع دي مبتتعتمدش من غيرك.','These are never accepted without you.')],
     code:[t('كود اتراجع ومحدش شغّله','Reviewed code that nobody has run'),t('المراجعين قروه بس. جرّبه بنفسك قبل ما تعتمده.','Reviewers only read it. Try it yourself before you accept.')],
     criteria:[t('مهمة من غير معيار قبول','A task without acceptance criteria'),t('مفيش معيار يتقاس عليه، فالحكم ليك.','There is nothing to measure it against, so you decide.')],
     unlisted:[t('تقرير اختبار من غير قايمة عيوب','A test report without a defect list'),t('المنسق مش عارف فيه عيوب ولا لأ. اقراه قبل ما تعتمده.','The orchestrator cannot tell whether it found defects. Read it before you accept.')],
@@ -159,9 +160,10 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
   const entry=(e:Entry,i:number)=><li key={i}><time dateTime={new Date(e.at).toISOString()}>{new Date(e.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>
     <span>{e.task&&<><bdi>{title(e.task)}</bdi><br/></>}<span dir="auto">{line(e)}</span></span></li>
   const latest=[...log].reverse()
-  const mark=(task:string)=>{write(writing===task?'':task);say('')}
-  const correction=(task:string,folder:string)=>writing===task&&<form onSubmit={e=>{e.preventDefault();void send({action:'revise',task:task,folder:folder,note:note.replace(/\s+/g,' ').trim()}).then(ok=>{if(ok)mark(task)})}}>
+  const mark=(task:string)=>{write(writing===task?'':task);say('');keep(false)}
+  const correction=(task:string,folder:string)=>writing===task&&<form onSubmit={e=>{e.preventDefault();void send({action:'revise',task:task,folder:folder,note:note.replace(/\s+/g,' ').trim(),...(hold?{hold}:{})}).then(ok=>{if(ok)mark(task)})}}>
       <label>{t('عايز إيه يتغيّر؟','What should change?')}<textarea dir="auto" maxLength={500} rows={3} value={note} data-testid={'ask-note-'+task} onChange={e=>say(e.target.value)}/></label>
+      <label className="worker-choice"><input type="checkbox" data-testid={'ask-hold-'+task} checked={hold} onChange={e=>keep(e.target.checked)}/><span>{t('ده شغل حساس، ماترفعوش ولا تعتمده من غيري','This is sensitive. Do not upload or accept it without me')}</span></label>
       <button className="primary" disabled={busy||!note.trim()} data-testid={'ask-send-'+task}>{t('ابعت التعديل','Send the change')}</button>
     </form>
   const reasons:Record<string,string>={

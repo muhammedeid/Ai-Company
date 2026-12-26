@@ -47,3 +47,5 @@ date | who | lesson | saved in
 2026-12-26 | Owner | I did not understand the idea of the trial project. Take ideas from my own work, and say in plain words what a product is for before it is built. | office/skills/define-scope/SKILL.md and docs/ROADMAP.md
 
 2026-12-26 | Trial rehearsal | The request ضيف صفحة دخول was uploaded and accepted without the owner, because the list knew only تسجيل دخول and every test used that wording or English. Test a guard with the way the owner really writes. | apps/api/src/mandate.mjs, tests/mandate.test.mjs and docs/AUTOPILOT.md
+
+2026-12-26 | Codex review | One vowel mark, صفحة دُخول, still hid a login from the rule. Read text in one plain form before any word rule, and give the owner a switch of their own instead of a longer word list. | apps/api/src/routing.mjs, apps/api/src/mandate.mjs and docs/AUTOPILOT.md

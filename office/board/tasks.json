@@ -1173,6 +1173,15 @@
       "after": [],
       "status": "done",
       "result": "Every Arabic word for a login holds the work, found by the trial rehearsal on a stand-in GitHub. 649/649 tests, two review rounds corrected, and the five trial steps passed in rehearsal. No real upload and no hosted run yet."
+    },
+    {
+      "id": "T088",
+      "project": "company",
+      "owner": "security-engineer",
+      "title": "Recognise access requests with Arabic marks, PIN, OTP and logout, and let the owner hold any change",
+      "after": [],
+      "status": "done",
+      "result": "Codex's seven missed access requests now wait, also with Arabic marks, PIN, OTP and logout. The owner can hold any change, and it reaches code built from a held document or report. 655/655 tests, two review rounds corrected, rules proven by removal. No hosted run or real upload yet."
     }
   ]
 }

@@ -31,10 +31,13 @@ const documents=(task,item)=>!coder(task)&&
 const agreed=title=>/\b(contract|openapi)\b|(?:^|\s)عقد(?=\s|$)/i.test(title)&&
   !/\b(choose|choice|select\w*|pick|compare|comparison|evaluate|stack|framework|technology|vendor)\b|اختيار|اختار|اختر|مقارنة|تقني|إطار/i.test(title)
 
+// What somebody proves who they are with. The number of a table or an order is none of it.
+const proof=String.raw`(?:حساب|كود|رقم(?! (?:ال)?(?:طاول|ترابيز|طلب|صفح|[أا]وض|غرف))|رمز|[إا]يميل|موبايل|بصم[ةه]|باس)\p{L}*`
 // Work that signs people in, limits what they may do, or holds personal or money records.
 // The list never looks at the words around one, because the plan screen tests short phrases with it.
 // In Arabic every "entry" counts, because people ask for a login in too many ways to list. The entry of goods is taken out below.
-export const guarded=/\b(auth\w*|log[- ]?ins?|log(?:s|ged|ging)[- ]in|sign[- ]?(?:in|up|on)s?|sign(?:s|ed|ing)[- ](?:in|up)|(?:log(?:s|ged|ging)?|sign(?:s|ed|ing)?)(?:[- ]into| (?:(?:the|an?|each|every|new) )?(?:users?|members?|customers?|visitors?|guests?|staff|students?|employees?|patients?|them|him|her|you|people) (?:in|up)| back in)|register|registration|sessions?|access control|roles?|admin(?:s|istrators?)?|user accounts?|new accounts?|(?:creat(?:e|es|ed|ing)|mak(?:e|es|ing)) (?:(?:an?|the|your|their|his|her|my|our) )?(?:(?:own|free|new|customer|member|guest|staff) )?accounts?|set(?:s|ting)? up (?:an?|the|your|their) accounts?|open(?:s|ing)? (?:an?|your|their) accounts?|accounts? (?:is|are) created|account creation|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])[وف]?[بلك]?(?:ال|لل)?(?:دخول|[هحب]{0,2}[يتنأا]?(?:دخل|خش)(?:وا|ي)? (?:(?:(?:ال)?(?:موظف|مستخدم|عميل|عضو|زبون|طالب|مدير|ممرض|عامل|دكتور)\p{L}*|ال[أا]ول|لوحده|بس) )?(?:(?:(?:غير|[إا]لا) ب|ب|من غير |بدون )(?:ال)?(?:حساب|كود|رقم(?! (?:ال)?(?:طاول|ترابيز|طلب|صفح|[أا]وض|غرف))|رمز|[إا]يميل|موبايل|بصم[ةه]|باس)\p{L}*|(?:على |في )?حساب(?:ه|ها|هم|ك|ي))|(?<!تجرب[ةه] (?:ال)?)يوزر(?:ات|نيم)?(?! (?:فر[يى]?ند|[إا]كس))|لوج[- ]?[إا]?ن|لوج ?ين|(?:رقم|كود|رمز) (?:ال)?سر[يى]|ب[يى]?رم[يى]?ش[يى]?ن(?:ز|ات)?|(?:صفح|شاش)[ةه] التسجيل|تسجيل (?:ال)?(?:(?:مستخدم|عضو|[أا]عضاء|عميل)\p{L}*|عملاء?)|[أا]دمن(?:ز|ين|ات)?|كلم(?:ة|ه|ات) (?:ال)?(?:سر|مرور)|باس ?وو?رد|(?:[إا]نشاء|[هح]?[يتنأا]نش[ئي]) (?:ال)?حساب(?:ات|ا)?|[هح]?[يتنأا]?(?:عمل|فتح)(?:وا)? حساب(?:ات|ا)? (?:قبل ما|بال[إا]يميل|بالموبايل|برقم|(?:ل|لل|ال|لكل |كل )?(?:موظف|مستخدم|عميل|عملا|عضو|[أا]عضاء|زبون|زباين|طالب|طلب[ةه]|مدير|ممرض|دكتور|شخص)\p{L}*)|حساب(?:ات)? (?:جديد(?:ة|ه)?|(?:ال)?مستخدم(?:ين)?)|صلاحي(?:ة|ه|ات)|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?:ها?|هم|كم?|ي|نا)?(?!\p{L})/iu
+// A PIN counts where somebody enters it or opens something with it, because a map has pins too.
+export const guarded=new RegExp(/\b(auth\w*|log[- ]?ins?|log(?:s|ged|ging)[- ]in|sign[- ]?(?:in|up|on)s?|sign(?:s|ed|ing)[- ](?:in|up)|(?:log(?:s|ged|ging)?|sign(?:s|ed|ing)?)(?:[- ]into| (?:(?:the|an?|each|every|new) )?(?:users?|members?|customers?|visitors?|guests?|staff|students?|employees?|patients?|them|him|her|you|people) (?:in|up)| back in)|log[- ]?outs?|sign[- ]?outs?|two[- ](?:step|factor) (?:verification|authentication|log[- ]?in|sign[- ]?in|codes?|checks?)|2fa|mfa|otps?|one[- ]time (?:code|password|pin)s?|passkeys?|pin (?:codes?|numbers?|login|entry)|digit pins?|(?:enters?|types?|forg[eo]t|resets?|changes?) (?:an?|the|his|her|their|your|my) pins?(?! (?:on|colou?r|icon|position)\b)|register|registration|sessions?|access control|roles?|admin(?:s|istrators?)?|user accounts?|new accounts?|(?:creat(?:e|es|ed|ing)|mak(?:e|es|ing)) (?:(?:an?|the|your|their|his|her|my|our) )?(?:(?:own|free|new|customer|member|guest|staff) )?accounts?|set(?:s|ting)? up (?:an?|the|your|their) accounts?|open(?:s|ing)? (?:an?|your|their) accounts?|accounts? (?:is|are) created|account creation|personal (data|information|details)|national id|passport|salar(y|ies)|payroll|wages?|medical|patients?|health records?|bank (?:accounts?|details)|credit cards?|billing|checkout)\b|(?:^|[^\p{L}])[وف]?[بلك]?(?:ال|لل)?(?:دخول|[هحب]{0,2}[يتنأا]?(?:دخل|خش)(?:وا|ي)? (?:(?:(?:ال)?(?:موظف|مستخدم|عميل|عضو|زبون|طالب|مدير|ممرض|عامل|دكتور)\p{L}*|ال[أا]ول|لوحده|بس) )?(?:(?:(?:غير|[إا]لا) ب|ب|من غير |بدون )(?:ال)?CRED|(?:على |في )?حساب(?:ه|ها|هم|ك|ي))|(?<!تجرب[ةه] (?:ال)?)يوزر(?:ات|نيم)?(?! (?:فر[يى]?ند|[إا]كس))|لوج[- ]?[إا]?ن|لوج ?ين|(?:رقم|كود|رمز) (?:ال)?سر[يى]|(?:تحقق|تأكيد|توثيق|[أا]مان) (?:ال)?(?:(?:ب|من |على )خطوتين|ثنا[ئي]ي?)|تسجيل (?:ال)?خروج|سجل(?:وا|ي)? (?:ال)?خروج|خروج (?:من |على |ل|في )?(?:كل )?(?:ال)?[أا]جهز[ةه]|(?:[اإ]?قفل|[إا]نهاء|[إا]لغاء) (?:كل )?(?:ال)?جلسات (?:ال)?(?:مفتوح[ةه]|[أا]جهز[ةه]|مستخدمين|موظفين)|تسجيل (?:ال)?حساب(?:ات)?|(?:تسجيل|[هحب]{0,2}[يتنأا]?سجل(?:وا|ي)?) (?:(?:ال)?(?:موظف|مستخدم|عميل|عضو|زبون|طالب|مدير|ممرض|عامل|دكتور)\p{L}* )?(?:ب|من غير |بدون )(?:ال)?CRED|(?<=بال)بصم[ةه]|otp|لوج[- ]?[أا]وت|(?:[هحب]{0,2}[يتنأا]?(?:دخل|خش|فتح|قفل|سجل)(?:وا|ي)?|تسجيل) (?:\p{L}+ ){0,3}?بال ?pin(?! (?:على|في))|(?:[هحب]{0,2}[يتنأا]?(?:دخل|كتب|غير)|[إا]دخال|كتاب[ةه]|تغيير|نسي|كود|رمز|رقم) (?:ال ?)?pin(?! (?:على|في))|ب[يى]?رم[يى]?ش[يى]?ن(?:ز|ات)?|(?:صفح|شاش)[ةه] التسجيل|تسجيل (?:ال)?(?:(?:مستخدم|عضو|[أا]عضاء|عميل)\p{L}*|عملاء?)|[أا]دمن(?:ز|ين|ات)?|كلم(?:ة|ه|ات) (?:ال)?(?:سر|مرور)|باس ?وو?رد|(?:[إا]نشاء|[هح]?[يتنأا]نش[ئي]) (?:ال)?حساب(?:ات|ا)?|[هح]?[يتنأا]?(?:عمل|فتح)(?:وا)? حساب(?:ات|ا)? (?:قبل ما|بال[إا]يميل|بالموبايل|برقم|(?:ل|لل|ال|لكل |كل )?(?:موظف|مستخدم|عميل|عملا|عضو|[أا]عضاء|زبون|زباين|طالب|طلب[ةه]|مدير|ممرض|دكتور|شخص)\p{L}*)|حساب(?:ات)? (?:جديد(?:ة|ه)?|(?:ال)?مستخدم(?:ين)?)|صلاحي(?:ة|ه|ات)|بيانات (?:ال)?شخصي(?:ة|ه)|مرتبات|رواتب|راتب|رقم القومي|جوازات?|مرضى|سجلات (?:ال)?طبي(?:ة|ه)|بنكي(?:ة|ه)?|بطاق(?:ة|ات) (?:ال)?ائتمان|فواتير|فاتورة)(?:ها?|هم|كم?|ي|نا)?(?!\p{L})/.source.replaceAll('CRED',proof),'iu')
 
 // The same letters in an ordinary sentence. "Logged in the list" writes something down, and "logged in" signs somebody in.
 // `spot` is a place, a colour or a language after "in". The first line takes out points in time and accounts. `store` is a place where things are written.
@@ -60,6 +63,9 @@ const ordinary=new RegExp([
   String.raw`\b(?:contracts?|forms?|documents?|receipts?|papers?) (?:is|are|was|were|must be) signed in\b|\bsigns in(?= the box\b)`,
   // Goods and cars come in too, a season begins, and visitors pay for a ticket. "An Arabic login page" is no car.
   String.raw`(?<!\p{L}|تسجيل (?:ال)?)[وف]?[بل]?(?:ال|لل)?دخول(?= (?:و(?:ال)?خروج )?(?:ال)?(?:بضاع[ةه]|بضا[يئ]ع|منتج(?:ات)?|صنف|[أا]صناف|شحن(?:[ةه]|ات)|كرتون[ةه]?|كراتين|عربيات|سيار[ةه]|سيارات|مخزون|مواد|خام(?:ات)?|رمضان|عيد|صيف|شتا|شتاء)(?!\p{L}))`,
+  String.raw`(?<!\p{L})[وف]?[بل]?(?:تسجيل |(?:[هحب]{0,2}[يتنأا])?سجل(?:وا|ي)? )(?:ال)?خروج(?= (?:و(?:ال)?خروج )?(?:ال)?(?:طلبات|طلبي[ةه]|طلبيات|[أا]وردر(?:ات)?|بضاع[ةه]|بضا[يئ]ع|منتج(?:ات)?|صنف|[أا]صناف|شحن(?:[ةه]|ات)|كرتون[ةه]?|كراتين|عربيات|سيار[ةه]|سيارات|مخزون|مواد|خام(?:ات)?|رمضان|عيد|صيف|شتا|شتاء)(?!\p{L}))`,
+  // The bill of a table is written down as well.
+  String.raw`(?<!\p{L})تسجيل (?:ال)?حساب(?:ات)?(?= (?:ال)?(?:طاول|ترابيز|مصاريف|مصروف|[إا]يراد|مبيعات|شهر|يوم|[أا]سبوع))`,
   String.raw`(?<!\p{L})(?:عروض|عرض|خصومات|مع|قبل|موسم) دخول(?= (?:ال)?(?:مدارس|جامعات)(?!\p{L}))`,
   String.raw`(?<!\p{L})(?:ال)?(?:سعر|[أا]سعار|تذكر[ةه]|تذاكر|رسوم) (?:ال)?دخول(?!\p{L})|(?<!\p{L}|تسجيل (?:ال)?)(?:ال)?دخول (?:مجاني?|مجان[اًي]+|ببلاش)(?!\p{L})`,
   // A minus sign and a change log are things. The article shows it, and every other "sign in" or "log in" counts, also before a place.
@@ -104,7 +110,14 @@ export function reserved(task,brief){
 }
 
 // A later request of the owner can turn ordinary work into sensitive work. Uploading, accepting and choosing a model all ask here.
-export const held=(task,brief,item)=>reserved(task,brief)||(item?.guarded?'sensitive':'')
+// Code also waits when it follows a document that became sensitive, because the request reaches the code through it.
+export function held(task,brief,item,tasks,items){
+  const own=reserved(task,brief)
+  if(own||item?.guarded)return own||'sensitive'
+  if(!coder(task)||!items.some(e=>e.guarded))return ''
+  const before=ancestors(task,tasks)
+  return items.some(e=>e.guarded&&before.has(e.id)&&!coder(tasks.find(t=>t.id===e.id)))?'sensitive':''
+}
 
 // Small work: one page made by one developer, then one tester. Nothing in it belongs to the owner's own decisions.
 // Checked again whenever it matters, so another task or a guarded word brings the full reviews back.
@@ -159,7 +172,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
   const checkable=item=>project&&item.files.every(name=>supported.test(name))
   // An upload approval covers one revision with exactly the checks that go with it.
   const testsOf=t=>wanted(t,tasks,byId,known)
-  const allowed=(t,item)=>refused[item.folder]||mode==='auto'&&!held(t,brief,item)||approved[item.folder]===terms(testsOf(t))
+  const allowed=(t,item)=>refused[item.folder]||mode==='auto'&&!held(t,brief,item,tasks,items)||approved[item.folder]===terms(testsOf(t))
   const send=(t,{folder},ask,move)=>{
     if(!t.after.every(id=>done.has(id)))return
     const tests=testsOf(t)
@@ -276,7 +289,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     const sources=tested(t,tasks)
     // Without an approved direction nobody has shown the owner how it looks. A passing build cannot answer that.
     const unseen=item.workshop&&coder(t)&&item.files.some(name=>/\.html?$/i.test(name))&&![...ancestors(t,tasks)].some(id=>taste(tasks.find(x=>x.id===id)))
-    const kind=(workshop&&item.workshop&&taste(t)?'design':'')||held(t,brief,item)||(!t.acceptance?.trim()?'criteria':!item.votes.length&&!(short&&sources.length)?'evidence':
+    const kind=(workshop&&item.workshop&&taste(t)?'design':'')||held(t,brief,item,tasks,items)||(!t.acceptance?.trim()?'criteria':!item.votes.length&&!(short&&sources.length)?'evidence':
       sources.length&&!item.defects?'unlisted':documents(t,item)||item.ci==='passed'&&!item.ciLoose?unseen?'look':
         // Reviewers approved the last allowed version and still named a fault. It is shown, never dropped.
         item.votes.some(v=>v.defects)?'remarks':'':'code')
@@ -472,9 +485,19 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     host.persist(id,record)
   }
 
-  function apply(id,{action,task,folder,note:text,checks='',version='',set=''}){
+  // No list of words is complete, so the owner can hold work themselves. This comes before the change, so a change that
+  // cannot be made, or another answer in its place, never loses it.
+  function guard(id,task){
+    const record=host.record(id),entry=record.items.find(e=>e.id===task)
+    if(!entry||entry.guarded)return
+    entry.guarded=true
+    host.persist(id,record)
+  }
+
+  function apply(id,{action,task,folder,note:text,checks='',version='',set='',hold=false}){
     const t=board().tasks.find(t=>t.id===task&&t.project===id)
     check(t,409)
+    if(hold)guard(id,task)
     const touched=[task]
     let over=false
     if(action==='accept')host.accept(id,task,folder,'Owner')
@@ -569,6 +592,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         for(const {task:source,finding} of fixes){
           const own=record.items.find(e=>e.id===source)
           if(board().tasks.find(x=>x.id===source).status==='done')reopen(id,source,own.folder)
+          if(report.guarded)guard(id,source)
           object(id,source,own.folder,{role:'tester',provider:report.provider,finding},true)
           touched.push(source)
         }
@@ -606,9 +630,9 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     try{
       const allowed=()=>{
         // The owner may stop, switch uploads off or change the repository while an upload runs.
-        const current=load(id),{tasks,brief}=project(id)
+        const current=load(id),{tasks,brief}=project(id),items=host.items(id)
         check(running(current,id)&&scopeOf(id)===current.scope&&current.repo===repo&&current.github!=='off'&&
-          (current.approved?.[folder]===terms(tests)||current.github==='auto'&&!held(tasks.find(t=>t.id===task),brief,host.items(id).find(e=>e.id===task))),409)
+          (current.approved?.[folder]===terms(tests)||current.github==='auto'&&!held(tasks.find(t=>t.id===task),brief,items.find(e=>e.id===task),tasks,items)),409)
       }
       result=await host.publish(id,task,folder,repo,allowed,
         ()=>save(id,data=>{data.scope=scopeOf(id)}),tests)
@@ -639,8 +663,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const google=record.antigravity?agyProvider():''
     const antigravity=!!google&&!host.isPaused(google)
     // The owner's own model writes ordinary documents and tests. Other providers still review them.
-    const target=work.tasks.find(t=>t.id===move.task)
-    const helper=target&&!coder(target)&&!held(target,work.brief,host.items(work.id).find(e=>e.id===target.id))&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
+    const target=work.tasks.find(t=>t.id===move.task),items=host.items(work.id)
+    const helper=target&&!coder(target)&&!held(target,work.brief,items.find(e=>e.id===target.id),work.tasks,items)&&record.local&&localProviders().includes(record.local)&&!host.isPaused(record.local)?record.local:''
     return ['revise','review'].includes(move.action)?
       {model:'review',rework:move.action==='revise',claudeLimit:cap,focus:move.task,mandate:{workshop:record.workshop===true,open:plan.usable,...(move.disputed?{disputed:move.task}:{}),...(record.spoiled?.[move.key]?{repeat:true}:{}),google:antigravity?google:'',opus:record.opus===true}}:
       {model:'smart',limit:1,callLimit:cap,claudeLimit:cap,reuse:move.action==='draft',drafts:false,shared:false,
@@ -709,6 +733,8 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         count(move.key)
         const from=report.items.find(e=>e.id===move.task)
         for(const {task,count:found,finding} of move.fixes){
+          // A held report also holds the code that changes because of it.
+          if(from.guarded)guard(id,task)
           object(id,task,report.items.find(e=>e.id===task).folder,{role:'tester',provider:from.provider,finding})
           note(id,{kind:'return',task,from:[move.task],detail:String(found)})
         }
@@ -731,8 +757,9 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       if(move.action==='accept'){
         const item=report.items.find(e=>e.id===move.task)
         count(move.key)
+        const {tasks,brief}=project(id)
         host.accept(id,move.task,item.folder,'Orchestrator',t=>
-          check(!held(t,project(id).brief,item)&&!(record.workshop&&item.workshop&&taste(t)),409))
+          check(!held(t,brief,item,tasks,report.items)&&!(record.workshop&&item.workshop&&taste(t)),409))
         note(id,{kind:'accept',task:move.task,by:item.votes.map(v=>({role:v.role,provider:v.provider})),...(item.ci?{detail:'build'}:{})})
         later(id)
         return
@@ -820,7 +847,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
       accept:['task','folder'],restore:['task','folder','version'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],investigate:['task','folder'],drop:['task','folder'],known:['task','folder'],mend:['task','folder','set'],leave:['task','folder','set'],revise:['task','folder','note'],retry:['task']}[action]
-    const extra=(action==='start'?['local','github','repo','workshop']:[]).filter(k=>Object.hasOwn(body,k))
+    const extra=(action==='start'?['local','github','repo','workshop']:action==='revise'?['hold']:[]).filter(k=>Object.hasOwn(body,k))
     check(keys&&Object.keys(body).sort().join()===['action',...keys,...extra].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
     const record=load(id)
@@ -834,6 +861,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
       check(body.scope===scopeOf(id),412)
       check(!running(record,id)&&!host.busy(id),409)
       check(project(id).tasks.some(t=>t.status!=='done'),409)
+      for(const kept of record?.answers??[])if(kept.hold)guard(id,kept.task)
       save(id,data=>{
         // Requests and time of the whole project. An older record does not know its time, so none is claimed.
         const log=data.log??[],spent=(data.spent??0)+(data.used??0),worked=data.version?data.worked:0
@@ -885,16 +913,17 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(typeof body.task==='string'&&/^T\d+$/.test(body.task))
     if(action!=='retry')check(typeof body.folder==='string'&&body.folder.length<300)
     if(action==='revise')check(typeof body.note==='string'&&body.note.trim()&&body.note.length<=500&&safe(body.note))
+    check(body.hold===undefined||typeof body.hold==='boolean')
     if(action==='restore')check(typeof body.version==='string'&&body.version.length<300&&body.version!==body.folder)
     if(action==='publish')check(typeof body.checks==='string'&&/^([a-f0-9]{32})?$/.test(body.checks))
     if(['mend','leave'].includes(action))check(typeof body.set==='string'&&body.set.length<40)
     const finished=record.state==='finished'
     check(!finished||action==='revise'&&record.expires>now(),409)
     // A change that still waits for the same task is kept, together with the new one.
-    const waiting=action==='revise'&&record.answers?.find(a=>a.task===body.task&&a.action==='revise')
+    const kept=record.answers?.find(a=>a.task===body.task),waiting=action==='revise'&&kept?.action==='revise'&&kept
     const text=[waiting?.note,body.note?.trim()].filter(Boolean).join('\n')
     check(text.length<=bounds.wish)
-    const answer={action,task:body.task,folder:body.folder??'',note:text,...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{}),...(body.set?{set:body.set}:{})}
+    const answer={action,task:body.task,folder:body.folder??'',note:text,...(action==='publish'?{checks:body.checks}:{}),...(action==='restore'?{version:body.version}:{}),...(body.set?{set:body.set}:{}),...(body.hold||kept?.hold?{hold:true}:{})}
     if(host.using(id))save(id,data=>{data.answers=[...(data.answers??[]).filter(a=>a.task!==answer.task),answer]})
     else{
       apply(id,answer)

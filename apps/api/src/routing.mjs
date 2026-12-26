@@ -8,9 +8,11 @@ const services=/(?<![\w@./\\-])[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:api|service|svc|
 const found=(rule,text)=>[...new Set((text.normalize('NFKC').match(rule)??[]).map(word=>word.toLowerCase()))]
 export const topicsIn=text=>found(operations,text)
 export const servicesIn=text=>found(services,text).filter(name=>name.length<=40)
+// How the rules read a text: without Arabic vowel marks, stretched letters and invisible direction marks. People never see this copy.
+export const readable=text=>String(text).normalize('NFKC').replace(/[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu,'').replace(/[^\S\n]+/gu,' ')
 // The text without the words that the owner called a topic of the product. Every other word still counts.
 export function without(text,topics){
-  const full=String(text).normalize('NFKC'),drop=word=>topics.includes(word.toLowerCase())?' ':word
+  const full=readable(text),drop=word=>topics.includes(word.toLowerCase())?' ':word
   return topics?.length?full.replace(services,drop).replace(operations,drop):full
 }
 

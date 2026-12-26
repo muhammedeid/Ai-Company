@@ -259,7 +259,10 @@ can change both while it is valid. Nothing is uploaded before that.
   that exact revision, even in automatic mode. This is recognised by words in the task, such as
   login, roles, salaries or payments, so a vague title can be missed. Review the task list first.
   In Arabic the word دخول is enough by itself. It does not count for goods or cars that arrive, a season that begins, or a ticket.
-  The same words in a later request of the owner count too. The work then stays held through every later version.
+  Arabic is read without vowel marks and stretched letters. PIN and OTP count where they let somebody in, and logging out counts too.
+  The same words in a later request of the owner count too. No list is complete, so a change request has a box
+  "ده شغل حساس": the Office then neither uploads nor accepts that work without the owner, whatever the words are. Code that is built on a
+  document with this mark waits as well, and so does code that a report with this mark sends back. The work then stays held through every later version.
   Words about running systems count too, unless the owner said with the plan that the product
   [only shows them](PLANNING.md#words-that-only-name-a-topic).
 - Builds in a private repository use the account's GitHub Actions minutes.

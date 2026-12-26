@@ -438,6 +438,8 @@ test('every form of a protected word holds the work, in Arabic and in English',(
     'After logging in the user sees the list','Users who logged in this week','Users who logged in the last 7 days','The user is logged in his account',
     'Guide to signing in the app','The app logs in the user automatically','The server signs in the customer with a code','When a customer signs in the menu shows the points','A user who is logged in the site sees the prices','Sign the user in with a code','Sign back in with your phone','Keep me logged in this browser','Stay logged in the app','The nurse logged in the app sees her shifts',
     'ضيف صفحة دخول للمطبخ','صفحة الدخول','صفحه دخول','شاشة دخول للموظفين','فورم دخول','زرار الدخول','عايز دخول للموظفين','دخول المستخدمين','الدخول بكود','دخول بالإيميل','صفحة دخول عربي وإنجليزي','صفحة دخول عربية وإنجليزية','صفحة دخول منتجين','يدخل على حسابه','كل عامل يدخل حسابه','يوزر لكل موظف','اعمل يوزرات للموظفين','يخش بحسابه','محدش يخش من غير كود','لازم يدخل الأول بحسابه','يدخل الموظف بالكود','صفحة تسجيل العملاء','تسجيل الدخول مجاني','بوابة دخول المدارس','العميل يدخل برقمه طلباته تظهر','يدخل بحسابه','بيدخل بالموبايل','محدش يدخل غير بحساب','ضيف لوجن','صفحة اللوجين','لوج-ان','الرقم السري','البرمشن بتاع كل واحد','صفحة التسجيل','تسجيل مستخدم جديد','شاشة دخول البضاعة ودخول الموظفين',
+    'ضيف صفحة دُخول للمطبخ','صفحة الدُّخُولِ','صـفـحـة دخـــول','ال\u200fد\u200cخول','صـلاحيات الفريق','فعل التحقق بخطوتين','التحقق الثنائي','اعمل تسجيل خروج لكل الأجهزة','تسجيل الخروج','خروج من كل الأجهزة','اقفل الجلسات المفتوحة','ضيف صفحة تسجيل حساب','ضيف تسجيل بالبصمة','الموظف يسجل بالإيميل','ضيف تسجيل برقم الموبايل','خلي الموظف يخش بالـ PIN','يفتح الدرج بالـ pin','الموظف يكتب الـ PIN','نسي الـ PIN','ضيف تسجيل بالـ OTP','كود OTP على الموبايل',
+    'Log out of all devices','The sign-out button','Add two-step verification','Send an OTP','Enter your PIN','A 4-digit PIN for each waiter','Unlock the till with a PIN code',
     'تسجيل الدخول بالموبايل','المستخدم بيسجل دخوله بكود','سجّل الدخول','سجل دخولك بالموبايل','سجلوا الدخول','يسجل الموظف دخوله','لو سجلت دخول','لوج ان بالموبايل','بعد ما يسجل دخول المستخدم يشوف طلباته','يسجل دخول الموقع برقمه','اللي مسجلين دخول بس يشوفوا القايمة',
     'Guide for admins','Only administrators can delete a note','دليل الأدمن','الأدمن بس يقدر يمسح ملاحظة',
     'دليل تغيير كلمة السر','تغيير كلمة المرور','يدخل برقمه وبكلمة السر','نسي كلمة سره','تغيير الباسورد','باس وورد جديد','Guide to changing the password',
@@ -447,7 +449,7 @@ test('every form of a protected word holds the work, in Arabic and in English',(
   for(const title of [
     'Every change is logged in the list','Errors are logged in the console','Each visit is logged in its row','All visits are logged in one table','Changes are logged into a file','The hours are logged in the time sheet','Every change is logged in history','Temperatures are logged in real time','Reading logs in order of date','Visits are logged in Google Sheets','Show logs in the sidebar','Vital signs in the chart','What the user logged in the list stays there','Road signs in the picture have alt text','The logs in the page','The contract is signed in Cairo','The form is signed in the office','The contract is signed on Monday',
     'حساب الإجمالي','يعمل حساب الشاشات الصغيرة','يعمل حساب مصاريف الشحن','فتح حساب الطاولة','يسجل دخول أصناف جديدة','كلمة البحث','السر في الوصفة','كل تغيير بيتسجل في القايمة','أمين المخزن يسجل دخول البضاعة','إنشاء قايمة جديدة',
-    'شاشة دخول البضاعة','صفحة دخول وخروج المنتجات','حركة دخول العربيات','دخول وخروج السيارات','دخول المواد الخام','استلام ودخول البضاعة','إذن لدخول البضاعة','عروض دخول المدارس','مع دخول رمضان','الدخول مجاني','الموقع يبقى يوزر فريندلي','تحسين تجربة اليوزر','تسجيل العملات','الزبون يدخل برقم الطاولة','يدخل حساب المصاريف','سعر تذكرة الدخول','رسوم الدخول','مدخل البيانات','الدخل الشهري','دخل الفرع بالجنيه','يدخل رقم الطاولة','الصفحة بتدخل في الموضوع','تسجيل المبيعات','صفحة تسجيل المصاريف','المدخلات والمخرجات','مدخل العمارة','برنامج اليوم'
+    'شاشة دخول البضاعة','صفحة دخول وخروج المنتجات','حركة دخول العربيات','دخول وخروج السيارات','دخول المواد الخام','استلام ودخول البضاعة','إذن لدخول البضاعة','عروض دخول المدارس','مع دخول رمضان','الدخول مجاني','الموقع يبقى يوزر فريندلي','تحسين تجربة اليوزر','تسجيل العملات','دُخول البضاعة','سعر تذكرة الدُخول','تسجيل المبيعَات','تسجيل خروج البضاعة','أمين المخزن يسجل خروج المنتجات','تسجيل حساب الطاولة','تسجيل حساب المصاريف','تسجيل المبيعات بالكود','تسجيل برقم الطلب','حط pin على الخريطة','افتح الـ pin على الخريطة','Put a pin on the map','Change the pin colour','Show the pins of each branch','الطلب في خطوتين','حجز الجلسات','صور الجلسات المفتوحة للمطعم','إلغاء جلسة الحجز','تسجيل خروج الطلبات من المطبخ','A two-step order form','المتحف مفتوح لحد الخروج','الزبون يدخل برقم الطاولة','يدخل حساب المصاريف','سعر تذكرة الدخول','رسوم الدخول','مدخل البيانات','الدخل الشهري','دخل الفرع بالجنيه','يدخل رقم الطاولة','الصفحة بتدخل في الموضوع','تسجيل المبيعات','صفحة تسجيل المصاريف','المدخلات والمخرجات','مدخل العمارة','برنامج اليوم'
   ])assert.equal(answers(title),goes,title)
   // A report may still name the screen of the admins.
   for(const title of ['Test the admins page','اختبار شاشة الأدمن'])assert.equal(answers(title),'sensitive sensitive free',title)
@@ -978,6 +980,107 @@ test('work that a later request of the owner makes sensitive is not uploaded or 
   state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T001').ci==='passed')
   assert.equal((await act({action:'accept',task:'T001',folder:item().folder})).statusCode,200)
   await until(s=>s.mandate.state==='finished')
+})
+
+test('Arabic marks do not hide a login from the upload rule, also after a restart',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,rest,until,act,behavior,connect,task,root,reopen}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',[],'Lunch notes']],tools)
+  let part=0,version=1
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page-'+(++part)+'.html',content:'<p>Lunch</p>'}]})
+  behavior.fix=()=>({summary:'Page',files:[{path:'web/page-1.html',content:'<p>Lunch '+(++version)+'</p>'}]})
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.state==='finished')
+  const item=()=>state.items.find(e=>e.id==='T001'),sent=uploads.length
+  const saved=()=>JSON.parse(readFileSync(join(root,'office/memory/private/worker-lunch.json'),'utf8')).items.find(e=>e.id==='T001')
+  // The terms are exact: only a change can be held, and only by yes or no.
+  assert.equal((await act({action:'revise',task:'T001',folder:item().folder,note:'Larger',hold:'yes'})).statusCode,400)
+  assert.equal((await act({action:'accept',task:'T001',folder:item().folder,hold:true})).statusCode,400)
+  const note='ضيف صفحة دُخول للمطبخ'
+  await act({action:'revise',task:'T001',folder:item().folder,note})
+  state=await rest()
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length,task('T001').status,saved().guarded],[[['T001','publish']],sent,'waiting',true])
+  // The owner reads their own words, with the marks.
+  assert.equal(saved().asked.at(-1).text,note)
+  await reopen()
+  await act({action:'resume',scope:(await rest()).mandate.offer.scope})
+  state=await rest()
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length],[[['T001','publish']],sent])
+})
+
+test('a change that the owner holds is not uploaded or accepted without them, whatever its words are',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,rest,until,act,behavior,connect,task}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  let version=1
+  behavior.draft=()=>page(1)
+  behavior.fix=()=>page(++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.state==='finished')
+  const r=await act({action:'revise',task:'T001',folder:state.items[0].folder,note:'Show the newest dish first',hold:true})
+  assert.equal(r.statusCode,200)
+  state=await rest()
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length,task('T001').status],[[['T001','publish']],1,'waiting'])
+  await act({action:'publish',task:'T001',folder:state.items[0].folder,checks:''})
+  state=await until(s=>s.mandate.phase==='owner'&&s.items[0].ci==='passed')
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length],[[['T001','sensitive']],2])
+})
+
+test('a hold is kept when its change waits, is replaced or cannot be made',async t=>{
+  const {start,until,act,behavior,root,task}=await fixture(t,[['frontend-developer',[],'Lunch page'],['business-analyst',[]]])
+  let release
+  behavior.draft=role=>role==='business-analyst'?new Promise(resolve=>{release=()=>resolve('# SRS')}):page(1)
+  await start()
+  await until(()=>release)
+  let state=await until(s=>s.items.some(e=>e.id==='T001')&&task('T001').status!=='doing')
+  const folder=state.items.find(e=>e.id==='T001').folder
+  assert.equal((await act({action:'revise',task:'T001',folder,note:'Show the newest dish first',hold:true})).statusCode,200)
+  // A later answer takes the place of the change, and it cannot be carried out.
+  assert.equal((await act({action:'restore',task:'T001',folder,version:'none'})).statusCode,200)
+  release()
+  state=await until(s=>s.mandate.log.some(e=>e.kind==='dropped'))
+  assert.equal(JSON.parse(readFileSync(join(root,'office/memory/private/worker-lunch.json'),'utf8')).items.find(e=>e.id==='T001').guarded,true)
+})
+
+test('code that follows a document which became sensitive waits for the owner too',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,rest,until,act,behavior,connect}=await fixture(t,[['business-analyst',[]],['frontend-developer',['T001'],'Lunch page']],tools)
+  let version=1
+  behavior.draft=role=>role==='business-analyst'?'# SRS\n\nVersion 1':page(1)
+  behavior.fix=(input,role)=>role==='business-analyst'?{summary:'Revised',files:[{path:'SRS.md',content:'# SRS\n\nVersion '+(++version)}]}:page(++version)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>['finished','paused'].includes(s.mandate.state)||s.mandate.phase==='owner')
+  assert.equal(state.mandate.state,'finished',JSON.stringify(state.mandate.asks))
+  const sent=uploads.length,old=state.items.find(e=>e.id==='T002').folder
+  await act({action:'revise',task:'T001',folder:state.items.find(e=>e.id==='T001').folder,note:'Each worker sees their own list',hold:true})
+  state=await rest()
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length],[[['T001','sensitive']],sent])
+  await act({action:'accept',task:'T001',folder:state.items.find(e=>e.id==='T001').folder})
+  state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T002').folder!==old)
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length],[[['T002','publish']],sent])
+})
+
+// Accepted code goes back when the owner agrees to it. Code that still waits goes back by itself.
+for(const github of ['auto','off'])test('code that a held test report sends back waits for the owner too, uploads '+github,async t=>{
+  const {uploads,...tools}=hub()
+  const {start,until,act,behavior,connect,task}=await fixture(t,[['frontend-developer',[],'Lunch page'],['qa-engineer',['T001'],'Test the lunch page']],tools)
+  let tests=1
+  behavior.draft=role=>role==='qa-engineer'?report([]):page(1)
+  behavior.fix=(input,role)=>role==='qa-engineer'?report(tests++===1?[{task:'T001',text:'Total is wrong'}]:[],tests):page(2)
+  await connect('auto')
+  await start(github==='auto'?{github,repo:'lunch'}:{})
+  let state=await until(s=>github==='auto'?s.mandate.state==='finished':!s.occupied&&s.mandate.phase==='owner')
+  const item=id=>state.items.find(e=>e.id===id),sent=uploads.length,old=item('T001').folder
+  assert.equal(task('T001').status,github==='auto'?'done':'waiting')
+  assert.equal((await act({action:'revise',task:'T002',folder:item('T002').folder,note:'Try the total of a full week',hold:true})).statusCode,200)
+  if(github==='auto'){
+    state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks[0]?.kind==='defects')
+    await act({action:'fix',task:'T002',folder:item('T002').folder})
+  }
+  state=await until(s=>s.mandate.phase==='owner'&&s.items.find(e=>e.id==='T001').folder!==old)
+  assert.ok(state.mandate.asks.some(a=>a.task==='T001'&&a.kind===(github==='auto'?'publish':'sensitive')),JSON.stringify(state.mandate.asks))
+  assert.deepEqual([uploads.length,task('T001').status],[sent,'waiting'])
 })
 
 test('a green build of a repository that somebody else changed is shown to the owner and never sent again to become proof',async t=>{
