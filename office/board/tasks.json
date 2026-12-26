@@ -1164,6 +1164,15 @@
       "after": [],
       "status": "done",
       "result": "A failed build starts work only on the exact uploaded commit. Any other failure keeps its diagnosis and asks the owner, also after a restart or for old records. They can open or close one investigation, or build again. 649/649 with a stand-in GitHub, five rules proven by removing them, separate review."
+    },
+    {
+      "id": "T087",
+      "project": "company",
+      "owner": "security-engineer",
+      "title": "Recognise the everyday Arabic words for a login, such as صفحة دخول, as sensitive work",
+      "after": [],
+      "status": "done",
+      "result": "Every Arabic word for a login holds the work, found by the trial rehearsal on a stand-in GitHub. 649/649 tests, two review rounds corrected, and the five trial steps passed in rehearsal. No real upload and no hosted run yet."
     }
   ]
 }

@@ -437,6 +437,7 @@ test('every form of a protected word holds the work, in Arabic and in English',(
     'Guide to signing in','Logging in with a phone','The nurse signs in with a code','The page shows who is logged in','Only logged-in users can add a note','Stay signed in','Users log into the page with a code','Signing into the app','Guide to signing up','Users sign up with a phone','Users signed up this week','Sign in','Log-in page','The list of failed logins','Number of sign-ins a day',
     'After logging in the user sees the list','Users who logged in this week','Users who logged in the last 7 days','The user is logged in his account',
     'Guide to signing in the app','The app logs in the user automatically','The server signs in the customer with a code','When a customer signs in the menu shows the points','A user who is logged in the site sees the prices','Sign the user in with a code','Sign back in with your phone','Keep me logged in this browser','Stay logged in the app','The nurse logged in the app sees her shifts',
+    'ضيف صفحة دخول للمطبخ','صفحة الدخول','صفحه دخول','شاشة دخول للموظفين','فورم دخول','زرار الدخول','عايز دخول للموظفين','دخول المستخدمين','الدخول بكود','دخول بالإيميل','صفحة دخول عربي وإنجليزي','صفحة دخول عربية وإنجليزية','صفحة دخول منتجين','يدخل على حسابه','كل عامل يدخل حسابه','يوزر لكل موظف','اعمل يوزرات للموظفين','يخش بحسابه','محدش يخش من غير كود','لازم يدخل الأول بحسابه','يدخل الموظف بالكود','صفحة تسجيل العملاء','تسجيل الدخول مجاني','بوابة دخول المدارس','العميل يدخل برقمه طلباته تظهر','يدخل بحسابه','بيدخل بالموبايل','محدش يدخل غير بحساب','ضيف لوجن','صفحة اللوجين','لوج-ان','الرقم السري','البرمشن بتاع كل واحد','صفحة التسجيل','تسجيل مستخدم جديد','شاشة دخول البضاعة ودخول الموظفين',
     'تسجيل الدخول بالموبايل','المستخدم بيسجل دخوله بكود','سجّل الدخول','سجل دخولك بالموبايل','سجلوا الدخول','يسجل الموظف دخوله','لو سجلت دخول','لوج ان بالموبايل','بعد ما يسجل دخول المستخدم يشوف طلباته','يسجل دخول الموقع برقمه','اللي مسجلين دخول بس يشوفوا القايمة',
     'Guide for admins','Only administrators can delete a note','دليل الأدمن','الأدمن بس يقدر يمسح ملاحظة',
     'دليل تغيير كلمة السر','تغيير كلمة المرور','يدخل برقمه وبكلمة السر','نسي كلمة سره','تغيير الباسورد','باس وورد جديد','Guide to changing the password',
@@ -445,7 +446,8 @@ test('every form of a protected word holds the work, in Arabic and in English',(
   // These hold no such word, or use one of them to write something down.
   for(const title of [
     'Every change is logged in the list','Errors are logged in the console','Each visit is logged in its row','All visits are logged in one table','Changes are logged into a file','The hours are logged in the time sheet','Every change is logged in history','Temperatures are logged in real time','Reading logs in order of date','Visits are logged in Google Sheets','Show logs in the sidebar','Vital signs in the chart','What the user logged in the list stays there','Road signs in the picture have alt text','The logs in the page','The contract is signed in Cairo','The form is signed in the office','The contract is signed on Monday',
-    'حساب الإجمالي','يعمل حساب الشاشات الصغيرة','يعمل حساب مصاريف الشحن','فتح حساب الطاولة','يسجل دخول أصناف جديدة','كلمة البحث','السر في الوصفة','كل تغيير بيتسجل في القايمة','أمين المخزن يسجل دخول البضاعة','إنشاء قايمة جديدة'
+    'حساب الإجمالي','يعمل حساب الشاشات الصغيرة','يعمل حساب مصاريف الشحن','فتح حساب الطاولة','يسجل دخول أصناف جديدة','كلمة البحث','السر في الوصفة','كل تغيير بيتسجل في القايمة','أمين المخزن يسجل دخول البضاعة','إنشاء قايمة جديدة',
+    'شاشة دخول البضاعة','صفحة دخول وخروج المنتجات','حركة دخول العربيات','دخول وخروج السيارات','دخول المواد الخام','استلام ودخول البضاعة','إذن لدخول البضاعة','عروض دخول المدارس','مع دخول رمضان','الدخول مجاني','الموقع يبقى يوزر فريندلي','تحسين تجربة اليوزر','تسجيل العملات','الزبون يدخل برقم الطاولة','يدخل حساب المصاريف','سعر تذكرة الدخول','رسوم الدخول','مدخل البيانات','الدخل الشهري','دخل الفرع بالجنيه','يدخل رقم الطاولة','الصفحة بتدخل في الموضوع','تسجيل المبيعات','صفحة تسجيل المصاريف','المدخلات والمخرجات','مدخل العمارة','برنامج اليوم'
   ])assert.equal(answers(title),goes,title)
   // A report may still name the screen of the admins.
   for(const title of ['Test the admins page','اختبار شاشة الأدمن'])assert.equal(answers(title),'sensitive sensitive free',title)
@@ -958,7 +960,7 @@ test('work that a later request of the owner makes sensitive is not uploaded or 
   // An ordinary change still goes the whole way by itself.
   await act({action:'revise',task:'T001',folder:item().folder,note:'Show the newest dish first'})
   state=await until(s=>s.mandate.state==='finished'&&uploads.length===sent+1)
-  await act({action:'revise',task:'T001',folder:item().folder,note:'Add a login page for the kitchen'})
+  await act({action:'revise',task:'T001',folder:item().folder,note:'ضيف صفحة دخول للمطبخ'})
   state=await rest()
   assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length,task('T001').status],[[['T001','publish']],sent+1,'waiting'])
   // The mark is saved with the work, so it does not depend on this process or on the log.

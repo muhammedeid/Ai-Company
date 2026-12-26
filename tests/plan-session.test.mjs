@@ -359,7 +359,7 @@ test('company rules that stay broken get one more round inside the same limit',a
 test('the owner sees which word holds a task back',async t=>{
   const {ownerTasks}=await import('../apps/api/src/plan-rules.mjs')
   const rows=[task('backend-developer','Outage rules'),task('frontend-developer','شاشة تسجيل دخول الفريق',[0])]
-  assert.deepEqual(ownerTasks(rows,'Outage of the payments service'),[{index:0,kind:'sensitive',word:'payments',from:'idea'},{index:1,kind:'sensitive',word:'تسجيل دخول',from:'task'}])
+  assert.deepEqual(ownerTasks(rows,'Outage of the payments service'),[{index:0,kind:'sensitive',word:'payments',from:'idea'},{index:1,kind:'sensitive',word:'دخول',from:'task'}])
   assert.deepEqual(ownerTasks(rows.slice(0,1),'Outage of the orders service'),[])
   // Only the word that really holds this role back is named.
   assert.deepEqual(ownerTasks([task('qa-engineer','Test the admin screen')],'Outage of the payments service'),[{index:0,kind:'sensitive',word:'payments',from:'idea'}])
@@ -377,7 +377,7 @@ test('the plan names the word that holds the task, not a sentence that only look
   const {cause}=await import('../apps/api/src/plan-rules.mjs')
   const word=(title,acceptance='Works on a phone',owner='frontend-developer')=>cause({...task(owner,title),acceptance},'Outage of the orders service').word
   for(const [title,expected] of [['Guide to signing in','signing in'],['Only administrators can delete a note','administrators'],['دليل تغيير كلمة السر','كلمة السر'],['دليل إنشاء حساب','إنشاء حساب'],['Guide to creating an account','creating an account'],
-    ['Every change is logged in the list of user accounts','user accounts'],['الموظف يسجل دخوله','يسجل دخوله']])
+    ['Every change is logged in the list of user accounts','user accounts'],['الموظف يسجل دخوله','دخوله']])
     for(const owner of ['frontend-developer','technical-writer','qa-engineer'])assert.equal(word(title,undefined,owner),expected,owner+': '+title)
   // These look protected from close by, and the sentence shows that they are not.
   for(const start of ['The total shows a minus sign in red','The change log in the page','The author of each note'])assert.equal(word(start+'. Beside it are the bank details'),'bank details',start)

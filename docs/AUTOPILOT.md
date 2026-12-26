@@ -258,6 +258,7 @@ can change both while it is valid. Nothing is uploaded before that.
 - Security, access, payment and private data work is uploaded only after the owner approves
   that exact revision, even in automatic mode. This is recognised by words in the task, such as
   login, roles, salaries or payments, so a vague title can be missed. Review the task list first.
+  In Arabic the word دخول is enough by itself. It does not count for goods or cars that arrive, a season that begins, or a ticket.
   The same words in a later request of the owner count too. The work then stays held through every later version.
   Words about running systems count too, unless the owner said with the plan that the product
   [only shows them](PLANNING.md#words-that-only-name-a-topic).
