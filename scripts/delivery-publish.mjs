@@ -4,6 +4,7 @@ import {read,requireThat as check} from './common.mjs'
 import {board,reviseTasks} from './workflow.mjs'
 import {gh,github} from './project-ci.mjs'
 import {baseline,blob,snapshot} from './delivery-ci.mjs'
+import {heldBack,loose} from '../apps/api/src/build-trust.mjs'
 import {checksFile,checksKey} from '../apps/api/src/acceptance.mjs'
 import {readOutput} from '../apps/api/src/artifacts.mjs'
 import {guide,guides,pointers,written} from './project-guide.mjs'
@@ -132,14 +133,17 @@ export function link(id,task,input,verify=()=>{}){
     const {t,manifest}=snapshot(data,id,task,input.repo)
     check(manifest.digest===input.manifest.digest,'Delivery changed during upload')
     data.projects.find(p=>p.id===id).repo=input.repo
-    if(t.ci?.repo!==input.slug)t.ci={repo:input.slug,status:'pending'}
+    // An investigation that waits for the owner keeps waiting, whatever is uploaded next.
+    const held=heldBack(t.ci),hold=held.length?{hold:held}:{}
+    if(t.ci?.repo!==input.slug)t.ci={repo:input.slug,status:'pending',...hold}
     // The exact check that was sent with this upload. A run with any other one proves nothing.
     const gate=baseline(input.files)
-    const {upload='',repo,run,attempt,followup,failure,resolvedCode}=t.ci,checks=input.manifest.checks??''
+    const {upload='',repo,run,attempt,followup,allowed,failure,resolvedCode}=t.ci,checks=input.manifest.checks??''
     // Another commit, gate or list of checks: the earlier result no longer describes this upload.
     // A result for this very commit is read again, because it was judged under other rules.
-    if(upload!==checks||t.ci.commit!==input.sha||!!t.ci.mixed!==!!input.mixed||JSON.stringify(t.ci.gate)!==JSON.stringify(gate))
-      t.ci={repo,...(t.ci.gate&&t.ci.sha!==input.sha?{run,attempt}:{}),followup,resolvedCode:failure?.code??resolvedCode,status:'pending',gate,commit:input.sha,...(input.mixed?{mixed:true}:{}),...(checks?{upload:checks}:{})}
+    // So is a failure that proved nothing: the owner asked for another look, and the run may have been repeated since.
+    if(t.ci.status==='failed'&&loose(t.ci)||upload!==checks||t.ci.commit!==input.sha||!!t.ci.mixed!==!!input.mixed||JSON.stringify(t.ci.gate)!==JSON.stringify(gate))
+      t.ci={repo,...(t.ci.gate&&t.ci.sha!==input.sha?{run,attempt}:{}),followup,...(allowed?{allowed}:{}),...hold,resolvedCode:failure?.code??resolvedCode,status:'pending',gate,commit:input.sha,...(input.mixed?{mixed:true}:{}),...(checks?{upload:checks}:{})}
   },{before(){},after(){}})
 }
 

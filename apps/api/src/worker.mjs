@@ -13,6 +13,7 @@ import {checkable,checkList,checkRule,checksKey,dropped,fits,pageRule,recorded} 
 import {readCode} from './code-check.mjs'
 import {checkId,failed,inWords,sentence,tryChecks} from './checks.mjs'
 import {registerMandates} from './mandate.mjs'
+import {loose} from './build-trust.mjs'
 import {apartFrom,choose,corrector,judge,closed,records as results,marked} from './staffing.mjs'
 import {balancedTasks} from './workload.mjs'
 import {planSmart,sensitiveContext,suggestAlternative} from './smart-policy.mjs'
@@ -268,7 +269,7 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       // The checks this exact revision was last uploaded with, and whether that build has finished.
       const ciUpload=ci&&tests?.length&&proof.upload===checksKey(tests)?proof.upload:undefined
       // A build says something about the delivery only on the commit that the Office sent, with its own check. Any other one is shown to the owner.
-      const ciLoose=!['passed','failed'].includes(ci)?undefined:!proof.gate||!proof.commit?ci==='passed'?'gate':undefined:proof.mixed||proof.commit!==proof.sha?'commit':undefined
+      const ciLoose=['passed','failed'].includes(ci)?loose(proof):undefined
       const ciRan=ciUpload&&proof.checks===ciUpload?ciUpload:undefined
       const ciFailed=ciRan&&ci==='failed'?proof.failure?.checks:undefined
       const ciCheck=!!ci&&!stale&&task.status==='waiting'&&repo==='https://github.com/'+proof.repo&&task.reason==='Review '+item.folder&&!gate(id,item,repo)
@@ -1135,12 +1136,13 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
     return status(id)
   })
 
-  async function checkBuild(id,task,folder){
+  // `hold` keeps a result that proves nothing from opening an investigation. The owner's own check may open one.
+  async function checkBuild(id,task,folder,hold=false){
     probing=id
     try{
       const {checkTracked}=await import('../../../scripts/delivery-ci.mjs')
       const {readEvidence}=await import('../../../scripts/delivery-probe.mjs')
-      return await checkTracked(id,task,folder,readBuild??readEvidence)
+      return await checkTracked(id,task,folder,readBuild??readEvidence,hold)
     }finally{probing=''}
   }
 

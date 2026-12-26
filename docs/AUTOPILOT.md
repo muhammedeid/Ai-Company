@@ -246,9 +246,14 @@ can change both while it is valid. Nothing is uploaded before that.
 - A build is proof only for the exact commit that the Office sent. The list of acceptance checks is part of it, also when it is empty.
   When somebody changes the workflow, that list or a check in `ci/`, or adds a file beside them, the build is not read as evidence at all.
 - After any other change on GitHub, even a note, a green build is shown and the owner decides. The Office never sends the same files again
-  to turn it into proof. An upload over such a change ends with the owner too,
-  and so does a failed build of it, before any paid correction. When they accept the build, the work continues from that commit.
+  to turn it into proof. An upload over such a change ends with the owner too. When they accept the build, the work continues from that commit.
+- A failed build starts work by itself only when it is proof in the same way. Otherwise its diagnosis is kept and nothing follows from it:
+  no correction, no investigation task and no request. The owner can ask for a change or open the investigation, which covers that one task.
+  The same holds for results without a saved commit. An investigation that such a failure opened earlier waits until the owner starts it or
+  closes it as not needed. They can also ask for one more build of the same files, which uses no AI request.
   A build of a repository that somebody fills by hand, with its own check, is shown to the owner and never accepted by itself.
+  Checking such a build by hand, with `ci-sync` or the button on the delivery, may still open an investigation on the board. It uses no AI
+  request, and a mandate asks before it works on that task.
 - The build runs before the paid tests of the same code, because it uses no AI request.
 - Security, access, payment and private data work is uploaded only after the owner approves
   that exact revision, even in automatic mode. This is recognised by words in the task, such as

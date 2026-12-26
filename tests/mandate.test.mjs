@@ -1032,6 +1032,158 @@ test('a failed build of a changed repository costs no correction before the owne
   assert.deepEqual([state.mandate.asks.map(a=>[a.kind,a.detail]),state.items[0].ciLoose,calls.filter(c=>c.kind==='fix').length,uploads.length],[[['build','page-overflow']],'commit',0,1])
 })
 
+// Every route on which a failed build could start work: the two diagnoses against each kind of evidence.
+const failing=(code,more={})=>({status:'failed',failure:{code,owner:code==='ci-unknown'?'devops-engineer':'frontend-developer',finding:'Broken'},...more})
+const lunchBoard=(root,change)=>{
+  const file=join(root,'office/memory/private/board.json'),data=JSON.parse(readFileSync(file,'utf8'))
+  change(data)
+  writeFileSync(file,JSON.stringify(data))
+}
+
+test('a failed build that proves nothing starts no work of any kind, also after a restart',async t=>{
+  for(const code of ['page-overflow','ci-unknown'])for(const kind of ['other commit','mixed upload','no record']){
+    // An unknown fault has no lesson to show.
+    const label=code+', '+kind,shown=code==='ci-unknown'?undefined:code
+    const {uploads,...tools}=hub(()=>failing(code,kind==='other commit'?{sha:'d'.repeat(40)}:{})),send=tools.githubTools.upload
+    if(kind==='mixed upload')tools.githubTools.upload=async(...args)=>({...await send(...args),mixed:true})
+    // The run ends only after the record was taken away, as with an upload from before the Office kept its commit and check.
+    let ended=kind!=='no record'
+    const read=tools.readBuild
+    tools.readBuild=async input=>{if(!ended)throw Error('Still running');return read(input)}
+    const f=await fixture(t,[['frontend-developer',[],'Lunch page'],['technical-writer',[],'Lunch guide']],{...tools,options:{interval:20}}),{start,until,act,get,behavior,connect,calls,root,flow}=f
+    behavior.draft=role=>role==='technical-writer'?doc(role):page(1)
+    await connect('auto')
+    await start({github:'auto',repo:'lunch'})
+    if(!ended){
+      await until(s=>f.task('T001').ci?.commit,label)
+      await f.reopen(()=>lunchBoard(root,data=>{const {ci}=data.tasks[0];delete ci.gate;delete ci.commit}))
+      ended=true
+      await act({action:'resume',scope:(await get()).mandate.offer.scope})
+    }
+    let state=await until(s=>s.mandate.phase==='owner',label)
+    const seen=()=>[state.mandate.asks.map(a=>[a.task,a.kind,a.detail]),flow.board().tasks.filter(x=>x.project==='lunch').length,calls.filter(c=>c.role==='devops-engineer'||c.kind==='fix').length,uploads.length]
+    assert.deepEqual(seen(),[[['T001','build',shown]],2,0,1],label)
+    // The rest of the project went on. Nothing is reserved for the held result.
+    assert.equal(f.task('T002').status,'done',label)
+    const spent=[calls.length,state.mandate.used]
+    await f.reopen()
+    state=await get()
+    assert.equal((await act({action:'resume',scope:state.mandate.offer.scope})).statusCode,200)
+    state=await f.rest()
+    assert.deepEqual([seen(),calls.length,state.mandate.used],[[[['T001','build',shown]],2,0,1],...spent],label)
+    assert.equal(!!state.mandate.asks[0].investigate,code==='ci-unknown',label)
+  }
+})
+
+test('the owner can have the same files built once more, and the answer comes back to them',async t=>{
+  const {uploads,...tools}=hub(()=>failing('page-overflow',{sha:'d'.repeat(40)}))
+  const {start,until,act,behavior,connect,calls}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.phase==='owner')
+  const spent=calls.length
+  for(const count of [2,3]){
+    const [ask]=state.mandate.asks
+    assert.deepEqual([ask.kind,ask.rebuild],['build',true])
+    assert.equal((await act({action:'publish',task:'T001',folder:ask.folder,checks:ask.checks??''})).statusCode,200)
+    state=await until(s=>uploads.length===count&&s.mandate.phase==='owner')
+  }
+  assert.deepEqual([state.mandate.asks.map(a=>a.kind),uploads.length,calls.length],[['build'],3,spent])
+})
+
+test('another look at a build reads the latest run, also when there was nothing new to upload',async t=>{
+  let repeated=false
+  const {uploads,...tools}=hub(()=>({...(repeated?{status:'passed',failure:null,attempt:2}:failing('page-overflow')),sha:'1'.repeat(40)}))
+  tools.githubTools.upload=async(input,confirm)=>{uploads.push(input);confirm();return {sha:'1'.repeat(40),mixed:true}}
+  const {start,until,act,behavior,connect,calls}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.phase==='owner')
+  const spent=calls.length,[ask]=state.mandate.asks
+  repeated=true
+  await act({action:'publish',task:'T001',folder:ask.folder,checks:ask.checks??''})
+  state=await until(s=>s.mandate.asks?.[0]?.kind==='code')
+  assert.deepEqual([state.items[0].ci,state.items[0].ciLoose,calls.length],['passed','commit',spent])
+})
+
+test('a failed build that counts still starts its correction or its investigation',async t=>{
+  for(const code of ['page-overflow','ci-unknown']){
+    const {uploads,...tools}=hub(()=>failing(code))
+    const {start,until,behavior,connect,calls,flow}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+    behavior.draft=role=>role==='devops-engineer'?doc(role):page(1)
+    await connect('auto')
+    await start({github:'auto',repo:'lunch'})
+    await until(s=>s.mandate.phase==='owner',code)
+    assert.deepEqual([calls.some(c=>c.kind==='fix'),calls.some(c=>c.kind==='draft'&&c.role==='devops-engineer'),flow.board().tasks.length],code==='ci-unknown'?[false,true,2]:[true,false,1],code)
+  }
+})
+
+test('the owner can open the investigation of a build that proves little, and it covers that one task',async t=>{
+  const {uploads,...tools}=hub(()=>failing('ci-unknown',{sha:'d'.repeat(40)}))
+  const {start,rest,until,act,behavior,connect,calls,task}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=role=>role==='devops-engineer'?doc(role):page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.phase==='owner')
+  const {folder}=state.mandate.asks[0]
+  assert.equal((await act({action:'investigate',task:'T001',folder:'projects/lunch/other'})).statusCode,409)
+  assert.equal((await act({action:'investigate',task:'T001',folder})).statusCode,200)
+  state=await until(s=>s.mandate.asks?.length===2)
+  assert.deepEqual([task('T002').owner,calls.filter(c=>c.role==='devops-engineer'&&c.kind==='draft').length,state.mandate.asks.map(a=>[a.task,a.kind,!!a.investigate])],
+    ['devops-engineer',1,[['T001','build',false],['T002','operations',false]]])
+  // One answer opens one task.
+  assert.equal((await act({action:'investigate',task:'T001',folder})).statusCode,409)
+  state=await rest()
+  assert.equal(state.mandate.state,'active')
+})
+
+for(const answer of ['investigate','drop'])test('an investigation that an untrusted build opened earlier waits for the owner, whatever is uploaded next: '+answer,async t=>{
+  const {uploads,...tools}=hub(n=>n===1?failing('ci-unknown',{sha:'d'.repeat(40)}):{status:'passed',failure:null})
+  const {start,rest,until,act,get,behavior,connect,calls,task,root,reopen}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=role=>role==='devops-engineer'?doc(role):page(1)
+  behavior.fix=()=>page(2)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.phase==='owner')
+  // What the earlier version of the Office left behind: an open task, and nothing that says it is on hold.
+  await reopen(()=>lunchBoard(root,data=>{
+    const [own]=data.tasks
+    data.tasks.push({id:'T002',project:'lunch',owner:'devops-engineer',title:'Investigate T001 CI 1 (ci-unknown). Broken',status:'todo',after:[]})
+    own.ci.followup='T002'
+  }))
+  state=await get()
+  assert.equal((await act({action:'resume',scope:state.mandate.offer.scope})).statusCode,200)
+  state=await rest()
+  const made=()=>calls.filter(c=>c.role==='devops-engineer').length
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind,!!a.investigate]),made()],[[['T001','build',false],['T002','doubt',false]],0])
+  // A new version of the page builds well, and the old investigation still waits.
+  await act({action:'revise',task:'T001',folder:state.mandate.asks[0].folder,note:'Shorten the list'})
+  state=await until(s=>s.mandate.asks?.length===1&&task('T001').status==='done')
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),made(),uploads.length],[[['T002','doubt']],0,2])
+  if(answer==='drop'){
+    assert.equal((await act({action:'drop',task:'T001',folder:''})).statusCode,409)
+    // It costs nothing, so it also works for a team that has used all of its requests.
+    const file=join(root,'office/memory/private/mandate-lunch.json'),saved=JSON.parse(readFileSync(file,'utf8'))
+    await reopen(()=>writeFileSync(file,JSON.stringify({...saved,state:'paused',reason:'requests',used:saved.limit})))
+    assert.equal((await act({action:'drop',task:'T002',folder:''})).statusCode,200)
+    await until(s=>s.mandate.state==='finished')
+    assert.deepEqual([made(),task('T002').status],[0,'done'])
+    return
+  }
+  assert.equal((await act({action:'investigate',task:'T002',folder:''})).statusCode,200)
+  state=await until(s=>s.mandate.asks?.[0]?.kind==='operations')
+  assert.ok(made()>0)
+})
+
+test('findings of reviewers are still corrected when the build of the same version proves nothing',()=>{
+  const item={id:'T001',folder:'p',files:['web/a.js'],required:['code-reviewer'],votes:[{role:'code-reviewer',verdict:'changes'}],ci:'failed',ciCode:'ci-unknown',ciLoose:'commit'}
+  const task={id:'T001',owner:'frontend-developer',title:'Page',acceptance:'Works',after:[],status:'waiting',reason:'Review p',ci:{status:'failed',action:'investigate'}}
+  const {moves,asks}=assess({tasks:[task],brief:'Lunch',items:[item],retries:2,hub:{mode:'auto'}})
+  assert.deepEqual([moves.map(m=>[m.action,m.from,m.disputed]),asks],[[['revise',['code-reviewer'],true]],[]])
+})
+
 test('a commit whose answer was lost is recognised as the work of the Office',async t=>{
   const {uploads,...tools}=hub(),sha='e'.repeat(40)
   tools.githubTools.upload=async(input,confirm)=>{

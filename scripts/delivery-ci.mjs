@@ -6,6 +6,7 @@ import {diagnose,diagnosticLesson,explainPlaces} from './ci-diagnostics.mjs'
 import {dependencies} from '../apps/api/src/dependencies.mjs'
 import {directory,projectId,readOutput} from '../apps/api/src/artifacts.mjs'
 import {checksFile,explain} from '../apps/api/src/acceptance.mjs'
+import {heldBack,investigate,loose} from '../apps/api/src/build-trust.mjs'
 import {fingerprint,migrationPaths} from '../apps/api/src/sql-evidence.mjs'
 
 const workflow='.github/workflows/delivery-check.yml'
@@ -109,8 +110,9 @@ export function inspect({manifest,slug,files,gated},runId,get,logs){
 // The Office's own check names faults in the delivered files, so they belong to the developer who wrote them.
 const written=['page-syntax','code-types','code-lint','package-risk','package-missing'],authored=[...written,'acceptance','page-overflow','page-error','page-empty','page-missing','not-covered','phone-app']
 const developers=['frontend-developer','backend-developer','mobile-developer']
-// `open` reads one file of the delivery.
-export function recordResult(data,t,next,entry,open=()=>''){
+// `open` reads one file of the delivery. `hold` is set where nobody asked for this very check: a failure that proves nothing
+// about the delivery is then recorded with its diagnosis, and opens no work.
+export function recordResult(data,t,next,entry,open=()=>'',hold=false){
   const old=t.ci
   check(old?.repo===next.repo,'Track the delivery before synchronization')
   if(old.run===next.run&&old.attempt===next.attempt){
@@ -120,6 +122,9 @@ export function recordResult(data,t,next,entry,open=()=>''){
   check(!old.run||next.run>old.run||next.run===old.run&&next.attempt>old.attempt,'Out-of-order run')
   if(old.upload)next.upload=old.upload
   for(const key of ['gate','commit','mixed'])if(old[key])next[key]=old[key]
+  const doubt=loose(next)
+  let held=heldBack(old)
+  t.ci=next
   const f=next.failure
   if(f){
     if(f.checks?.length&&entry?.tests)f.finding=(f.code==='acceptance'?'':f.finding+' ')+explain(entry.tests,f.checks)
@@ -137,21 +142,21 @@ export function recordResult(data,t,next,entry,open=()=>''){
     if(canRevise)next.action='rework'
     else{
       next.action='investigate'
-      const prior=old.failure?.code===f.code&&data.tasks.find(row=>row.project===t.project&&row.id===old.followup&&row.owner===f.owner&&row.status!=='done')
-      if(prior)next.followup=prior.id
-      else{
-        const id='T'+String(1+Math.max(0,...data.tasks.filter(x=>/^T\d+$/.test(x.id)).map(x=>Number(x.id.slice(1))))).padStart(3,'0')
-        data.tasks.push({id,project:t.project,owner:f.owner,status:'todo',after:[...t.after],
-          title:'Investigate '+t.id+' CI '+next.run+' ('+f.code+'). '+f.finding})
-        next.followup=id
-      }
+      // An upload in between keeps only the code of the last failure.
+      const prior=(old.failure?.code??old.resolvedCode)===f.code&&data.tasks.find(row=>row.project===t.project&&row.id===old.followup&&row.owner===f.owner&&row.status!=='done')
+      if(prior){
+        next.followup=prior.id
+        // A result that counts releases the investigation. Any other one leaves it as it was.
+        if(!doubt)held=held.filter(id=>id!==prior.id)
+        else if(!held.includes(prior.id))next.allowed=prior.id
+      }else if(!doubt||!hold)next.followup=investigate(data,t)
     }
   }
   if(next.status==='passed'){
     const code=old.failure?.code??old.resolvedCode
     if(code)next.resolvedCode=code
   }
-  t.ci=next
+  if(held.length)next.hold=held
   return next
 }
 
@@ -205,13 +210,13 @@ export function syncCI(id,task,run,get=url=>github('GET',url),logs=failedLog){
   },hooks)
 }
 
-export async function checkTracked(id,task,folder,read){
+export async function checkTracked(id,task,folder,read,hold){
   const input=snapshot(board(),id,task)
   check(input.t.reason==='Review '+folder&&input.t.ci?.repo===input.slug,'Refresh tracked delivery')
   const result=await read(input)
   return reviseTasks(data=>{
     const current=snapshot(data,id,task)
     check(JSON.stringify(current)===JSON.stringify(input),'Delivery changed during check')
-    return recordResult(data,current.t,result,current.entry,reader(id,current.entry))
+    return recordResult(data,current.t,result,current.entry,reader(id,current.entry),hold)
   },hooks)
 }

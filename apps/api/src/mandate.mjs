@@ -8,6 +8,7 @@ import {localModels,localProviders} from './local-models.mjs'
 import {wanted,retesting,recorded,openDefects,corrections,checksKey} from './acceptance.mjs'
 import {githubSettings,modes} from './github.mjs'
 import {randomUUID} from 'node:crypto'
+import {heldBack,investigate,loose} from './build-trust.mjs'
 import {grouped,mendCost,mark,returnable,separate} from './last-review.mjs'
 
 // One owner approval lets the orchestrator work on one project within fixed limits.
@@ -182,6 +183,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     else ask('publish')
     return true
   }
+  // Work that an untrusted failure opened costs nothing before the owner agrees to it.
+  const doubted=new Set(tasks.flatMap(t=>heldBack(t.ci)))
   for(const t of tasks){
     if(done.has(t.id)){usable.add(t.id);continue}
     const item=byId.get(t.id),failure=failures.get(t.id)
@@ -189,6 +192,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     const carried=item&&coder(t)&&mode!=='off'?testsOf(t):[]
     const ask=(kind,detail,extra)=>asks.push({task:t.id,owner:t.owner,kind,folder:item?.folder??'',...(detail?{detail}:{}),
       ...(carried.length?{checks:checksKey(carried),...(checksKey(carried)===ranOf(t)?{}:{tests:carried})}:{}),...extra})
+    if(doubted.has(t.id)){ask('doubt');continue}
     // A failed check can also mean that the check is wrong. Only the owner decides that.
     const retest=item?.ciCode==='acceptance'&&item.ciFailed?.length?{retest:true}:undefined
     const move=(action,extra={})=>{
@@ -209,9 +213,16 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     const rejected=item.votes.filter(v=>v.verdict==='changes')
     // What the owner asked for replaces this version, so a failed build of it decides nothing any more.
     const asked=rejected.some(v=>v.role==='owner')
-    if(item.ci==='failed'&&!item.stale&&!asked){
-      // The fault can be in what somebody else changed, so no paid correction starts by itself.
-      if(item.ciLoose&&!rejected.length&&!correcting(t)){ask('build',item.ciCode,retest);continue}
+    // The fault can be in what somebody else changed, so such a result starts nothing by itself. What reviewers found still counts.
+    const doubt=item.ci==='failed'&&item.ciLoose&&!(item.ciCode==='acceptance'&&correcting(t))
+    if(doubt&&!item.stale&&!rejected.length){
+      const again=coder(t)&&mode!=='off',opened=tasks.some(x=>x.id===t.ci?.followup&&x.status!=='done')
+      // The owner asked for one more build of these files. Its result comes back to them in the same way.
+      if(again&&!published[item.folder]&&approved[item.folder]===terms(testsOf(t))){send(t,item,ask,move);continue}
+      ask('build',item.ciCode,{...retest,...(again?{rebuild:true}:{}),...(t.ci?.action==='investigate'&&!opened?{investigate:true}:{})})
+      continue
+    }
+    if(item.ci==='failed'&&!doubt&&!item.stale&&!asked){
       if(!rejected.length&&proving(t,item,ask,move))continue
       // The owner sent the checks themselves back to the tester. The page waits for the corrected list.
       if(item.ciCode==='acceptance'&&disputed(t)&&rejected.length&&!correcting(t)){
@@ -227,7 +238,7 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     if(item.stale||rejected.length){
       // New inputs come from upstream work that has its own limit, so they do not use up this one.
       // A check that is being corrected says nothing about the page either.
-      const wrong=item.ci==='failed'&&item.ciCode==='acceptance'&&(correcting(t)||disputed(t))
+      const wrong=doubt||item.ci==='failed'&&item.ciCode==='acceptance'&&(correcting(t)||disputed(t))
       if(item.stale||(item.revisions??0)<retries)move('revise',{from:item.stale?['inputs']:rejected.map(v=>v.role),...(wrong?{disputed:true}:{})})
       else ask('stuck','revisions')
       continue
@@ -487,6 +498,35 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
         for(const key of ['refused','published'])if(data[key])delete data[key][folder]
         forgetPolls(data,folder)
       })
+    }else if(action==='drop'){
+      // The investigation is no longer needed. It has made nothing yet, so closing it costs and loses nothing.
+      check(folder===''&&!host.record(id).items.some(e=>e.id===task),409)
+      reviseTasks(data=>{
+        const own=data.tasks.find(x=>x.id===task&&x.project===id)
+        check(own.status!=='done'&&data.tasks.some(x=>x.project===id&&heldBack(x.ci).includes(task)),409)
+        own.status='done'
+        own.result='Owner closed this investigation as not needed. Nothing was made'
+        delete own.reason
+      },hooks)
+    }else if(action==='investigate'){
+      // The owner has read the build. Either an investigation it opened may start now, or one is opened for them.
+      const before=scopeOf(id)
+      const opened=reviseTasks(data=>{
+        const tasks=data.tasks.filter(x=>x.project===id),own=tasks.find(x=>x.id===task),source=tasks.find(x=>heldBack(x.ci).includes(task))
+        check(own.status!=='done'&&folder===(host.record(id).items.find(e=>e.id===task)?.folder??''),409)
+        if(source){
+          const {ci}=source,rest=heldBack(ci).filter(x=>x!==task)
+          delete ci.hold
+          if(rest.length)ci.hold=rest
+          if(ci.followup===task)ci.allowed=task
+          return
+        }
+        check(own.status==='waiting'&&own.reason==='Review '+folder&&own.ci?.status==='failed'&&loose(own.ci)&&own.ci.action==='investigate'&&
+          !tasks.some(x=>x.id===own.ci.followup&&x.status!=='done'),409)
+        return own.ci.followup=own.ci.allowed=investigate(data,own)
+      },hooks)
+      // The approval covers this one task. Any other change of the project still needs its own.
+      if(opened&&before===load(id).scope)save(id,data=>{data.scope=scopeOf(id)})
     }else if(action==='retest'){
       const tasks=project(id).tasks,record=host.record(id),items=new Map(record.items.map(e=>[e.id,e]))
       check(items.get(task)?.folder===folder&&t.ci?.status==='failed'&&t.ci.failure?.code==='acceptance',409)
@@ -549,7 +589,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     save(id,data=>{(data.polls??={})[move.poll]=(data.polls[move.poll]??0)+1})
     if(first)note(id,{kind:'build',task:move.task})
     let result
-    try{result=await host.checkBuild(id,move.task,folder)}catch{/* Not finished or unavailable. Poll again within the limit. */}
+    try{result=await host.checkBuild(id,move.task,folder,true)}catch{/* Not finished or unavailable. Poll again within the limit. */}
     if(!result)return false
     note(id,{kind:'built',task:move.task,reason:result.status,detail:result.failure?.code,...(item.ciUpload?{tests:item.tests.length,failed:result.failure?.checks?.length}:{})})
     // Only the investigation opened by this result may extend the approved scope.
@@ -776,7 +816,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     check(id!=='company',409)
     const {action}=body??{}
     const keys={start:['requests','antigravity','opus','scope','consent'],stop:[],resume:['scope'],extend:['requests'],
-      accept:['task','folder'],restore:['task','folder','version'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],known:['task','folder'],mend:['task','folder','set'],leave:['task','folder','set'],revise:['task','folder','note'],retry:['task']}[action]
+      accept:['task','folder'],restore:['task','folder','version'],publish:['task','folder','checks'],github:['github','repo'],fix:['task','folder'],retest:['task','folder'],investigate:['task','folder'],drop:['task','folder'],known:['task','folder'],mend:['task','folder','set'],leave:['task','folder','set'],revise:['task','folder','note'],retry:['task']}[action]
     const extra=(action==='start'?['local','github','repo','workshop']:[]).filter(k=>Object.hasOwn(body,k))
     check(keys&&Object.keys(body).sort().join()===['action',...keys,...extra].sort().join())
     const amount=n=>Number.isInteger(n)&&n>=1&&n<=bounds.requests
@@ -856,7 +896,7 @@ export function registerMandates({check,tag,safe,host,now=Date.now,interval=3000
     else{
       apply(id,answer)
       // The requests are used up, but what follows an acceptance may be free. A step that costs one stops the team again.
-      if(record.state==='paused'&&record.reason==='requests'&&['known','accept','leave'].includes(action)&&record.expires>now()&&record.scope===scopeOf(id)){
+      if(record.state==='paused'&&record.reason==='requests'&&['known','accept','leave','drop'].includes(action)&&record.expires>now()&&record.scope===scopeOf(id)){
         save(id,data=>{data.free=true})
         return go(id)
       }

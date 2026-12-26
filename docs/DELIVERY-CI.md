@@ -112,7 +112,8 @@ watcher refreshes it. A synchronization error does not replace prior evidence.
   repair consumes an attempt, including invalid replies. The company retry
   cap and existing revision cap both apply. At the limit, escalate to the owner.
 * Infrastructure, QA, unknown or different specialist: inspect the linked
-  investigation task. A repeated run does not create another task. No files
+  investigation task. During a mandate, only a build of the exact uploaded
+  commit opens one by itself. A repeated run does not create another task. No files
   change just because an investigation was assigned. Close it separately
   with evidence. A passing run still needs owner acceptance.
 * Success: approve only after all required reviews and the test result refer

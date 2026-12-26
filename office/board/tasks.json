@@ -1155,6 +1155,15 @@
       "after": [],
       "status": "done",
       "result": "Only the exact uploaded commit counts by itself, with its list of checks also when empty; other changes and failed builds on them go to the owner; a restart keeps sensitive work held. 640/640 with a stand-in GitHub, six rules proven by removing them, separate review. No real upload."
+    },
+    {
+      "id": "T086",
+      "project": "company",
+      "owner": "security-engineer",
+      "title": "Start no work from a failed build that the Office cannot trust, and ask about investigations it opened earlier",
+      "after": [],
+      "status": "done",
+      "result": "A failed build starts work only on the exact uploaded commit. Any other failure keeps its diagnosis and asks the owner, also after a restart or for old records. They can open or close one investigation, or build again. 649/649 with a stand-in GitHub, five rules proven by removing them, separate review."
     }
   ]
 }

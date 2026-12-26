@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import test from 'node:test'
 import {inspect,recordResult,waitForDelivery} from '../scripts/delivery-ci.mjs'
+import {heldBack} from '../apps/api/src/build-trust.mjs'
 
 function fixture(conclusion='success',log=''){
   const slug='demo/monitor',sha='a'.repeat(40),hash='b'.repeat(40)
@@ -151,6 +152,23 @@ test('a skipped verification step cannot be hidden by another step with the same
   const f=fixture()
   f.job.steps.push({name:'Verify delivery',conclusion:'skipped'})
   assert.throws(f.check,/step/i)
+})
+
+test('a failure that proves nothing opens no investigation by itself, and a later one that counts releases an earlier one',()=>{
+  const failed=()=>fixture('failure','Unclassified failure')
+  for(const [own,opens] of [[{},false],[{gate:[],commit:'d'.repeat(40)},false],[{gate:[],commit:'SHA',mixed:true},false],[{gate:[],commit:'SHA'},true]]){
+    const {check,data,t}=failed(),result=check()
+    Object.assign(t.ci,own,own.commit==='SHA'?{commit:result.sha}:{})
+    recordResult(data,t,result,undefined,undefined,true)
+    assert.deepEqual([t.ci.action,!!t.ci.followup,data.tasks.length],['investigate',opens,opens?2:1])
+  }
+  // The person who runs the check themselves still gets a task on the board. It is on hold for a mandate.
+  const {check,data,t}=failed(),first=recordResult(data,t,check())
+  assert.deepEqual(heldBack(t.ci),[first.followup])
+  const result={...check(),run:32}
+  t.ci={repo:t.ci.repo,status:'pending',followup:first.followup,hold:heldBack(t.ci),resolvedCode:t.ci.failure.code,gate:[],commit:result.sha}
+  recordResult(data,t,result,undefined,undefined,true)
+  assert.deepEqual([t.ci.followup,heldBack(t.ci),data.tasks.length],[first.followup,[],2])
 })
 
 test('an unrelated diagnostic for the same specialist receives a separate investigation',()=>{
