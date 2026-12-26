@@ -46,9 +46,11 @@ test('an upload creates a private repository and later deliveries build on it',(
   const first=upload(input(),hub.api)
   assert.equal(first.sha,hub.head())
   assert.ok(hub.calls.includes('POST user/repos'))
-  assert.deepEqual(upload(input(),hub.api),first)
-  upload(input('T002',{'web/app.js':'1'}),hub.api)
-  upload(input('T001',{'web/index.html':'<p>2</p>'}),hub.api)
+  assert.deepEqual(upload({...input(),trusted:[first.sha]},hub.api),first)
+  const second=upload({...input('T002',{'web/app.js':'1'}),trusted:[first.sha]},hub.api)
+  assert.equal(second.mixed,undefined)
+  // Without a record of the last commit the Office cannot call the repository its own.
+  assert.equal(upload(input('T001',{'web/index.html':'<p>2</p>'}),hub.api).mixed,true)
   assert.equal(hub.files()['web/index.html'],'<p>2</p>')
   assert.equal(hub.files()['web/app.js'],'1')
   const manifest=JSON.parse(hub.files()['ci/delivery.json'])
@@ -71,11 +73,18 @@ test('the uploaded commit satisfies the build evidence check',()=>{
 test('a build that ran with another check than the uploaded one proves nothing',()=>{
   const gated={'.github/workflows/delivery-check.yml':'jobs','ci/verify.mjs':'check','ci/steps.mjs':'steps','ci/acceptance.json':'[]','web/index.html':'<p>1</p>'}
   const base='repos/me/lunch',delivery=input('T001',gated),files=[['web/index.html',blob('<p>1</p>')],...baseline(delivery.files)]
-  assert.deepEqual(baseline(delivery.files).map(([name])=>name),['.github/workflows/delivery-check.yml','ci/steps.mjs','ci/verify.mjs'])
+  assert.deepEqual(baseline(delivery.files).map(([name])=>name),['.github/workflows/delivery-check.yml','ci/acceptance.json','ci/steps.mjs','ci/verify.mjs'])
   const judge=hub=>{
     const commit=hub.head(),run={id:5,run_attempt:1,repository:{full_name:'me/lunch'},head_repository:{full_name:'me/lunch'},head_branch:'main',head_sha:commit,event:'push',path:'.github/workflows/delivery-check.yml',status:'completed',conclusion:'success'}
     return inspect({manifest:delivery.manifest,slug:'me/lunch',files,gated:true},5,url=>url.includes('/workflows/')?{total_count:1,workflow_runs:[run]}:url===base+'/actions/runs/5'?run:
       url.includes('/attempts/')?{total_count:1,jobs:[{id:9,run_id:5,head_sha:commit,name:'verify-delivery',conclusion:'success',steps:[{name:'Verify delivery',conclusion:'success'}]}]}:hub.api('GET',url),()=>'').status
+  }
+  // An empty list of checks is bound as exactly as a full one.
+  for(const text of ['[{}]',null]){
+    const hub=github()
+    upload(delivery,hub.api)
+    if(text===null)hub.drop('ci/acceptance.json');else hub.edit('ci/acceptance.json',text)
+    assert.throws(()=>judge(hub),/mismatch/)
   }
   for(const name of ['.github/workflows/delivery-check.yml','ci/verify.mjs','ci/steps.mjs']){
     const hub=github()
@@ -90,11 +99,29 @@ test('a build that ran with another check than the uploaded one proves nothing',
     hub.edit(name,'exit 0')
     assert.throws(()=>judge(hub),/Unknown file/,name)
   }
-  // The owner may still change a file that has nothing to do with this delivery or its check.
-  const hub=github()
-  upload(delivery,hub.api)
-  hub.edit('notes.md','Mine')
-  assert.equal(judge(hub),'passed')
+  // Any other change leaves the result readable, but it belongs to another commit. The next upload knows that too.
+  for(const name of ['notes.md','.npmrc','web/other.js']){
+    const hub=github(),{sha:mine}=upload(delivery,hub.api)
+    hub.edit(name,'Mine')
+    assert.equal(judge(hub),'passed')
+    assert.notEqual(hub.head(),mine)
+    for(const again of [delivery,input('T001',{...gated,'web/index.html':'<p>2</p>'})])assert.equal(upload({...again,trusted:[mine]},hub.api).mixed,true,name)
+    // The owner accepted the result of the changed repository, so work continues from there.
+    assert.equal(upload({...delivery,trusted:[hub.head()]},hub.api).mixed,undefined)
+  }
+})
+
+test('an upload whose last answer is lost asks the branch before anything is sent again',()=>{
+  const hub=github(),lose=after=>(method,url,data)=>{
+    if(method==='PATCH'){if(after)hub.api(method,url,data);throw Error('No answer')}
+    return hub.api(method,url,data)
+  }
+  const before=hub.head()
+  assert.throws(()=>upload(input(),lose(false)),error=>error.message==='No answer'&&/^[a-f0-9]{40}$/.test(error.made))
+  assert.equal(hub.head(),before)
+  const {sha:done}=upload(input(),lose(true))
+  assert.equal(done,hub.head())
+  assert.notEqual(done,before)
 })
 
 test('uploads refuse public, foreign, missing or edited repositories without writing',()=>{
@@ -124,7 +151,7 @@ test('the account check reports sign-in and permission without returning the tok
 })
 
 const chrome=[process.env.CHROME_PATH,'google-chrome','chromium'].find(c=>c&&spawnSync(c,['--version']).status===0)
-test('the build check opens pages and names what is wrong',{skip:!chrome&&'No browser'},()=>{
+test('the build check opens pages and names what is wrong',{skip:!chrome&&'No browser under the names that the Ubuntu build uses'},()=>{
   const root=mkdtempSync(join(tmpdir(),'gate-'))
   const verify=files=>{
     const dir=mkdtempSync(join(root,'case-'))
@@ -153,7 +180,7 @@ test('the build check opens pages and names what is wrong',{skip:!chrome&&'No br
   }finally{rmSync(root,{recursive:true,force:true})}
 })
 
-test('acceptance checks use the page like a person and compare whole numbers',{skip:!chrome&&'No browser'},()=>{
+test('acceptance checks use the page like a person and compare whole numbers',{skip:!chrome&&'No browser under the names that the Ubuntu build uses'},()=>{
   const root=mkdtempSync(join(tmpdir(),'gate-'))
   const page=`<!doctype html><html dir="rtl"><body><h1>SLO</h1><input id="slo" type="number" step="any">
     <select id="days"><option value="30">٣٠ يوم</option><option value="7">٧ أيام</option></select><button id="go">Go</button><p id="out"></p><p id="err" hidden></p><script>

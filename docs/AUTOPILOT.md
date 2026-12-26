@@ -243,8 +243,11 @@ can change both while it is valid. Nothing is uploaded before that.
 - The Office asks for the approval again before every single write on GitHub, and the first one comes before any file is sent. A stop
   before that point sends nothing. A stop after it leaves the branch as it was, and the log says that files may already be in the
   private repository without showing on any branch. When the answer of GitHub was lost before the stop, it says that nobody knows yet. A commit that is already pushed stays there.
-- A build counts only when it ran with the exact check that the Office sent with that upload. When somebody changes the workflow or a
-  check in `ci/`, or adds a file beside it, a green run no longer proves the delivery, and the owner decides.
+- A build is proof only for the exact commit that the Office sent. The list of acceptance checks is part of it, also when it is empty.
+  When somebody changes the workflow, that list or a check in `ci/`, or adds a file beside them, the build is not read as evidence at all.
+- After any other change on GitHub, even a note, a green build is shown and the owner decides. The Office never sends the same files again
+  to turn it into proof. An upload over such a change ends with the owner too,
+  and so does a failed build of it, before any paid correction. When they accept the build, the work continues from that commit.
   A build of a repository that somebody fills by hand, with its own check, is shown to the owner and never accepted by itself.
 - The build runs before the paid tests of the same code, because it uses no AI request.
 - Security, access, payment and private data work is uploaded only after the owner approves

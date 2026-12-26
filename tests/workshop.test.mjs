@@ -695,7 +695,7 @@ function standIn(){
 const program='#!'+process.execPath+'\n('+standIn+')()\n',diary=file=>readFileSync(file+'.log','utf8').trim().split('\n').map(line=>JSON.parse(line))
 const alive=pid=>{try{process.kill(pid,0);return true}catch{return false}}
 
-test('a session stays open for the next message, and a new one hears the whole task',{skip:process.platform==='win32'},async t=>{
+test('a session stays open for the next message, and a new one hears the whole task',{skip:process.platform==='win32'&&'The stand-in program is a POSIX script'},async t=>{
   const root=mkdtempSync(path('workshop-seat-')),env={...process.env},file=join(root,'claude')
   t.after(()=>{process.env=env;rmSync(root,{recursive:true,force:true})})
   writeFileSync(file,program,{mode:0o755})
@@ -766,7 +766,7 @@ test('a session stays open for the next message, and a new one hears the whole t
   await assert.rejects(say('x'.repeat(90001)),/workshop unavailable/)
 })
 
-test('the maker keeps one running program for both rounds, and it is gone before the folder is removed',{skip:process.platform==='win32'},async t=>{
+test('the maker keeps one running program for both rounds, and it is gone before the folder is removed',{skip:process.platform==='win32'&&'The stand-in program is a POSIX script'},async t=>{
   const {root,cli,start,rest}=await fixture(t,[['frontend-developer',[],'Portfolio site']],{program})
   await start()
   const state=await rest(),rows=diary(cli),makers=rows.filter(r=>/file tools only\. Write/.test(r.text))
@@ -782,7 +782,7 @@ test('the maker keeps one running program for both rounds, and it is gone before
   assert.deepEqual(readdirSync(join(root,'projects/studio/workshop')),[])
 })
 
-test('a program that only claims success does not pass the folder check',{skip:process.platform==='win32'},async t=>{
+test('a program that only claims success does not pass the folder check',{skip:process.platform==='win32'&&'The stand-in program is a POSIX script'},async t=>{
   const root=mkdtempSync(path('workshop-proof-')),env={...process.env}
   t.after(()=>{process.env=env;rmSync(root,{recursive:true,force:true})})
   writeFileSync(join(root,'claude'),'#!/bin/sh\nwhile read line; do echo \'{"type":"result","subtype":"success","is_error":false,"result":"done"}\'; done\n',{mode:0o755})

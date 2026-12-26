@@ -1146,6 +1146,15 @@
       "after": [],
       "status": "done",
       "result": "Three gaps reproduced on 83dc846 and closed: later sensitive requests hold upload and acceptance, a build counts only with the uploaded check, and nothing is sent before the last question. 633/633 tests with a stand-in GitHub, separate review. No real upload."
+    },
+    {
+      "id": "T085",
+      "project": "company",
+      "owner": "security-engineer",
+      "title": "Trust a build only for the exact upload, and test a restart with work that became sensitive",
+      "after": [],
+      "status": "done",
+      "result": "Only the exact uploaded commit counts by itself, with its list of checks also when empty; other changes and failed builds on them go to the owner; a restart keeps sensitive work held. 640/640 with a stand-in GitHub, six rules proven by removing them, separate review. No real upload."
     }
   ]
 }

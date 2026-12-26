@@ -13,8 +13,9 @@ const hooks={before(){},after(){}}
 const positive=n=>Number.isSafeInteger(n)&&n>0
 export const blob=text=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0').update(text).digest('hex')
 
-// The files that decide whether a build passes. Whoever changes them can make any delivery pass.
-export const baseline=files=>Object.keys(files).filter(name=>/^(ci|\.github)\//.test(name)&&!['ci/acceptance.json','ci/delivery.json'].includes(name)).sort().map(name=>[name,blob(files[name])])
+// The files that decide whether a build passes, with the acceptance checks also when there are none. Whoever changes them can
+// make any delivery pass.
+export const baseline=files=>Object.keys(files).filter(name=>/^(ci|\.github)\//.test(name)&&name!=='ci/delivery.json').sort().map(name=>[name,blob(files[name])])
 
 // `repo` lets a first upload check the delivery before the project is linked.
 export function snapshot(data,id,task,repo){
@@ -40,7 +41,7 @@ export function snapshot(data,id,task,repo){
   const manifest={project:id,task,digest:fingerprint(entry),...(t.ci?.upload?{checks:t.ci.upload}:{})}
   const slug=target.slice('https://github.com/'.length)
   check(!slug.split('/').some(part=>['.','..'].includes(part)),'Invalid repository')
-  return {t,manifest,slug,files,entry,gated:!!t.ci?.gate}
+  return {t,manifest,slug,files,entry,gated:!!t.ci?.gate,sent:state.items.map(e=>e.sent).filter(Boolean)}
 }
 
 const reader=(id,entry)=>name=>readOutput(id,entry,entry.files.findIndex(f=>f.path===name))
@@ -118,7 +119,7 @@ export function recordResult(data,t,next,entry,open=()=>''){
   }
   check(!old.run||next.run>old.run||next.run===old.run&&next.attempt>old.attempt,'Out-of-order run')
   if(old.upload)next.upload=old.upload
-  if(old.gate)next.gate=old.gate
+  for(const key of ['gate','commit','mixed'])if(old[key])next[key]=old[key]
   const f=next.failure
   if(f){
     if(f.checks?.length&&entry?.tests)f.finding=(f.code==='acceptance'?'':f.finding+' ')+explain(entry.tests,f.checks)

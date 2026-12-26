@@ -15,7 +15,7 @@ export type MandateState={state:'none'|'active'|'paused'|'finished';reason?:stri
   last?:{unread:boolean;open:number;left:number}
   limit?:number;used?:number;antigravity?:boolean;opus?:boolean;workshop?:boolean;expires?:number;local?:string;github?:string;repo?:string;uploads?:Record<string,string>;asks?:Ask[];answers?:{task:string;action:string}[];log?:Entry[];turn?:boolean;closing?:boolean}
 type Version={folder:string;files:string[];at:number;ready:boolean;votes:Vote[];provider?:string;pictures?:Omit<Picture,'data'>[]}
-type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciLoose?:boolean;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;remark?:boolean;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
+type Props={value:MandateState;items:{id:string;folder:string;files:string[];votes:Vote[];ci?:string;ciLink?:string;ciLoose?:string;ciRan?:string;ciFailed?:number[];tests?:Check[];checks?:Check[];proof?:Check[];tried?:Tried;remark?:boolean;versions?:Version[];workshop?:number;pictures?:Omit<Picture,'data'>[];notes?:string[];effort?:{requests:number;turns:number;output:number}}[];project:string;data:Snapshot;t:Translate;busy:boolean;occupied:boolean
   send:(body:object)=>Promise<string>;open:(task:string)=>void;page:(task:string,folder:string,index:number)=>Promise<string>;pictures:(task:string,folder:string)=>Promise<Picture[]>;like:(task:string,folder:string,name:string,note:string)=>Promise<void>;now?:{id:string;title:string;owner:string;provider:string;last?:boolean;step?:{round:number;act:string}}[]}
 
 const decisions=['design','look','technology','access','database','operations','sensitive','code','criteria','evidence','unlisted','unproven','remarks']
@@ -74,6 +74,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
     uncertain:[t('طلب اتبعت ونتيجته مش معروفة','A request was sent and its outcome is unknown'),t('ممكن يكون اتحسب من حصتك. لو تعيده هيتحسب طلب جديد.','It may have counted against your quota. Trying again uses another request.')],
     held:[t('المهمة متوقفة لسبب تاني','The task is on hold'),t('افتحها وشوف السبب.','Open it to see the reason.')]
   }
+  const changed:[string,string]=[t('البناء اشتغل على مستودع فيه commit مش متسجل عند المكتب','The build ran on a repository with a commit that the Office has no record of'),t('غالبًا حد عدّل حاجة على GitHub. شوف آخر commits في المستودع قبل ما تقرر. لو اعتمدت، اعتمادك بيشمل التعديل ده كمان.','Somebody probably changed something on GitHub. Look at the latest commits before you decide. If you accept, your acceptance covers that change too.')]
   const outside:[string,string]=[t('البناء نجح، بس بفحص مش بتاع المكتب','The build passed, but not with the check of the Office'),t('المستودع ده بيشغّل فحص مكتوب بره المكتب أو قبل آخر تحديث، فالنجاح لوحده مش كفاية. جرّب النسخة أو شوف البناء على GitHub قبل ما تعتمدها.','This repository runs a check that was written outside the Office or before its last update, so a pass alone is not enough. Try the version or read the build on GitHub before you accept.')]
   // The same questions about a version that the Office has already used on this computer.
   const ran:Record<string,[string,string]>={
@@ -179,7 +180,7 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
   const linked=!!hub.repo
   // Say plainly whether anything was built, so a review is never mistaken for a build.
   const build=(item:Item)=>coders.includes(tasks.find(x=>x.id===item.id)?.owner??'')&&<p className="mandate-build" data-testid={'build-'+item.id}><b>{t('بناء GitHub Actions:','GitHub Actions build:')}</b> {
-    item.ci==='passed'?item.ciLoose?t('نجح، بس بفحص مكتوب بره المكتب.','passed, with a check from outside the Office.'):item.ciRan?t('نجح للنسخة دي، ومعاه اختبارات القبول.','passed for this revision, with its acceptance tests.'):t('نجح للنسخة دي. الصفحة اتفتحت بس، من غير اختبارات قبول.','passed for this revision. It only opened the page, with no acceptance tests.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
+    item.ci==='passed'?item.ciLoose==='commit'?t('نجح، بس على commit مش متسجل عند المكتب.','passed, but on a commit that the Office has no record of.'):item.ciLoose?t('نجح، بس بفحص مكتوب بره المكتب.','passed, with a check from outside the Office.'):item.ciRan?t('نجح للنسخة دي، ومعاه اختبارات القبول.','passed for this revision, with its acceptance tests.'):t('نجح للنسخة دي. الصفحة اتفتحت بس، من غير اختبارات قبول.','passed for this revision. It only opened the page, with no acceptance tests.'):item.ci==='failed'?t('فشل للنسخة دي.','failed for this revision.'):item.ci?t('لسه ما خلصش.','not finished yet.'):
     linked?t('متعملش. النسخة دي ما اترفعتش.','none. This revision was not published.'):t('متعملش. المشروع مش مربوط بمستودع GitHub.','none. This project is not linked to a GitHub repository.')}
     {!item.ciLink&&value.uploads?.[item.folder]&&<> <a href={value.uploads[item.folder]} target="_blank" rel="noopener noreferrer">{t('النسخة على GitHub','The revision on GitHub')} ↗</a></>}
     {item.ciLink&&<> <a href={item.ciLink} target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></>}</p>
@@ -282,19 +283,20 @@ export function Mandate({value,items,project,data,t,busy,occupied,send:post,open
       <h4>{t('محتاج قرارك في','Your decision is needed on')} {asks.length}</h4>
       {asks.map(ask=>{
         const item=items.find(e=>e.id===ask.task)
-        const [head,reason]=(ask.kind==='code'&&item?.ciLoose?outside:undefined)??(wasTried(item)?ran[ask.kind]:undefined)??why[ask.kind]??[ask.kind,'']
+        const [head,reason]=(ask.kind==='code'&&item?.ciLoose?item.ciLoose==='commit'?changed:outside:undefined)??(wasTried(item)?ran[ask.kind]:undefined)??why[ask.kind]??[ask.kind,'']
         const votes=item?.votes??[]
         const settled=decisions.includes(ask.kind)
         const again=['uncertain','stuck'].includes(ask.kind)&&(!ask.folder||ask.detail==='repeat')
         return <article key={ask.task} data-testid={'ask-'+ask.task} data-kind={ask.kind}>
           <strong><bdi>{title(ask.task)}</bdi></strong>
           <p>{head}. {reason}{ask.kind==='stuck'&&ask.detail&&<> ({failed[ask.detail]??(item?.ci==='failed'?t('البناء فشل: ','The build failed: ')+(builds[ask.detail]??ask.detail):unreadable)})</>}{ask.kind==='publish'&&(ask.detail?refused[ask.detail]??refused.github:t('وافق على رفع النسخة دي عشان تتبني.','Approve this upload to build it.'))}{ask.kind==='held'&&ask.detail&&<> <bdi>({ask.detail})</bdi></>}</p>
+          {item?.ciLoose&&ask.kind!=='code'&&<p data-testid={'loose-'+ask.task}><b>{(item.ciLoose==='commit'?changed:outside)[0]}.</b> {(item.ciLoose==='commit'?changed:outside)[1]}</p>}
           {item&&summary(item,true,!!ask.tests)}
           {opinions(votes)}
           {settled&&!['code','unproven','remarks'].includes(ask.kind)&&votes.length>0&&<p><b>{t('رأي المنسق:','Recommendation:')}</b> {t('اعتمدها لو الاختيار مناسب ليك. الفريق هيكمّل عليها.','accept it if the choice suits you. The team then builds on it.')}</p>}
           {ask.defects&&<ol className="mandate-defects" data-testid={'defects-'+ask.task}>{ask.defects.map((text,i)=><li key={i} dir="auto">{finding(text,t)}</li>)}</ol>}
           {['design','look','code','publish','stuck','unproven','remarks','sensitive'].includes(ask.kind)&&<>{effort(item)}{seen(item)}</>}
-          {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish||ask.retest)&&build(item)}
+          {item&&(ask.kind==='code'||ask.kind==='publish'||ask.publish||ask.retest||item.ciLoose)&&build(item)}
           {ask.unrun&&ask.kind!=='unproven'&&<p>{t('اختبارات القبول دي ما اتشغلتش على GitHub للنسخة دي.','These acceptance tests did not run on GitHub for this revision.')}</p>}
           {item&&proof(item,ask.tests)}
           {item&&(ask.publish||ask.kind==='publish')&&<p>{t('هيترفع لـ ','Uploads to ')}<bdi>{shortName(hub.repo)||hub.account+'/'+(value.repo||hub.name)}</bdi>: <bdi>{item.files.join(', ')}</bdi></p>}

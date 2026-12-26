@@ -42,7 +42,7 @@ export function prepare(id,task,folder,name,account,safe){
   refuse(linked||repoName(name),'repo-name')
   const repo=linked||'https://github.com/'+account+'/'+name
   refuse(repo.toLowerCase().startsWith('https://github.com/'+account.toLowerCase()+'/'),'account')
-  const {t,entry,manifest,slug}=snapshot(data,id,task,repo)
+  const {t,entry,manifest,slug,sent}=snapshot(data,id,task,repo)
   check(entry.folder===folder,'Delivery changed')
   const files=gate(entry.files.some(f=>f.path==='phone-app.json'))
   entry.files.forEach((file,i)=>{
@@ -56,12 +56,14 @@ export function prepare(id,task,folder,name,account,safe){
   refuse(safe(files['ci/acceptance.json']),'unsafe')
   delete manifest.checks
   if(entry.tests?.length)manifest.checks=checksKey(entry.tests)
-  return {task:t.id,repo,slug,account,linked:!!linked,manifest,files}
+  // The commits whose whole content the Office sent, or the owner accepted.
+  const trusted=data.tasks.filter(x=>x.project===id&&x.ci?.repo?.toLowerCase()===slug.toLowerCase()).flatMap(x=>[!x.ci.mixed&&x.ci.commit,x.status==='done'&&x.ci.sha]).concat(sent).filter(Boolean)
+  return {task:t.id,repo,slug,account,linked:!!linked,manifest,files,trusted}
 }
 
 // `confirm` asks the Office whether the approval still holds, right before each change on GitHub.
 // A stop after the first file was sent is not the same as a stop before it, so it has its own answer.
-export function upload({slug,account,linked,manifest,files},api=github,confirm=()=>true,pause=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms)){
+export function upload({slug,account,linked,manifest,files,trusted=[]},api=github,confirm=()=>true,pause=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms)){
   const base='repos/'+slug
   refuse(api('GET','user').login?.toLowerCase()===account.toLowerCase(),'account')
   let repo=api('GET',base),fresh=false
@@ -105,12 +107,21 @@ export function upload({slug,account,linked,manifest,files},api=github,confirm=(
   // This call already sends the files, although no branch shows them yet.
   refuse(confirm(),'stopped')
   const tree=api('POST',base+'/git/trees',{base_tree:parent.tree.sha,tree:Object.entries(content).map(([path,text])=>({path,mode:'100644',type:'blob',content:text}))})
-  const place={slug:repo.full_name,repo:'https://github.com/'+repo.full_name}
+  // Somebody else committed here since then. This upload keeps their work, so its build is about more than the delivery.
+  const mixed=at.has(marker)&&!trusted.includes(head)
+  const place={slug:repo.full_name,repo:'https://github.com/'+repo.full_name,...(mixed?{mixed}:{})}
   if(tree.sha===parent.tree.sha)return {sha:head,...place}
   refuse(confirm(),'sent')
   const {sha}=api('POST',base+'/git/commits',{tree:tree.sha,parents:[head],message:'Add reviewed delivery '+manifest.task})
   refuse(confirm(),'sent')
-  api('PATCH',base+'/git/refs/heads/'+repo.default_branch,{sha,force:false})
+  try{api('PATCH',base+'/git/refs/heads/'+repo.default_branch,{sha,force:false})}
+  catch(error){
+    // Only the answer may be lost. The branch itself tells.
+    let now
+    try{now=api('GET',ref).object.sha}catch{/* Still unknown. */}
+    // The caller keeps the name of this commit, so it is recognised when it did arrive.
+    if(now!==sha)throw mixed?error:Object.assign(error,{made:sha})
+  }
   return {sha,...place}
 }
 
@@ -125,9 +136,10 @@ export function link(id,task,input,verify=()=>{}){
     // The exact check that was sent with this upload. A run with any other one proves nothing.
     const gate=baseline(input.files)
     const {upload='',repo,run,attempt,followup,failure,resolvedCode}=t.ci,checks=input.manifest.checks??''
-    // Other acceptance checks or another gate make a new commit, so the earlier result no longer describes this upload.
-    // A result from before the gate was on record is read again, also when the commit is still the same one.
-    if(upload!==checks||JSON.stringify(t.ci.gate)!==JSON.stringify(gate))t.ci={repo,...(t.ci.gate?{run,attempt}:{}),followup,resolvedCode:failure?.code??resolvedCode,status:'pending',gate,...(checks?{upload:checks}:{})}
+    // Another commit, gate or list of checks: the earlier result no longer describes this upload.
+    // A result for this very commit is read again, because it was judged under other rules.
+    if(upload!==checks||t.ci.commit!==input.sha||!!t.ci.mixed!==!!input.mixed||JSON.stringify(t.ci.gate)!==JSON.stringify(gate))
+      t.ci={repo,...(t.ci.gate&&t.ci.sha!==input.sha?{run,attempt}:{}),followup,resolvedCode:failure?.code??resolvedCode,status:'pending',gate,commit:input.sha,...(input.mixed?{mixed:true}:{}),...(checks?{upload:checks}:{})}
   },{before(){},after(){}})
 }
 
@@ -154,7 +166,7 @@ if(!isMainThread&&workerData?.kind==='office-github'){
   }
   let result
   try{result=input?upload(input,github,confirm):account()}
-  catch(error){result={refused:error instanceof Refusal?error.message:'github'}}
+  catch(error){result={refused:error instanceof Refusal?error.message:'github',...(error.made?{made:error.made}:{})}}
   parentPort.postMessage(result)
 }
 // GitHub CLI calls block, so they run outside the Office's own thread.

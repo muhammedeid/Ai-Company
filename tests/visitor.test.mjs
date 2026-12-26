@@ -74,7 +74,7 @@ describe('the Office uses a page like a visitor',{skip:!findBrowser(),concurrenc
     exactly(faults,[/^"Idle" \(button#idle\) does nothing/,/^opened from disk, without a server: missing file: \/part%\.svg\. Use a path/])
     assert.deepEqual([tried.desktop.fields,tried.phone.fields,tried.cut],[1,1,undefined])
   })
-  it('shows a page with its movement, also on a computer that asks for less of it',{skip:process.platform==='win32'},async t=>{
+  it('shows a page with its movement, also on a computer that asks for less of it',{skip:process.platform==='win32'&&'The stand-in browser is a POSIX script'},async t=>{
     const folder=mkdtempSync(path('visitor-calm-')),browser=join(folder,'chrome')
     t.after(()=>rmSync(folder,{recursive:true,force:true}))
     writeFileSync(browser,'#!/bin/sh\nexec "'+findBrowser()+'" --force-prefers-reduced-motion "$@"\n',{mode:0o755})

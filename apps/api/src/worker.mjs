@@ -267,8 +267,8 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
         /^[a-f0-9]{40}$/.test(proof.sha)?'https://github.com/'+proof.repo+'/actions/runs/'+proof.run:undefined
       // The checks this exact revision was last uploaded with, and whether that build has finished.
       const ciUpload=ci&&tests?.length&&proof.upload===checksKey(tests)?proof.upload:undefined
-      // Nobody at the Office knows what a check from another hand looks at.
-      const ciLoose=ci==='passed'&&!proof.gate||undefined
+      // A build says something about the delivery only on the commit that the Office sent, with its own check. Any other one is shown to the owner.
+      const ciLoose=!['passed','failed'].includes(ci)?undefined:!proof.gate||!proof.commit?ci==='passed'?'gate':undefined:proof.mixed||proof.commit!==proof.sha?'commit':undefined
       const ciRan=ciUpload&&proof.checks===ciUpload?ciUpload:undefined
       const ciFailed=ciRan&&ci==='failed'?proof.failure?.checks:undefined
       const ciCheck=!!ci&&!stale&&task.status==='waiting'&&repo==='https://github.com/'+proof.repo&&task.reason==='Review '+item.folder&&!gate(id,item,repo)
@@ -1159,7 +1159,13 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       let input
       try{input=prepare(id,task,folder,name,account,safe)}catch(error){if(error instanceof Refusal)return {refused:error.message};throw error}
       const confirm=()=>{try{verify();const now=githubSettings();return now.mode!=='off'&&now.account===account}catch{return false}}
-      const send=()=>(uploadDelivery??uploadApart)(input,confirm)
+      // A commit that may be on GitHub without a record on the board. The next try has to know it as the Office's own.
+      const remember=sha=>{const now=load(id),mine=now.items.find(e=>e.id===task);if(mine?.folder===folder){mine.sent=sha;persist(id,now)}}
+      const send=async()=>{
+        const answer=await (uploadDelivery??uploadApart)(input,confirm)
+        if(answer.made){input.trusted=[...input.trusted,answer.made];remember(answer.made)}
+        return answer.refused?{refused:answer.refused}:answer
+      }
       let result=await send()
       // GitHub can miss one answer. The same upload runs once more: it never forces the branch and adds nothing twice.
       if(result.refused==='github'){
@@ -1173,7 +1179,11 @@ export function registerWorker(app,{check,tag,sensitive,context,transport,key,ex
       // GitHub reports the exact spelling of the name. The build evidence check needs it.
       const place={slug:result.slug??input.slug,repo:result.repo??input.repo}
       // The commit is on GitHub now, so it is reported even when the board could not be updated.
-      try{link(id,task,{...input,...place},verify);linked()}catch{return {sha:result.sha,slug:place.slug,unlinked:true}}
+      try{link(id,task,{...input,...place,sha:result.sha,mixed:result.mixed},verify);linked()}
+      catch{
+        if(!result.mixed)remember(result.sha)
+        return {sha:result.sha,slug:place.slug,unlinked:true}
+      }
       return {sha:result.sha,slug:place.slug}
     }finally{probing=''}
   }

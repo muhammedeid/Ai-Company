@@ -210,6 +210,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
     // What the owner asked for replaces this version, so a failed build of it decides nothing any more.
     const asked=rejected.some(v=>v.role==='owner')
     if(item.ci==='failed'&&!item.stale&&!asked){
+      // The fault can be in what somebody else changed, so no paid correction starts by itself.
+      if(item.ciLoose&&!rejected.length&&!correcting(t)){ask('build',item.ciCode,retest);continue}
       if(!rejected.length&&proving(t,item,ask,move))continue
       // The owner sent the checks themselves back to the tester. The page waits for the corrected list.
       if(item.ciCode==='acceptance'&&disputed(t)&&rejected.length&&!correcting(t)){
@@ -277,7 +279,8 @@ export function assess({tasks,brief,items,recovery=[],tries={},polls={},known={}
       continue
     }
     // A build costs no AI request, so it runs before the paid tests of the same code.
-    if(kind==='code'&&mode==='auto'&&buildable&&coder(t)&&!refused[item.folder]&&t.after.every(id=>done.has(id))){send(t,item,ask,move);continue}
+    // Sending the same files again would only turn a change by somebody else into proof.
+    if(kind==='code'&&mode==='auto'&&!item.ciLoose&&buildable&&coder(t)&&!refused[item.folder]&&t.after.every(id=>done.has(id))){send(t,item,ask,move);continue}
     // Reviewed work that only lacks a build can feed the next task. Owner choices cannot.
     if(['','code','look','remarks'].includes(kind))usable.add(t.id)
     ready.push({t,kind,ask,move})

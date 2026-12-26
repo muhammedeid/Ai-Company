@@ -310,10 +310,10 @@ test('a build that ran with a check from outside the Office is shown, and the ow
   assert.equal(task('T001').status,'waiting')
   outcome='passed'
   let end=await until(s=>s.mandate.phase==='owner')
-  assert.deepEqual([end.mandate.asks.map(a=>a.kind),end.items[0].ci,end.items[0].ciLoose],[['code'],'passed',true])
+  assert.deepEqual([end.mandate.asks.map(a=>a.kind),end.items[0].ci,end.items[0].ciLoose],[['code'],'passed','gate'])
   // An upload by the Office brings its own check. The older pass says nothing about it, so the build is read again.
   const {link}=await import(pathToFileURL(join(root,'scripts/delivery-publish.mjs')).href),live=join(root,'office/memory/private/board.json'),before=readFileSync(live,'utf8')
-  link('lunch','T001',{repo,slug:'example/lunch',manifest:{digest:task('T001').ci.digest},files:{'ci/verify.mjs':'check'}})
+  link('lunch','T001',{repo,slug:'example/lunch',manifest:{digest:task('T001').ci.digest},files:{'ci/verify.mjs':'check'},sha:'a'.repeat(40)})
   assert.deepEqual([task('T001').ci.status,task('T001').ci.run,task('T001').ci.gate.map(([name])=>name)],['pending',undefined,['ci/verify.mjs']])
   writeFileSync(live,before)
   assert.equal((await act({action:'accept',task:'T001',folder:end.items[0].folder})).statusCode,200)
@@ -912,7 +912,7 @@ test('automatic upload builds each code revision, returns a failed build and acc
   assert.equal(flow.board().projects[0].repo,'https://github.com/example/team-lunch')
   assert.match(task('T001').result,/^Orchestrator accepted /)
   // The board keeps which check was sent, so a build with another one proves nothing.
-  assert.deepEqual(task('T001').ci.gate.map(([name])=>name),['.github/workflows/delivery-check.yml','ci/phone.mjs','ci/quality.mjs','ci/source.mjs','ci/steps.mjs','ci/verify.mjs'])
+  assert.deepEqual(task('T001').ci.gate.map(([name])=>name),['.github/workflows/delivery-check.yml','ci/acceptance.json','ci/phone.mjs','ci/quality.mjs','ci/source.mjs','ci/steps.mjs','ci/verify.mjs'])
   assert.deepEqual(end.mandate.log.filter(e=>['published','built'].includes(e.kind)).map(e=>e.reason??e.detail),['example/team-lunch','failed','example/team-lunch','passed'])
   // The free build runs before the paid tests, so its failure costs no test round.
   assert.equal(calls.filter(c=>c.role==='qa-engineer'&&c.kind!=='review').length,1)
@@ -978,10 +978,115 @@ test('work that a later request of the owner makes sensitive is not uploaded or 
   await until(s=>s.mandate.state==='finished')
 })
 
+test('a green build of a repository that somebody else changed is shown to the owner and never sent again to become proof',async t=>{
+  const {uploads,...tools}=hub(n=>n===1?{status:'passed',failure:null,sha:'d'.repeat(40)}:{status:'passed',failure:null})
+  const {start,until,act,behavior,connect,task}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',['T001'],'Menu page']],tools)
+  let part=0
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page-'+(++part)+'.html',content:'<p>Lunch</p>'}]})
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.phase==='owner')
+  const [ask]=state.mandate.asks,item=state.items.find(e=>e.id==='T001')
+  assert.deepEqual([ask.task,ask.kind,item.ci,item.ciLoose,uploads.length,task('T001').status],['T001','code','passed','commit',1,'waiting'])
+  assert.equal((await act({action:'accept',task:'T001',folder:ask.folder})).statusCode,200)
+  // Their acceptance covers the repository as it is, so the next part continues from that commit by itself.
+  state=await until(s=>s.mandate.state==='finished')
+  assert.deepEqual([uploads.length,uploads[1].trusted.includes('d'.repeat(40))],[2,true])
+  assert.match(task('T002').result,/^Orchestrator accepted /)
+})
+
+test('an upload over the changes of somebody else ends with the owner, although its own build passes',async t=>{
+  const {uploads,...tools}=hub(),send=tools.githubTools.upload
+  tools.githubTools.upload=async(...args)=>({...await send(...args),mixed:true})
+  const {start,until,behavior,connect,task}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const state=await until(s=>s.mandate.phase==='owner')
+  assert.deepEqual([state.mandate.asks.map(a=>a.kind),state.items[0].ciLoose,uploads.length,task('T001').ci.mixed],[['code'],'commit',1,true])
+})
+
+test('later uploads over a change that the owner has not accepted stay with the owner',async t=>{
+  // The first upload lands on a changed repository. The second one starts from that very commit.
+  const {uploads,...tools}=hub(),send=tools.githubTools.upload
+  tools.githubTools.upload=async(input,confirm)=>({...await send(input,confirm),...(input.trusted.length?{}:{mixed:true})})
+  const {start,until,act,behavior,connect,task}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',[],'Menu page']],tools)
+  let part=0
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page-'+(++part)+'.html',content:'<p>Lunch</p>'}]})
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.phase==='owner'&&s.mandate.asks.length===2)
+  assert.deepEqual([uploads.map(u=>u.trusted),state.items.map(e=>e.ciLoose)],[[[],[]],['commit','commit']])
+  for(const ask of state.mandate.asks)assert.equal((await act({action:'accept',task:ask.task,folder:ask.folder})).statusCode,200)
+  await until(s=>s.mandate.state==='finished')
+  assert.ok(['T001','T002'].every(id=>task(id).result.startsWith('Owner accepted ')))
+})
+
+test('a failed build of a changed repository costs no correction before the owner has seen it',async t=>{
+  const {uploads,...tools}=hub(()=>({status:'failed',failure:{code:'page-overflow',owner:'frontend-developer',finding:'Scrolls sideways'},sha:'d'.repeat(40)}))
+  const {start,until,behavior,connect,calls}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const state=await until(s=>s.mandate.phase==='owner')
+  assert.deepEqual([state.mandate.asks.map(a=>[a.kind,a.detail]),state.items[0].ciLoose,calls.filter(c=>c.kind==='fix').length,uploads.length],[[['build','page-overflow']],'commit',0,1])
+})
+
+test('a commit whose answer was lost is recognised as the work of the Office',async t=>{
+  const {uploads,...tools}=hub(),sha='e'.repeat(40)
+  tools.githubTools.upload=async(input,confirm)=>{
+    uploads.push({trusted:[...input.trusted]})
+    confirm()
+    return uploads.length<3?{refused:'github',made:sha}:{sha:String(uploads.length).repeat(40)}
+  }
+  const {start,until,act,behavior,connect,root}=await fixture(t,[['frontend-developer',[],'Lunch page'],['frontend-developer',['T001'],'Menu page']],tools)
+  let part=0
+  behavior.draft=()=>({summary:'Page',files:[{path:'web/page-'+(++part)+'.html',content:'<p>Lunch</p>'}]})
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  const state=await until(s=>s.mandate.asks?.[0]?.kind==='publish')
+  assert.equal(JSON.parse(readFileSync(join(root,'office/memory/private/worker-lunch.json'),'utf8')).items[0].sent,sha)
+  await act({action:'publish',task:'T001',folder:state.mandate.asks[0].folder,checks:''})
+  await until(s=>s.mandate.state==='finished')
+  // The other parts of the project know it too.
+  assert.deepEqual(uploads.map(u=>u.trusted.includes(sha)),[false,true,true,true])
+})
+
+test('a restart during a sensitive change keeps the work with the owner, also when the request left the list',async t=>{
+  const {uploads,...tools}=hub()
+  const {start,rest,until,act,get,behavior,connect,task,root,reopen,calls}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
+  behavior.draft=()=>page(1)
+  await connect('auto')
+  await start({github:'auto',repo:'lunch'})
+  let state=await until(s=>s.mandate.state==='finished')
+  const first=state.items[0].folder,file=join(root,'office/memory/private/worker-lunch.json')
+  // The Office closes while the change is being made: the mark is saved, and nothing was decided with it yet.
+  let reached
+  const working=new Promise(done=>{reached=done})
+  behavior.fix=()=>{reached();return new Promise(()=>{})}
+  await act({action:'revise',task:'T001',folder:first,note:'Add a login page for the kitchen'})
+  await working
+  await reopen(()=>{
+    const saved=JSON.parse(readFileSync(file,'utf8')),item=saved.items[0]
+    assert.deepEqual([item.folder,item.guarded],[first,true])
+    delete item.asked
+    item.votes=item.votes.map(v=>v.role==='owner'?{...v,finding:'Improve the page'}:v)
+    writeFileSync(file,JSON.stringify(saved))
+  })
+  behavior.fix=()=>page(2)
+  state=await get()
+  assert.deepEqual([state.mandate.state,state.mandate.reason],['paused','restart'])
+  assert.equal((await act({action:'resume',scope:state.mandate.offer.scope})).statusCode,200)
+  state=await rest()
+  assert.notEqual(state.items[0].folder,first)
+  assert.deepEqual([state.mandate.asks.map(a=>[a.task,a.kind]),uploads.length,task('T001').status],[[['T001','publish']],1,'waiting'],JSON.stringify(state.mandate))
+  assert.ok(calls.length>3)
+})
+
 test('a refused upload stops for the owner, who can change the repository',async t=>{
   const {uploads,...tools}=hub()
   let refuse='repo-used'
-  tools.githubTools.upload=async input=>{uploads.push(input);return refuse?{refused:refuse}:{sha:'a'.repeat(40)}}
+  tools.githubTools.upload=async input=>{uploads.push(input);return refuse?{refused:refuse}:{sha:String(uploads.length).repeat(40)}}
   const {start,rest,until,act,behavior,connect,flow}=await fixture(t,[['frontend-developer',[],'Lunch page']],tools)
   behavior.draft=()=>page(1)
   await connect('auto')
@@ -1503,6 +1608,9 @@ test('uploads and automatic acceptance skip files that no check can cover, and g
   assert.deepEqual(later(),[[],[['sensitive',true]]])
   assert.deepEqual(outcome('frontend-developer','Lunch list',['web/a.js']),[['publish'],[]])
   assert.deepEqual(later({ci:'passed'}),[[],[['sensitive',false]]])
+  // A failed acceptance check on a changed repository can still go back to its tester, and a list in correction holds nobody up.
+  const failed=later({guarded:false,ci:'failed',ciCode:'acceptance',ciFailed:[1],ciLoose:'commit'})
+  assert.deepEqual(failed,[[],[['build',false]]])
   // The approval of the owner covers one version, and the build after it still ends with their decision.
   assert.deepEqual(later({},{approved:{f:true}}),[['publish'],[]])
   assert.deepEqual(later({},{approved:{older:true}}),[[],[['sensitive',true]]])
